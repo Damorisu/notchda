@@ -1,0 +1,150 @@
+import AppKit
+import Combine
+import Foundation
+
+struct ShelfItem: Identifiable, Equatable {
+    let id: UUID
+    let url: URL
+    let name: String
+    let sizeFormatted: String
+    let isDirectory: Bool
+    let dateAdded: Date
+
+    var icon: NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        icon.size = NSSize(width: 48, height: 48)
+        return icon
+    }
+
+    static func == (lhs: ShelfItem, rhs: ShelfItem) -> Bool {
+        lhs.id == rhs.id && lhs.url == rhs.url
+    }
+}
+
+final class ShelfService: ObservableObject {
+    @Published private(set) var items: [ShelfItem] = []
+
+    private let storageKey = "notchda.shelf.filePaths"
+    private static let byteFormatter: ByteCountFormatter = {
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        formatter.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
+        return formatter
+    }()
+
+    init() {
+        loadPersistedItems()
+    }
+
+    func addURLs(_ urls: [URL]) {
+        var addedAny = false
+        let existingPaths = Set(items.map { $0.url.standardizedFileURL.path })
+
+        for rawURL in urls {
+            let url = rawURL.standardizedFileURL
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            guard !existingPaths.contains(url.path) else { continue }
+
+            let name = url.lastPathComponent
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+            let isDirectory = isDir.boolValue
+
+            let sizeFormatted: String
+            if isDirectory {
+                if let contents = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
+                    sizeFormatted = "\(contents.count)개 항목"
+                } else {
+                    sizeFormatted = "폴더"
+                }
+            } else {
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let fileSize = (attrs?[.size] as? Int64) ?? 0
+                sizeFormatted = Self.byteFormatter.string(fromByteCount: fileSize)
+            }
+
+            let item = ShelfItem(
+                id: UUID(),
+                url: url,
+                name: name,
+                sizeFormatted: sizeFormatted,
+                isDirectory: isDirectory,
+                dateAdded: Date()
+            )
+
+            items.insert(item, at: 0)
+            addedAny = true
+        }
+
+        if addedAny {
+            persistItems()
+        }
+    }
+
+    func removeItem(id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items.remove(at: index)
+        persistItems()
+    }
+
+    func clearAll() {
+        items.removeAll()
+        persistItems()
+    }
+
+    func openFile(url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
+    func revealInFinder(url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    private func persistItems() {
+        let paths = items.map { $0.url.path }
+        UserDefaults.standard.set(paths, forKey: storageKey)
+    }
+
+    private func loadPersistedItems() {
+        guard let paths = UserDefaults.standard.stringArray(forKey: storageKey) else { return }
+        var loaded: [ShelfItem] = []
+
+        for path in paths {
+            let url = URL(fileURLWithPath: path).standardizedFileURL
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+
+            let name = url.lastPathComponent
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+            let isDirectory = isDir.boolValue
+
+            let sizeFormatted: String
+            if isDirectory {
+                if let contents = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
+                    sizeFormatted = "\(contents.count)개 항목"
+                } else {
+                    sizeFormatted = "폴더"
+                }
+            } else {
+                let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+                let fileSize = (attrs?[.size] as? Int64) ?? 0
+                sizeFormatted = Self.byteFormatter.string(fromByteCount: fileSize)
+            }
+
+            let item = ShelfItem(
+                id: UUID(),
+                url: url,
+                name: name,
+                sizeFormatted: sizeFormatted,
+                isDirectory: isDirectory,
+                dateAdded: Date()
+            )
+            loaded.append(item)
+        }
+
+        self.items = loaded
+    }
+}
+
