@@ -17,8 +17,9 @@ MacBook 노치와 화면 상단을 유기적인 다이나믹 아일랜드로 활
 ## 설치 및 실행 방법
 
 ### 1. DMG로 설치
-1. `Notchda.dmg`를 열고 `Notchda.app`을 `Applications` 폴더로 드래그합니다.
-2. 앱을 실행합니다.
+1. **[GitHub Releases에서 최신 Notchda.dmg 다운로드](https://github.com/jiyongma-1/notchda/releases/latest)**를 받습니다.
+2. 다운로드한 `Notchda.dmg`를 열고 `Notchda.app`을 `Applications` 폴더로 드래그합니다.
+3. 앱을 실행합니다.
 
 > **최초 실행 시 "확인되지 않은 개발자" 경고가 뜨는 경우:**  
 > `Notchda.app`을 **우클릭 ➔ [열기] ➔ [열기]**를 누르면 이후 더블클릭으로 정상 실행됩니다.  
