@@ -48,15 +48,19 @@ struct MediaArtworkMemoryCache {
 
     static func lookupKeys(for track: NowPlayingTrack) -> [String] {
         var keys = ["item:\(track.logicalIdentifier)"]
+        // Only share album/artist metadata artwork cache entries within the
+        // same content kind so music album covers never bleed into non-music
+        // items that happen to share an artist/channel name.
+        let kindToken = track.contentKind.rawValue
         let source = normalized(track.sourceName)
         let title = normalized(track.title)
         let artist = normalized(track.artist)
         if !title.isEmpty, !artist.isEmpty, artist != normalized("알 수 없는 아티스트") {
-            keys.append("metadata:\(source)\u{1F}\(title)\u{1F}\(artist)")
+            keys.append("metadata:\(kindToken)\u{1F}\(source)\u{1F}\(title)\u{1F}\(artist)")
         }
         let album = normalized(track.album)
         if !album.isEmpty, !artist.isEmpty {
-            keys.append("album:\(source)\u{1F}\(album)\u{1F}\(artist)")
+            keys.append("album:\(kindToken)\u{1F}\(source)\u{1F}\(album)\u{1F}\(artist)")
         }
         return keys
     }
@@ -106,6 +110,11 @@ extension NowPlayingTrack {
             bundleIdentifier: bundleIdentifier,
             parentBundleIdentifier: parentBundleIdentifier,
             sourceName: sourceName,
+            contentKind: contentKind,
+            rawMediaType: rawMediaType,
+            rawIsMusicApp: rawIsMusicApp,
+            supportsFastForward15Seconds: supportsFastForward15Seconds,
+            supportsRewind15Seconds: supportsRewind15Seconds,
             isPlaying: isPlaying,
             duration: duration,
             elapsedTime: elapsedTime,

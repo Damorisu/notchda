@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import Foundation
 import XCTest
 @testable import Notchda
@@ -79,6 +80,26 @@ final class NotchGeometryTests: XCTestCase {
         XCTAssertEqual(geometry.physicalNotchWidth, 192)
         XCTAssertEqual(geometry.physicalNotchHeight, 34)
         XCTAssertEqual(geometry.size(for: .collapsed).width, 192)
+    }
+
+    func testTailorsExpandedHeightPerActiveTab() {
+        let geometry = NotchGeometry.calculate(
+            screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
+            safeTop: 34,
+            auxiliaryLeft: nil,
+            auxiliaryRight: nil
+        )
+
+        let homeSize = geometry.size(for: .expanded, activeTab: .home)
+        let mediaSize = geometry.size(for: .expanded, activeTab: .media)
+        let shelfSize = geometry.size(for: .expanded, activeTab: .shelf)
+        let cleanSize = geometry.size(for: .expanded, activeTab: .clean)
+
+        XCTAssertEqual(homeSize.height, 34 + 280)
+        XCTAssertEqual(mediaSize.height, 34 + 190)
+        XCTAssertEqual(shelfSize.height, 34 + 236)
+        XCTAssertEqual(cleanSize.height, 34 + 302)
+        XCTAssertLessThan(mediaSize.height, homeSize.height)
     }
 }
 
@@ -575,5 +596,433 @@ final class NowPlayingParsingTests: XCTestCase {
 
         wait(for: [finished], timeout: 1)
         XCTAssertEqual(committed, ["C"])
+    }
+}
+
+final class MediaClassificationAndOrnamentTests: XCTestCase {
+    func testSeparatesMusicFromPodcastsAndVideos() throws {
+        let spotifySong = try XCTUnwrap(NowPlayingService.track(from: [
+            "title": "Song",
+            "artist": "Artist",
+            "bundleIdentifier": "com.spotify.client",
+            "isMusicApp": true,
+            "mediaType": "Music",
+            "playing": true
+        ]))
+        XCTAssertEqual(spotifySong.contentKind, .music)
+        XCTAssertTrue(spotifySong.showsCompactMusicOrnament())
+
+        let spotifyPodcast = try XCTUnwrap(NowPlayingService.track(from: [
+            "title": "Podcast Episode",
+            "artist": "Host",
+            "bundleIdentifier": "com.spotify.client",
+            "isMusicApp": true,
+            "supportsFastForward15Seconds": true,
+            "playing": true
+        ]))
+        XCTAssertEqual(spotifyPodcast.contentKind, .spokenAudio)
+        XCTAssertFalse(spotifyPodcast.showsCompactMusicOrnament())
+
+        let youtubeVideo = try XCTUnwrap(NowPlayingService.track(from: [
+            "title": "Lecture 1",
+            "artist": "Channel",
+            "bundleIdentifier": "com.google.Chrome",
+            "mediaType": "Video",
+            "playing": true
+        ]))
+        XCTAssertEqual(youtubeVideo.contentKind, .video)
+        XCTAssertFalse(youtubeVideo.showsCompactMusicOrnament())
+    }
+
+    func testMusicToNonMusicClearsCompactTrackWhileKeepingExpandedControl() throws {
+        let service = NowPlayingService(resources: nil, autoStart: false)
+        let song = try XCTUnwrap(NowPlayingService.track(from: [
+            "title": "Song",
+            "contentItemIdentifier": "song-1",
+            "bundleIdentifier": "com.spotify.client",
+            "mediaType": "Music",
+            "artworkData": "YWJj",
+            "playing": true
+        ]))
+        let podcast = try XCTUnwrap(NowPlayingService.track(
+            from: [
+                "title": "Podcast",
+                "contentItemIdentifier": "pod-1",
+                "bundleIdentifier": "com.spotify.client",
+                "mediaType": "Podcast",
+                "playing": true
+            ],
+            reusingArtworkFrom: song
+        ))
+
+        XCTAssertNil(podcast.artworkData)
+        service.applySnapshotForTesting(song)
+        XCTAssertNotNil(service.compactTrack)
+        XCTAssertTrue(service.showsCompactMusicOrnament)
+
+        service.applySnapshotForTesting(podcast)
+        XCTAssertEqual(service.track?.title, "Podcast")
+        XCTAssertNil(service.compactTrack)
+        XCTAssertFalse(service.showsCompactMusicOrnament)
+    }
+}
+
+final class TimerServiceTests: XCTestCase {
+    func testFinalTenSecondsAndWakeCompletion() throws {
+        let suiteName = "com.notchda.xctest.timer.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        var now = Date(timeIntervalSince1970: 1_700_000_000)
+        var uptime: TimeInterval = 5_000
+        var soundFires = 0
+
+        let timer = TimerService(
+            defaults: defaults,
+            persistenceKey: "timer.test",
+            nowProvider: { now },
+            uptimeProvider: { uptime },
+            soundEffectRunner: { soundFires += 1 },
+            observeWorkspaceWake: false
+        )
+
+        timer.start(duration: 12)
+        XCTAssertFalse(timer.isInFinalTenSeconds)
+
+        now.addTimeInterval(2.5)
+        uptime += 2.5
+        timer.tick()
+        XCTAssertEqual(timer.displayCeilingSeconds, 10)
+        XCTAssertTrue(timer.isInFinalTenSeconds)
+
+        timer.pause()
+        XCTAssertFalse(timer.isInFinalTenSeconds)
+
+        timer.resume()
+        now.addTimeInterval(15)
+        uptime += 0.1
+        timer.handleSystemWake()
+        XCTAssertEqual(timer.phase, .completed)
+        XCTAssertEqual(soundFires, 1)
+    }
+
+    func testCircularDialBoundaryClampingAndInlineTimeInput() throws {
+        let suiteName = "com.notchda.xctest.timerdial.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let timer = TimerService(
+            defaults: defaults,
+            persistenceKey: "timer.dial.test",
+            observeWorkspaceWake: false
+        )
+
+        // Signed angle delta across 0 / 2π boundary does not jump by ~2π
+        let cwDelta = TimerService.signedAngleDeltaRadians(from: 6.20, to: 0.10)
+        XCTAssertGreaterThan(cwDelta, 0)
+        XCTAssertLessThan(cwDelta, 0.3)
+
+        let ccwDelta = TimerService.signedAngleDeltaRadians(from: 0.10, to: 6.20)
+        XCTAssertLessThan(ccwDelta, 0)
+        XCTAssertGreaterThan(ccwDelta, -0.3)
+
+        // Clamping at minimum (5s) and maximum (3600s) prevents wrap-around
+        XCTAssertEqual(
+            TimerService.durationAfterDialAngleDelta(
+                currentDuration: 20,
+                previousAngleRadians: 1.0,
+                currentAngleRadians: 0.0
+            ),
+            TimerService.dialMinSeconds
+        )
+        XCTAssertEqual(
+            TimerService.durationAfterDialAngleDelta(
+                currentDuration: 3580,
+                previousAngleRadians: 0.0,
+                currentAngleRadians: 1.0
+            ),
+            TimerService.dialMaxSeconds
+        )
+
+        // Inline center time input parsing & commit
+        XCTAssertEqual(TimerService.parseTimeInput("05:45"), 345)
+        XCTAssertEqual(TimerService.parseTimeInput("10"), 600)
+        XCTAssertNil(TimerService.parseTimeInput("08:75"))
+
+        timer.beginTimeTextEditing()
+        XCTAssertTrue(timer.isEditingTimeText)
+        XCTAssertTrue(timer.isUserInteracting)
+        timer.timeInputText = "invalid"
+        XCTAssertFalse(timer.commitTimeTextEditing())
+        XCTAssertNotNil(timer.timeInputError)
+        timer.timeInputText = "03:30"
+        XCTAssertTrue(timer.commitTimeTextEditing())
+        XCTAssertFalse(timer.isEditingTimeText)
+        XCTAssertEqual(timer.totalDuration, 210, accuracy: 0.5)
+    }
+}
+
+final class WeeklyCalendarTests: XCTestCase {
+    func testWeekBoundsAndMultiDayEventOccurrence() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
+        cal.firstWeekday = 2 // Monday
+
+        let dec30 = cal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 12))!
+        let bounds = CalendarService.weekBounds(containing: dec30, calendar: cal)
+        XCTAssertEqual(cal.component(.day, from: bounds.start), 28)
+        XCTAssertEqual(cal.component(.month, from: bounds.end), 1)
+        XCTAssertEqual(cal.component(.day, from: bounds.end), 4)
+
+        let service = CalendarService(calendarProvider: { cal }, nowProvider: { dec30 })
+        XCTAssertEqual(service.weekDays.count, 7)
+        XCTAssertEqual(service.weekDays.filter { $0.isToday }.count, 1)
+        XCTAssertEqual(service.weekDays.filter { $0.isSelected }.count, 1)
+    }
+}
+
+final class HardwareAndTabTransitionTests: XCTestCase {
+    func testFivePercentStepPolicyAndExternalFractionPreservation() {
+        XCTAssertEqual(HardwareStepPolicy.snap(0.374), 0.35, accuracy: 0.0001)
+        XCTAssertEqual(HardwareStepPolicy.snap(0.376), 0.40, accuracy: 0.0001)
+        // External 37.5% steps to 40% up and 35% down
+        XCTAssertEqual(HardwareStepPolicy.steppedValue(from: 0.375, direction: 1), 0.40, accuracy: 0.0001)
+        XCTAssertEqual(HardwareStepPolicy.steppedValue(from: 0.375, direction: -1), 0.35, accuracy: 0.0001)
+    }
+
+    func testTopLevelTabsAndShellExpansionContinuityToHome() {
+        XCTAssertEqual(IslandExpandedTab.allCases.map(\.rawValue), ["홈", "미디어", "보관함"])
+
+        let geometry = NotchGeometry(
+            screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
+            hasPhysicalNotch: true,
+            physicalNotchWidth: 184,
+            physicalNotchHeight: 32
+        )
+        let collapsedSize = geometry.size(for: .collapsed, activity: .none)
+        let mediaSize = geometry.size(for: .expanded, activity: .none, activeTab: .media)
+        let shelfSize = geometry.size(for: .expanded, activity: .none, activeTab: .shelf)
+        let homeSize = geometry.size(for: .expanded, activity: .none, activeTab: .home)
+
+        XCTAssertEqual(
+            IslandRootView.shellExpansion(for: collapsedSize, geometry: geometry, collapsedActivity: .none),
+            0.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            IslandRootView.shellExpansion(for: mediaSize, geometry: geometry, collapsedActivity: .none),
+            1.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            IslandRootView.shellExpansion(for: shelfSize, geometry: geometry, collapsedActivity: .none),
+            1.0,
+            accuracy: 0.0001
+        )
+        XCTAssertEqual(
+            IslandRootView.shellExpansion(for: homeSize, geometry: geometry, collapsedActivity: .none),
+            1.0,
+            accuracy: 0.0001
+        )
+        // Intermediate height during .media -> .home spring transition must also stay at 1.0
+        let midTransitionSize = NSSize(width: mediaSize.width, height: 248)
+        XCTAssertEqual(
+            IslandRootView.shellExpansion(for: midTransitionSize, geometry: geometry, collapsedActivity: .none),
+            1.0,
+            accuracy: 0.0001
+        )
+    }
+
+    func testSelectedDayThreeOrMoreEventsPreservedForScrolling() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.locale = Locale(identifier: "ko_KR")
+        cal.firstWeekday = 1
+        let today = cal.date(from: DateComponents(year: 2026, month: 10, day: 21, hour: 9, minute: 0))!
+        let dayStart = cal.startOfDay(for: today)
+        let events = [
+            CalendarEventItem(
+                id: "ev-1",
+                title: "오전 스탠드업",
+                startDate: dayStart.addingTimeInterval(10 * 3600),
+                endDate: dayStart.addingTimeInterval(10.5 * 3600),
+                isAllDay: false,
+                calendarColor: .systemBlue,
+                calendarTitle: "업무"
+            ),
+            CalendarEventItem(
+                id: "ev-2",
+                title: "디자인 시스템 리뷰",
+                startDate: dayStart.addingTimeInterval(14 * 3600),
+                endDate: dayStart.addingTimeInterval(15 * 3600),
+                isAllDay: false,
+                calendarColor: .systemGreen,
+                calendarTitle: "디자인"
+            ),
+            CalendarEventItem(
+                id: "ev-3",
+                title: "릴리스 최종 점검",
+                startDate: dayStart.addingTimeInterval(18 * 3600),
+                endDate: dayStart.addingTimeInterval(19 * 3600),
+                isAllDay: false,
+                calendarColor: .systemOrange,
+                calendarTitle: "릴리스"
+            )
+        ]
+        let service = CalendarService(
+            calendarProvider: { cal },
+            nowProvider: { today },
+            customEventFetcher: { _, _, completion in
+                completion(events)
+            }
+        )
+        service.start()
+        XCTAssertEqual(service.selectedDayEvents.count, 3)
+        XCTAssertEqual(service.selectedDayEvents.map(\.id), ["ev-1", "ev-2", "ev-3"])
+    }
+}
+
+final class ShaderAndSpringTests: XCTestCase {
+    func testOklabShaderPaletteAndTopNotchBlackoutInvariant() {
+        let whiteAccent = MediaAccent(red: 1.0, green: 1.0, blue: 1.0)
+        let palette = NotchOklabPalette.from(accent: whiteAccent)
+        XCTAssertLessThanOrEqual(palette.primary.L, 0.45)
+        XCTAssertLessThanOrEqual(palette.primary.chroma, 0.145)
+
+        let notchHeight: CGFloat = 34
+        for y: CGFloat in [0, 15, 34, 44] {
+            let rgb = NotchShaderField.sampleRGB(
+                normalizedX: 0.5,
+                yFromTop: y,
+                notchHeight: notchHeight,
+                totalHeight: 222,
+                palette: palette,
+                phase: 1.0
+            )
+            XCTAssertEqual(rgb.red, 0, accuracy: 0.0001)
+            XCTAssertEqual(rgb.green, 0, accuracy: 0.0001)
+            XCTAssertEqual(rgb.blue, 0, accuracy: 0.0001)
+        }
+
+        // Visible FlowingGradient in lower media body & WCAG contrast >= 4.5:1
+        let vibrantPalette = NotchOklabPalette.from(accent: MediaAccent(red: 0.92, green: 0.34, blue: 0.18))
+        let rgb = NotchShaderField.sampleRGB(
+            normalizedX: 0.55,
+            yFromTop: 155,
+            notchHeight: notchHeight,
+            totalHeight: 222,
+            palette: vibrantPalette,
+            phase: 1.2
+        )
+        XCTAssertGreaterThan(max(rgb.red, max(rgb.green, rgb.blue)), 0.14)
+        XCTAssertGreaterThanOrEqual(
+            NotchShaderField.whiteTextContrastRatio(over: rgb),
+            4.5
+        )
+
+        // Critically-damped spring preserves velocity across mid-flight reversal
+        let collapsed = NSRect(x: 650, y: 948, width: 212, height: 34)
+        let expanded = NSRect(x: 526, y: 692, width: 460, height: 290)
+        var animator = PanelFrameSpringAnimator(initialFrame: collapsed)
+        animator.retarget(to: expanded, targetExpanded: true)
+        let mid = animator.step(dt: 0.07)
+        XCTAssertGreaterThan(mid.width, collapsed.width)
+        XCTAssertLessThan(mid.width, expanded.width)
+        XCTAssertEqual(mid.maxY, collapsed.maxY, accuracy: 0.01)
+        XCTAssertEqual(mid.midX, collapsed.midX, accuracy: 0.01)
+        animator.retarget(to: collapsed, targetExpanded: false)
+        let reversed = animator.step(dt: 1.0 / 120.0)
+        XCTAssertEqual(reversed.width, mid.width, accuracy: 12.0)
+    }
+}
+
+final class ClipboardAndAppCleanerTests: XCTestCase {
+    func testEncryptedClipboardStoreAndFiltering() throws {
+        let fm = FileManager.default
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("NotchdaXCTestClipboard-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: tempDir) }
+
+        let fileURL = tempDir.appendingPathComponent("clip.enc")
+        let key = SymmetricKey(size: .bits256)
+        let store = ClipboardEncryptedStore(fileURL: fileURL, keyProvider: { key })
+        let pasteboard = NSPasteboard.withUniqueName()
+        let settings = AppSettings.shared
+        let prevEnabled = settings.clipboardHistoryEnabled
+        defer { settings.clipboardHistoryEnabled = prevEnabled }
+
+        settings.clipboardHistoryEnabled = true
+        let service = ClipboardService(
+            settings: settings,
+            pasteboard: pasteboard,
+            store: store,
+            observeSystemEvents: false
+        )
+
+        XCTAssertTrue(service.ingestClipboardCandidate(rawText: "EncryptedToken-12345"))
+        XCTAssertFalse(service.ingestClipboardCandidate(
+            rawText: "SecretPass",
+            pasteboardTypeRawValues: ["org.nspasteboard.ConcealedType"]
+        ))
+
+        let rawDisk = try Data(contentsOf: fileURL)
+        XCTAssertNil(rawDisk.range(of: Data("EncryptedToken-12345".utf8)))
+        XCTAssertEqual(try store.load().count, 1)
+    }
+
+    func testFlowingGradientShaderBlackoutContrastAndSpringContinuity() {
+        let notchHeight: CGFloat = 34
+        let vibrantPalette = NotchOklabPalette.from(accent: MediaAccent(red: 0.92, green: 0.34, blue: 0.18))
+        XCTAssertLessThanOrEqual(vibrantPalette.primary.L, 0.45)
+
+        // Top notch seamless blackout invariant (y <= notchHeight + 10pt)
+        for y in [CGFloat(0), 16, 34, 44] {
+            let rgb = NotchShaderField.sampleRGB(
+                normalizedX: 0.5,
+                yFromTop: y,
+                notchHeight: notchHeight,
+                totalHeight: 222,
+                palette: vibrantPalette,
+                phase: 1.5
+            )
+            XCTAssertEqual(rgb.red, 0.0, accuracy: 0.0001)
+            XCTAssertEqual(rgb.green, 0.0, accuracy: 0.0001)
+            XCTAssertEqual(rgb.blue, 0.0, accuracy: 0.0001)
+        }
+
+        // Visible lower-body FlowingGradient & WCAG >= 4.5:1 white text contrast
+        let sample0 = NotchShaderField.sampleRGB(
+            normalizedX: 0.56,
+            yFromTop: 155,
+            notchHeight: notchHeight,
+            totalHeight: 222,
+            palette: vibrantPalette,
+            phase: 0.0
+        )
+        let sample1 = NotchShaderField.sampleRGB(
+            normalizedX: 0.56,
+            yFromTop: 155,
+            notchHeight: notchHeight,
+            totalHeight: 222,
+            palette: vibrantPalette,
+            phase: 1.2
+        )
+        XCTAssertGreaterThan(max(sample0.red, max(sample0.green, sample0.blue)), 0.14)
+        XCTAssertGreaterThanOrEqual(NotchShaderField.whiteTextContrastRatio(over: sample0), 4.5)
+        XCTAssertGreaterThanOrEqual(NotchShaderField.whiteTextContrastRatio(over: sample1), 4.5)
+        let delta = abs(sample0.red - sample1.red) + abs(sample0.green - sample1.green) + abs(sample0.blue - sample1.blue)
+        XCTAssertGreaterThan(delta, 0.01)
+
+        // Critically-damped spring mid-flight reversal continuity
+        let collapsed = NSRect(x: 650, y: 948, width: 212, height: 34)
+        let expanded = NSRect(x: 526, y: 692, width: 460, height: 290)
+        var spring = PanelFrameSpringAnimator(initialFrame: collapsed)
+        spring.retarget(to: expanded, targetExpanded: true)
+        let mid = spring.step(dt: 0.05)
+        let preVel = spring.widthSpring.velocity
+        spring.retarget(to: collapsed, targetExpanded: false)
+        XCTAssertEqual(spring.currentFrame.width, mid.width, accuracy: 0.001)
+        XCTAssertEqual(spring.widthSpring.velocity, preVel, accuracy: 0.001)
+        let next = spring.step(dt: 1.0 / 120.0)
+        XCTAssertGreaterThan(next.width, mid.width)
+        XCTAssertLessThan(spring.widthSpring.velocity, preVel)
     }
 }

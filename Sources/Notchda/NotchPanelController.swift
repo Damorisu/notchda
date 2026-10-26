@@ -3,12 +3,185 @@ import Combine
 import QuartzCore
 import SwiftUI
 
+/// Analytical critically-damped spring state for a single 1D axis (`width` or `height`)
+/// that preserves position and velocity across mid-flight target reversals.
+struct CriticallyDampedAxisSpring: Equatable {
+    var value: Double
+    var velocity: Double = 0.0
+    var target: Double
+
+    init(value: Double, target: Double? = nil, velocity: Double = 0.0) {
+        self.value = value
+        self.target = target ?? value
+        self.velocity = velocity
+    }
+
+    var isSettled: Bool {
+        abs(target - value) < 0.25 && abs(velocity) < 3.0
+    }
+
+    mutating func step(dt: Double, response: Double) -> Double {
+        let clampedDt = min(max(dt, 1.0 / 240.0), 0.050)
+        let omega = (2.0 * .pi) / max(0.06, response)
+        let displacement = value - target
+        let expTerm = exp(-omega * clampedDt)
+        let nextDisplacement = (displacement + (velocity + omega * displacement) * clampedDt) * expTerm
+        let nextVelocity = (velocity - (velocity + omega * displacement) * omega * clampedDt) * expTerm
+
+        value = target + nextDisplacement
+        velocity = nextVelocity
+
+        if isSettled {
+            value = target
+            velocity = 0.0
+        }
+        return value
+    }
+}
+
+/// Coordinates top-anchored (`maxY`), horizontally centered (`midX`) panel frame transitions
+/// with continuous velocity across hover reversals and tab height changes.
+struct PanelFrameSpringAnimator {
+    private(set) var widthSpring: CriticallyDampedAxisSpring
+    private(set) var heightSpring: CriticallyDampedAxisSpring
+    private(set) var targetFrame: NSRect
+    private(set) var widthResponse: Double = 0.20
+    private(set) var heightResponse: Double = 0.22
+
+    init(initialFrame: NSRect) {
+        self.widthSpring = CriticallyDampedAxisSpring(value: initialFrame.width, target: initialFrame.width)
+        self.heightSpring = CriticallyDampedAxisSpring(value: initialFrame.height, target: initialFrame.height)
+        self.targetFrame = initialFrame
+    }
+
+    var isSettled: Bool {
+        widthSpring.isSettled && heightSpring.isSettled
+    }
+
+    var currentFrame: NSRect {
+        let w = max(40.0, widthSpring.value)
+        let h = max(20.0, heightSpring.value)
+        return NSRect(
+            x: targetFrame.midX - w * 0.5,
+            y: targetFrame.maxY - h,
+            width: w,
+            height: h
+        )
+    }
+
+    mutating func snap(to frame: NSRect) {
+        targetFrame = frame
+        widthSpring = CriticallyDampedAxisSpring(value: frame.width, target: frame.width, velocity: 0)
+        heightSpring = CriticallyDampedAxisSpring(value: frame.height, target: frame.height, velocity: 0)
+    }
+
+    mutating func retarget(to frame: NSRect, targetExpanded: Bool) {
+        let currentW = widthSpring.value
+        let currentH = heightSpring.value
+        let dW = abs(frame.width - currentW)
+        let dH = abs(frame.height - currentH)
+
+        targetFrame = frame
+        widthSpring.target = frame.width
+        heightSpring.target = frame.height
+
+        if dW > 2 && dH < 2 {
+            // Compact wing expansion/contraction (~200ms)
+            widthResponse = 0.19
+            heightResponse = 0.19
+        } else if targetExpanded && dW < 2 && dH > 2 {
+            // Expanded tab switch height change (~200ms)
+            widthResponse = 0.18
+            heightResponse = 0.19
+        } else if targetExpanded {
+            // Collapsed -> Expanded (~240ms): width leads slightly out of the notch
+            widthResponse = 0.19
+            heightResponse = 0.23
+        } else {
+            // Expanded -> Collapsed (~200ms): height tucks up first into the notch
+            widthResponse = 0.20
+            heightResponse = 0.17
+        }
+    }
+
+    mutating func step(dt: Double) -> NSRect {
+        _ = widthSpring.step(dt: dt, response: widthResponse)
+        _ = heightSpring.step(dt: dt, response: heightResponse)
+        if isSettled {
+            return targetFrame
+        }
+        return currentFrame
+    }
+}
+
+/// Captures frame-to-frame interval telemetry for motion smoothness verification (`mean FPS`, `p95`, `long frames`).
+final class FramePacingTelemetry {
+    static let shared = FramePacingTelemetry()
+
+    private let lock = NSLock()
+    private var lastTimestamp: TimeInterval?
+    private var intervalsMs: [Double] = []
+
+    func reset() {
+        lock.lock()
+        defer { lock.unlock() }
+        lastTimestamp = nil
+        intervalsMs.removeAll(keepingCapacity: true)
+    }
+
+    func recordFrame(timestamp: TimeInterval = CACurrentMediaTime()) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let last = lastTimestamp {
+            let deltaMs = (timestamp - last) * 1000.0
+            if deltaMs >= 1.0 && deltaMs <= 250.0 {
+                intervalsMs.append(deltaMs)
+                if intervalsMs.count > 2_000 {
+                    intervalsMs.removeFirst(intervalsMs.count - 2_000)
+                }
+            }
+        }
+        lastTimestamp = timestamp
+    }
+
+    struct Summary: Equatable {
+        let sampleCount: Int
+        let meanIntervalMs: Double
+        let meanFPS: Double
+        let p95IntervalMs: Double
+        let longFrameCount: Int
+    }
+
+    func summary() -> Summary {
+        lock.lock()
+        let samples = intervalsMs
+        lock.unlock()
+
+        guard !samples.isEmpty else {
+            return Summary(sampleCount: 0, meanIntervalMs: 16.67, meanFPS: 60.0, p95IntervalMs: 16.67, longFrameCount: 0)
+        }
+        let sum = samples.reduce(0.0, +)
+        let meanMs = sum / Double(samples.count)
+        let sorted = samples.sorted()
+        let p95Index = min(sorted.count - 1, max(0, Int((Double(sorted.count - 1) * 0.95).rounded())))
+        let p95Ms = sorted[p95Index]
+        let longFrames = samples.filter { $0 > 24.0 }.count
+        return Summary(
+            sampleCount: samples.count,
+            meanIntervalMs: meanMs,
+            meanFPS: meanMs > 0 ? 1000.0 / meanMs : 60.0,
+            p95IntervalMs: p95Ms,
+            longFrameCount: longFrames
+        )
+    }
+}
+
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
 
-final class NotchPanelController {
+final class NotchPanelController: NSObject {
     private let model: AppState
     private let panel: NotchPanel
     private var cancellables = Set<AnyCancellable>()
@@ -28,18 +201,23 @@ final class NotchPanelController {
     private var dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
     private var activeDragSessionHasFiles = false
     private var isExpandedForDrag = false
-    private var frameAnimationGeneration = 0
-    private var frameAnimationTimer: Timer?
+
+    private var springAnimator: PanelFrameSpringAnimator
+    private var displayLink: CADisplayLink?
+    private var fallbackAnimationTimer: Timer?
+    private var lastAnimationTickTime: TimeInterval?
 
     init(model: AppState) {
         self.model = model
         let initialFrame = NotchGeometry.fallback.panelFrame(for: .collapsed)
-        panel = NotchPanel(
+        self.springAnimator = PanelFrameSpringAnimator(initialFrame: initialFrame)
+        self.panel = NotchPanel(
             contentRect: initialFrame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        super.init()
 
         configurePanel()
         observeChanges()
@@ -47,7 +225,7 @@ final class NotchPanelController {
     }
 
     deinit {
-        frameAnimationTimer?.invalidate()
+        stopFrameAnimationDrivers()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         if let screensSleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(screensSleepObserver) }
@@ -70,10 +248,6 @@ final class NotchPanelController {
 
     private func configurePanel() {
         let hostingView = NSHostingView(rootView: IslandRootView(model: model))
-        // NSHostingView must follow the animated panel bounds, never its
-        // SwiftUI content's future ideal size. Intrinsic sizing was the cause
-        // of the 255 pt media shell appearing to the right before the centered
-        // NSPanel animation caught up.
         hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: panel.contentLayoutRect.size)
         hostingView.autoresizingMask = [.width, .height]
@@ -103,27 +277,30 @@ final class NotchPanelController {
     }
 
     private func observeChanges() {
-        Publishers.CombineLatest3(
+        Publishers.CombineLatest4(
             model.$presentation,
             model.$geometry,
-            // compactTrack deliberately keeps the current media card alive
-            // through the brief paused gap emitted while skipping songs.
-            // Driving panel width from it prevents a collapse/reopen flash.
-            model.nowPlaying.$compactTrack
-                .map { $0 != nil }
-                .removeDuplicates()
+            model.$collapsedActivity,
+            model.$activeTab
         )
             .removeDuplicates { lhs, rhs in
-                lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2
+                lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2 && lhs.3 == rhs.3
             }
-            .receive(on: RunLoop.main)
-            .sink { [weak self] presentation, geometry, mediaActive in
-                self?.setPanelFrame(
-                    geometry.panelFrame(for: presentation, mediaActive: mediaActive),
-                    animated: true,
-                    targetExpanded: presentation.usesExpandedLayout
-                )
-                self?.updateGlobalClickMonitor()
+            .sink { [weak self] presentation, geometry, activity, activeTab in
+                let applyUpdate = { [weak self] in
+                    guard let self else { return }
+                    self.setPanelFrame(
+                        geometry.panelFrame(for: presentation, activity: activity, activeTab: activeTab),
+                        animated: true,
+                        targetExpanded: presentation.usesExpandedLayout
+                    )
+                    self.updateGlobalClickMonitor(presentation: presentation)
+                }
+                if Thread.isMainThread {
+                    applyUpdate()
+                } else {
+                    DispatchQueue.main.async(execute: applyUpdate)
+                }
             }
             .store(in: &cancellables)
 
@@ -159,6 +336,7 @@ final class NotchPanelController {
             object: nil,
             queue: .main
         ) { [weak self] _ in
+            self?.stopFrameAnimationDrivers()
             self?.panel.orderOut(nil)
         }
 
@@ -180,9 +358,46 @@ final class NotchPanelController {
         updateGlobalClickMonitor()
 
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard event.keyCode == 53, self?.model.presentation == .expanded else { return event }
-            self?.model.collapse()
-            return nil
+            guard let self, self.model.presentation == .expanded else { return event }
+            if event.keyCode == 53 {
+                if self.model.timer.isEditingTimeText {
+                    self.model.timer.cancelTimeTextEditing()
+                    return nil
+                }
+                self.model.collapse()
+                return nil
+            }
+            if self.model.timer.isEditingTimeText && (event.keyCode == 36 || event.keyCode == 76) {
+                _ = self.model.timer.commitTimeTextEditing(startImmediately: false)
+                return nil
+            }
+            if self.model.activeTab == .shelf && self.model.shelfSubMode == .clipboard {
+                switch event.keyCode {
+                case 125: // Down arrow
+                    self.model.clipboard.selectNextItem()
+                    return nil
+                case 126: // Up arrow
+                    self.model.clipboard.selectPreviousItem()
+                    return nil
+                case 36, 76: // Return / Enter
+                    if let selectedID = self.model.clipboard.selectedItemID,
+                       let item = self.model.clipboard.visibleItems.first(where: { $0.id == selectedID }) {
+                        if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
+                            self.model.clipboard.pasteItem(
+                                item,
+                                targetApplication: self.model.previousFrontmostApp,
+                                collapseIslandHandler: { [weak self] in self?.model.collapse() }
+                            )
+                        } else {
+                            self.model.clipboard.copyItemToClipboard(item)
+                        }
+                        return nil
+                    }
+                default:
+                    break
+                }
+            }
+            return event
         }
 
         globalMouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
@@ -217,8 +432,9 @@ final class NotchPanelController {
         }
     }
 
-    private func updateGlobalClickMonitor() {
-        let shouldMonitor = model.presentation == .expanded || model.settings.screenPolicy == .activeDisplay
+    private func updateGlobalClickMonitor(presentation: IslandPresentation? = nil) {
+        let activePresentation = presentation ?? model.presentation
+        let shouldMonitor = activePresentation == .expanded || model.settings.screenPolicy == .activeDisplay
         if shouldMonitor, globalClickMonitor == nil {
             globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
                 [weak self] _ in
@@ -233,6 +449,13 @@ final class NotchPanelController {
     }
 
     private func handleGlobalClick(at point: NSPoint) {
+        if model.presentation == .collapsed,
+           panel.frame.contains(point),
+           model.timer.isActive {
+            model.openTimerControls()
+            return
+        }
+
         if model.settings.screenPolicy == .activeDisplay,
            model.presentation == .collapsed,
            !panel.frame.contains(point) {
@@ -249,7 +472,6 @@ final class NotchPanelController {
     }
 
     private func checkDragHasFiles() -> Bool {
-        // If the left mouse button is not currently held down, no drag can be active.
         guard (NSEvent.pressedMouseButtons & 1) != 0 else {
             activeDragSessionHasFiles = false
             return false
@@ -261,10 +483,6 @@ final class NotchPanelController {
 
         let pasteboard = NSPasteboard(name: .drag)
         let currentChangeCount = pasteboard.changeCount
-
-        // Crucial: The drag pasteboard must have been updated AFTER mouse-down.
-        // Normal mouse drags (desktop selection boxes, text highlighting, dragging windows or sliders)
-        // never touch NSPasteboard(name: .drag), so currentChangeCount == dragChangeCountAtMouseDown.
         guard currentChangeCount != dragChangeCountAtMouseDown else {
             return false
         }
@@ -286,7 +504,6 @@ final class NotchPanelController {
 
         guard hasFileTypes else { return false }
 
-        // Strictly verify that actual file:// URLs exist (filters out web URLs like https://)
         if let urls = pasteboard.readObjects(
             forClasses: [NSURL.self],
             options: [.urlReadingFileURLsOnly: true]
@@ -297,14 +514,12 @@ final class NotchPanelController {
             }
         }
 
-        // Legacy filename property list
         if let filenames = pasteboard.propertyList(
             forType: NSPasteboard.PasteboardType(rawValue: "NSFilenamesPboardType")
         ) as? [String], !filenames.isEmpty {
             return true
         }
 
-        // Promised file URLs from apps like Mail
         if types.contains(NSPasteboard.PasteboardType(rawValue: "com.apple.cocoa.pasteboard.promised-file-url"))
             || types.contains(NSPasteboard.PasteboardType(rawValue: "com.apple.pasteboard.promised-file-url")) {
             return true
@@ -331,7 +546,11 @@ final class NotchPanelController {
         if isExpandedForDrag {
             isExpandedForDrag = false
             let activeTargetFrame = panel.frame.union(
-                model.geometry.panelFrame(for: .expanded, mediaActive: model.nowPlaying.compactTrack != nil)
+                model.geometry.panelFrame(
+                    for: .expanded,
+                    activity: model.collapsedActivity,
+                    activeTab: model.activeTab
+                )
             )
             if !activeTargetFrame.contains(point) {
                 model.collapse()
@@ -343,10 +562,12 @@ final class NotchPanelController {
         guard let screen = targetScreen() else { return }
         let geometry = NotchGeometry.read(from: screen)
         model.geometry = geometry
+        model.hardware.updatePreferredScreen(screen)
         setPanelFrame(
             geometry.panelFrame(
                 for: model.presentation,
-                mediaActive: model.nowPlaying.compactTrack != nil
+                activity: model.collapsedActivity,
+                activeTab: model.activeTab
             ),
             animated: animated,
             targetExpanded: model.presentation.usesExpandedLayout
@@ -369,100 +590,82 @@ final class NotchPanelController {
     }
 
     private func setPanelFrame(_ frame: NSRect, animated: Bool, targetExpanded: Bool) {
-        guard panel.frame != frame else { return }
-        frameAnimationGeneration += 1
-        let animationGeneration = frameAnimationGeneration
-        frameAnimationTimer?.invalidate()
         let reduceMotion = model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         guard animated, !reduceMotion else {
-            panel.setFrame(frame, display: true)
+            stopFrameAnimationDrivers()
+            springAnimator.snap(to: frame)
+            if panel.frame != frame {
+                panel.setFrame(frame, display: true)
+            }
             return
         }
 
-        let current = panel.frame
-        let isCompactMediaChange = abs(frame.width - current.width) > 2 && abs(frame.height - current.height) < 2
-        if isCompactMediaChange {
-            let startTime = CACurrentMediaTime()
-            let duration = 0.30
-            let timer = Timer(timeInterval: animationFrameInterval, repeats: true) { [weak self] timer in
-                guard let self, self.frameAnimationGeneration == animationGeneration else {
-                    timer.invalidate()
-                    return
-                }
-                let raw = min(1, (CACurrentMediaTime() - startTime) / duration)
-                let x = min(max(raw, 0), 1)
-                let progress = x * x * x * (x * (x * 6 - 15) + 10)
-                let width = current.width + (frame.width - current.width) * progress
-                self.panel.setFrame(
-                    NSRect(
-                        x: frame.midX - width / 2,
-                        y: frame.maxY - current.height,
-                        width: width,
-                        height: current.height
-                    ),
-                    display: true
-                )
-                if raw >= 1 {
-                    timer.invalidate()
-                    self.frameAnimationTimer = nil
-                    self.panel.setFrame(frame, display: true)
-                }
+        // Preserve any in-flight position & velocity when retargeting mid-animation
+        if displayLink == nil && fallbackAnimationTimer == nil {
+            springAnimator.snap(to: panel.frame)
+        }
+        springAnimator.retarget(to: frame, targetExpanded: targetExpanded)
+        if springAnimator.isSettled {
+            stopFrameAnimationDrivers()
+            if panel.frame != frame {
+                panel.setFrame(frame, display: true)
             }
-            timer.tolerance = 0.001
-            frameAnimationTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
+            return
+        }
+        startFrameAnimationDriversIfNeeded()
+    }
+
+    private func startFrameAnimationDriversIfNeeded() {
+        guard displayLink == nil && fallbackAnimationTimer == nil else { return }
+        lastAnimationTickTime = CACurrentMediaTime()
+
+        if let screen = panel.screen ?? NSScreen.main {
+            let link = screen.displayLink(target: self, selector: #selector(handleDisplayLinkTick(_:)))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
             return
         }
 
-        let startTime = CACurrentMediaTime()
-        let duration = 0.46
-        let isExpanding = targetExpanded
-
-        // Drive the borderless panel explicitly. NSWindow's animator can
-        // collapse width/height into one interpolation; this preserves the
-        // reference motion: width blooms from the notch, then the bottom edge
-        // follows down.
-        let timer = Timer(timeInterval: animationFrameInterval, repeats: true) { [weak self] timer in
-            guard let self, self.frameAnimationGeneration == animationGeneration else {
-                timer.invalidate()
-                return
-            }
-            let raw = min(1, (CACurrentMediaTime() - startTime) / duration)
-            let eased: (Double) -> Double = { value in
-                let x = min(max(value, 0), 1)
-                // Quintic smootherstep removes acceleration jumps at both
-                // ends, which are especially visible against the screen edge.
-                return x * x * x * (x * (x * 6 - 15) + 10)
-            }
-            // Expansion: notch boundary -> sides -> bottom. Collapse is the
-            // exact reverse so the two directions feel like one continuous
-            // physical morph rather than two unrelated fades.
-            let widthProgress: Double
-            let heightProgress: Double
-            if isExpanding {
-                // Exact time-reverse of the collapse path below.
-                widthProgress = eased(raw / 0.72)
-                heightProgress = eased((raw - 0.12) / 0.88)
-            } else {
-                heightProgress = eased(raw / 0.88)
-                widthProgress = eased((raw - 0.28) / 0.72)
-            }
-            let width = current.width + (frame.width - current.width) * widthProgress
-            let height = current.height + (frame.height - current.height) * heightProgress
-            let x = frame.midX - width / 2
-            let y = frame.maxY - height
-            self.panel.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
-            if raw >= 1 {
-                timer.invalidate()
-                self.frameAnimationTimer = nil
-                self.panel.setFrame(frame, display: true)
-            }
+        let timer = Timer(timeInterval: animationFrameInterval, repeats: true) { [weak self] _ in
+            self?.stepSpringAnimation(now: CACurrentMediaTime())
         }
         timer.tolerance = 0.001
-        frameAnimationTimer = timer
-        // Hover entry runs the main loop in event-tracking mode. A default-mode
-        // timer pauses there and makes opening jump while closing looks fine.
         RunLoop.main.add(timer, forMode: .common)
+        fallbackAnimationTimer = timer
+    }
+
+    private func stopFrameAnimationDrivers() {
+        displayLink?.invalidate()
+        displayLink = nil
+        fallbackAnimationTimer?.invalidate()
+        fallbackAnimationTimer = nil
+        lastAnimationTickTime = nil
+    }
+
+    @objc private func handleDisplayLinkTick(_ link: CADisplayLink) {
+        stepSpringAnimation(now: CACurrentMediaTime())
+    }
+
+    private func stepSpringAnimation(now: TimeInterval) {
+        FramePacingTelemetry.shared.recordFrame(timestamp: now)
+        let dt: Double
+        if let last = lastAnimationTickTime {
+            dt = min(max(now - last, 1.0 / 240.0), 0.050)
+        } else {
+            dt = animationFrameInterval
+        }
+        lastAnimationTickTime = now
+
+        let nextFrame = springAnimator.step(dt: dt)
+        panel.setFrame(nextFrame, display: true)
+
+        if springAnimator.isSettled {
+            let finalFrame = springAnimator.targetFrame
+            stopFrameAnimationDrivers()
+            if panel.frame != finalFrame {
+                panel.setFrame(finalFrame, display: true)
+            }
+        }
     }
 
     private var animationFrameInterval: TimeInterval {

@@ -14,6 +14,8 @@ final class AppState: ObservableObject {
     @Published var presentation: IslandPresentation = .collapsed
     @Published var geometry: NotchGeometry = .fallback
     @Published var activeTab: IslandExpandedTab = .home
+    @Published var shelfSubMode: ShelfSubMode = .files
+    @Published private(set) var collapsedActivity: CollapsedNotchActivity = .none
     @Published var notice: String?
 
     let settings: AppSettings
@@ -21,6 +23,12 @@ final class AppState: ObservableObject {
     let calendar: CalendarService
     let weather: WeatherService
     let shelf: ShelfService
+    let timer: TimerService
+    let hardware: HardwareControlService
+    let clipboard: ClipboardService
+
+    var onOpenSettings: (() -> Void)?
+    private(set) var previousFrontmostApp: NSRunningApplication?
 
     private var cancellables = Set<AnyCancellable>()
     private var collapseWorkItem: DispatchWorkItem?
@@ -30,22 +38,40 @@ final class AppState: ObservableObject {
     var acceptsPointerHover = true
 
     init(
-        settings: AppSettings = AppSettings(),
+        settings: AppSettings = .shared,
         nowPlaying: NowPlayingService = NowPlayingService(),
         calendar: CalendarService = CalendarService(),
         weather: WeatherService = WeatherService(),
-        shelf: ShelfService = ShelfService()
+        shelf: ShelfService = ShelfService(),
+        timer: TimerService? = nil,
+        hardware: HardwareControlService? = nil,
+        clipboard: ClipboardService? = nil
     ) {
         self.settings = settings
         self.nowPlaying = nowPlaying
         self.calendar = calendar
         self.weather = weather
         self.shelf = shelf
+        self.timer = timer ?? TimerService()
+        self.hardware = hardware ?? HardwareControlService()
+        self.clipboard = clipboard ?? ClipboardService(settings: settings)
 
         let initialPlaying = nowPlaying.isPlaying
             || (nowPlaying.track?.isPlaying == true || (nowPlaying.track?.playbackRate ?? 0) > 0)
             || (nowPlaying.compactTrack?.isPlaying == true || (nowPlaying.compactTrack?.playbackRate ?? 0) > 0)
         self.activeTab = initialPlaying ? .media : .home
+
+        nowPlaying.updateSourceOrnamentPolicies(settings.sourceOrnamentPolicies)
+        recomputeCollapsedActivity()
+
+        settings.$sourceOrnamentPolicies
+            .receive(on: RunLoop.main)
+            .sink { [weak self] policies in
+                guard let self else { return }
+                self.nowPlaying.updateSourceOrnamentPolicies(policies)
+                self.recomputeCollapsedActivity()
+            }
+            .store(in: &cancellables)
 
         Publishers.CombineLatest(nowPlaying.$track, nowPlaying.$compactTrack)
             .receive(on: RunLoop.main)
@@ -56,7 +82,7 @@ final class AppState: ObservableObject {
                     || self.nowPlaying.isPlaying
 
                 if playing {
-                    if self.presentation == .collapsed {
+                    if self.presentation == .collapsed && !self.timer.showsUrgentCollapsedPresentation {
                         self.activeTab = .media
                     }
                 } else if track == nil && compact == nil {
@@ -64,8 +90,69 @@ final class AppState: ObservableObject {
                         self.activeTab = .home
                     }
                 }
+                self.recomputeCollapsedActivity()
             }
             .store(in: &cancellables)
+
+        nowPlaying.$showsCompactMusicOrnament
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.recomputeCollapsedActivity()
+            }
+            .store(in: &cancellables)
+
+        self.timer.$phase
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.recomputeCollapsedActivity()
+            }
+            .store(in: &cancellables)
+
+        self.timer.$remainingSeconds
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.recomputeCollapsedActivity()
+            }
+            .store(in: &cancellables)
+
+        Publishers.CombineLatest(self.timer.$isDraggingDial, self.timer.$isEditingTimeText)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] isDragging, isEditing in
+                guard let self else { return }
+                if isDragging || isEditing {
+                    self.collapseWorkItem?.cancel()
+                } else if !self.isHovering && !self.isMediaInteractionActive && self.presentation == .expanded {
+                    self.scheduleCollapse()
+                }
+            }
+            .store(in: &cancellables)
+
+        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] note in
+                guard let self,
+                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+                    return
+                }
+                self.previousFrontmostApp = app
+            }
+            .store(in: &cancellables)
+    }
+
+    func recomputeCollapsedActivity() {
+        let musicEligible = (nowPlaying.compactTrack != nil) && nowPlaying.showsCompactMusicOrnament
+        let next = timer.resolvedCollapsedActivity(musicOrnamentEligible: musicEligible)
+        if collapsedActivity != next {
+            collapsedActivity = next
+        }
+    }
+
+    func capturePreviousFrontmostAppIfNeeded() {
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.bundleIdentifier != Bundle.main.bundleIdentifier {
+            previousFrontmostApp = front
+        }
     }
 
     func hoverChanged(_ hovering: Bool) {
@@ -80,6 +167,8 @@ final class AppState: ObservableObject {
 
         if hovering {
             guard presentation == .collapsed else { return }
+            capturePreviousFrontmostAppIfNeeded()
+            hardware.refreshFromSystem()
             updateDefaultTabOnExpand()
             animatePresentation(.expanded)
         } else if presentation == .expanded {
@@ -91,6 +180,8 @@ final class AppState: ObservableObject {
         collapseWorkItem?.cancel()
         switch presentation {
         case .collapsed:
+            capturePreviousFrontmostAppIfNeeded()
+            hardware.refreshFromSystem()
             updateDefaultTabOnExpand()
             animatePresentation(.expanded)
         case .expanded:
@@ -99,6 +190,11 @@ final class AppState: ObservableObject {
     }
 
     private func updateDefaultTabOnExpand() {
+        if timer.isActive {
+            activeTab = .home
+            return
+        }
+
         let isPlaying = nowPlaying.isPlaying
             || (nowPlaying.track?.isPlaying == true || (nowPlaying.track?.playbackRate ?? 0) > 0)
             || (nowPlaying.compactTrack?.isPlaying == true || (nowPlaying.compactTrack?.playbackRate ?? 0) > 0)
@@ -117,8 +213,29 @@ final class AppState: ObservableObject {
 
     func openMedia() {
         collapseWorkItem?.cancel()
+        capturePreviousFrontmostAppIfNeeded()
         activeTab = .media
         presentation = .expanded
+    }
+
+    func openTimerControls() {
+        collapseWorkItem?.cancel()
+        capturePreviousFrontmostAppIfNeeded()
+        activeTab = .home
+        presentation = .expanded
+    }
+
+    func openClipboardHistory() {
+        collapseWorkItem?.cancel()
+        capturePreviousFrontmostAppIfNeeded()
+        activeTab = .shelf
+        shelfSubMode = .clipboard
+        presentation = .expanded
+    }
+
+    func openSettings() {
+        collapse()
+        onOpenSettings?()
     }
 
     func openSourceApp() {
@@ -134,9 +251,21 @@ final class AppState: ObservableObject {
         calendar.openCalendarApp()
     }
 
+    func copyClipboardItem(_ item: ClipboardHistoryItem) {
+        clipboard.copyItemToClipboard(item)
+    }
+
+    func pasteClipboardItem(_ item: ClipboardHistoryItem) {
+        clipboard.pasteItem(item, targetApplication: previousFrontmostApp) { [weak self] in
+            self?.collapse()
+        }
+    }
+
     func expandForDrop() {
         collapseWorkItem?.cancel()
+        capturePreviousFrontmostAppIfNeeded()
         activeTab = .shelf
+        shelfSubMode = .files
         if presentation != .expanded {
             animatePresentation(.expanded)
         }
@@ -146,6 +275,7 @@ final class AppState: ObservableObject {
         collapseWorkItem?.cancel()
         shelf.addURLs(urls)
         activeTab = .shelf
+        shelfSubMode = .files
         if presentation != .expanded {
             animatePresentation(.expanded)
         }
@@ -175,10 +305,12 @@ final class AppState: ObservableObject {
     }
 
     private func scheduleCollapse() {
+        guard !timer.isUserInteracting else { return }
         let item = DispatchWorkItem { [weak self] in
             guard let self,
                   !self.isHovering,
                   !self.isMediaInteractionActive,
+                  !self.timer.isUserInteracting,
                   self.presentation == .expanded
             else { return }
             self.animatePresentation(.collapsed)
@@ -187,14 +319,10 @@ final class AppState: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + settings.autoCollapseDelay, execute: item)
     }
 
-    /// Presentation is a target state only. The panel's current bounds are the
-    /// single animation clock for the shell and its content, so SwiftUI must
-    /// not independently interpolate this state change.
     private func animatePresentation(_ next: IslandPresentation) {
         presentation = next
     }
 
-    /// Deterministic preview used only by the local animation QA mode.
     func setAnimationPreviewExpanded(_ expanded: Bool) {
         if expanded {
             isHovering = true

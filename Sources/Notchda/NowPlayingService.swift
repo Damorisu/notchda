@@ -251,6 +251,11 @@ struct NowPlayingTrack {
     let bundleIdentifier: String
     let parentBundleIdentifier: String
     let sourceName: String
+    let contentKind: MediaContentKind
+    let rawMediaType: String?
+    let rawIsMusicApp: Bool?
+    let supportsFastForward15Seconds: Bool
+    let supportsRewind15Seconds: Bool
     let isPlaying: Bool
     let duration: TimeInterval
     let elapsedTime: TimeInterval
@@ -260,6 +265,75 @@ struct NowPlayingTrack {
     let artwork: NSImage?
     let artworkIsInherited: Bool
     let accent: MediaAccent
+
+    init(
+        transitionIdentifier: String,
+        logicalIdentifier: String,
+        artworkIdentifier: String?,
+        title: String,
+        artist: String,
+        album: String,
+        bundleIdentifier: String,
+        parentBundleIdentifier: String,
+        sourceName: String,
+        contentKind: MediaContentKind = .music,
+        rawMediaType: String? = nil,
+        rawIsMusicApp: Bool? = nil,
+        supportsFastForward15Seconds: Bool = false,
+        supportsRewind15Seconds: Bool = false,
+        isPlaying: Bool,
+        duration: TimeInterval,
+        elapsedTime: TimeInterval,
+        timestamp: Date?,
+        playbackRate: Double,
+        artworkData: Data?,
+        artwork: NSImage?,
+        artworkIsInherited: Bool,
+        accent: MediaAccent
+    ) {
+        self.transitionIdentifier = transitionIdentifier
+        self.logicalIdentifier = logicalIdentifier
+        self.artworkIdentifier = artworkIdentifier
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.bundleIdentifier = bundleIdentifier
+        self.parentBundleIdentifier = parentBundleIdentifier
+        self.sourceName = sourceName
+        self.contentKind = contentKind
+        self.rawMediaType = rawMediaType
+        self.rawIsMusicApp = rawIsMusicApp
+        self.supportsFastForward15Seconds = supportsFastForward15Seconds
+        self.supportsRewind15Seconds = supportsRewind15Seconds
+        self.isPlaying = isPlaying
+        self.duration = duration
+        self.elapsedTime = elapsedTime
+        self.timestamp = timestamp
+        self.playbackRate = playbackRate
+        self.artworkData = artworkData
+        self.artwork = artwork
+        self.artworkIsInherited = artworkIsInherited
+        self.accent = accent
+    }
+
+    var sourcePolicyKey: String {
+        let bundle = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !bundle.isEmpty { return bundle }
+        let parent = parentBundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !parent.isEmpty { return parent }
+        if sourceName != "미디어 제어", !sourceName.isEmpty {
+            return sourceName
+        }
+        return "default"
+    }
+
+    var sourceIdentifier: String {
+        sourcePolicyKey
+    }
+
+    func showsCompactMusicOrnament(policy: MediaSourceOrnamentPolicy = .automatic) -> Bool {
+        policy.resolvesMusicOrnament(for: contentKind)
+    }
 
     func elapsed(at date: Date = Date()) -> TimeInterval {
         var value = elapsedTime
@@ -281,6 +355,11 @@ struct NowPlayingTrack {
             bundleIdentifier: bundleIdentifier,
             parentBundleIdentifier: parentBundleIdentifier,
             sourceName: sourceName,
+            contentKind: contentKind,
+            rawMediaType: rawMediaType,
+            rawIsMusicApp: rawIsMusicApp,
+            supportsFastForward15Seconds: supportsFastForward15Seconds,
+            supportsRewind15Seconds: supportsRewind15Seconds,
             isPlaying: playing,
             duration: duration,
             elapsedTime: elapsed(),
@@ -311,6 +390,11 @@ struct NowPlayingTrack {
             bundleIdentifier: bundleIdentifier,
             parentBundleIdentifier: parentBundleIdentifier,
             sourceName: sourceName,
+            contentKind: contentKind,
+            rawMediaType: rawMediaType,
+            rawIsMusicApp: rawIsMusicApp,
+            supportsFastForward15Seconds: supportsFastForward15Seconds,
+            supportsRewind15Seconds: supportsRewind15Seconds,
             isPlaying: isPlaying,
             duration: duration,
             elapsedTime: elapsed(),
@@ -390,6 +474,8 @@ struct MediaRemoteResources {
 
 final class NowPlayingService: ObservableObject {
     private static let maximumArtworkBytes = 8 * 1_024 * 1_024
+    private static let maximumStreamLineBytes = 16 * 1_024 * 1_024
+    private static let oneShotTimeoutSeconds: TimeInterval = 3.5
     private static let accentCache: NSCache<NSString, MediaAccentBox> = {
         let cache = NSCache<NSString, MediaAccentBox>()
         cache.countLimit = 64
@@ -398,13 +484,16 @@ final class NowPlayingService: ObservableObject {
 
     @Published private(set) var track: NowPlayingTrack? {
         didSet {
-            updateCompactTrack(for: track)
+            updateCompactPresentation(for: track)
         }
     }
     @Published private(set) var compactTrack: NowPlayingTrack?
+    @Published private(set) var showsCompactMusicOrnament = false
     @Published private(set) var availability: NowPlayingAvailability = .starting
     @Published private(set) var activeItemIdentifier: String?
     @Published private(set) var transportRevision = 0
+
+    private var sourceOrnamentPolicies: [String: MediaSourceOrnamentPolicy] = [:]
 
     private enum RemoteCommand: Int {
         case play = 0
@@ -480,18 +569,71 @@ final class NowPlayingService: ObservableObject {
         if process?.isRunning == true { process?.terminate() }
     }
 
-    private func updateCompactTrack(for track: NowPlayingTrack?) {
+    func updateSourceOrnamentPolicies(_ policies: [String: MediaSourceOrnamentPolicy]) {
+        guard sourceOrnamentPolicies != policies else { return }
+        sourceOrnamentPolicies = policies
+        updateCompactPresentation(for: track)
+    }
+
+    func applySnapshotForTesting(_ snapshot: NowPlayingTrack?) {
+        rawTrack = snapshot
+        activeItemIdentifier = snapshot?.logicalIdentifier
+        track = snapshot
+    }
+
+    func reapplyOrnamentPolicy() {
+        sourceOrnamentPolicies = AppSettings.shared.sourceOrnamentPolicies
+        updateCompactPresentation(for: track)
+    }
+
+    func skipBackward(_ seconds: TimeInterval = 15) {
+        guard let currentTrack = track, currentTrack.duration > 0 else { return }
+        let target = max(0, currentTrack.elapsed(at: Date()) - seconds)
+        seek(to: target)
+    }
+
+    func skipForward(_ seconds: TimeInterval = 15) {
+        guard let currentTrack = track, currentTrack.duration > 0 else { return }
+        let target = min(currentTrack.duration, currentTrack.elapsed(at: Date()) + seconds)
+        seek(to: target)
+    }
+
+    func ornamentPolicy(for track: NowPlayingTrack) -> MediaSourceOrnamentPolicy {
+        sourceOrnamentPolicies[track.sourcePolicyKey] ?? .automatic
+    }
+
+    func shouldShowCompactMusicOrnament(for track: NowPlayingTrack?) -> Bool {
+        guard let track, track.isPlaying else { return false }
+        let policy = ornamentPolicy(for: track)
+        return track.showsCompactMusicOrnament(policy: policy)
+    }
+
+    private func updateCompactPresentation(for track: NowPlayingTrack?) {
         compactTrackClearWorkItem?.cancel()
         compactTrackClearWorkItem = nil
 
-        if let track, track.isPlaying {
+        if let track, shouldShowCompactMusicOrnament(for: track) {
+            // Strip any inherited cover from a previous non-matching item if needed
             compactTrack = track
+            showsCompactMusicOrnament = true
             return
         }
 
-        // Retain an existing playing card just long enough for the 0.30 s
-        // centered wing collapse. A paused track discovered while already
-        // idle must never create compact media during a later hover.
+        showsCompactMusicOrnament = false
+
+        // When switching from a music track to a non-music item (or when the user
+        // hides ornaments for the current source), drop compactTrack immediately so
+        // the previous song's cover and classification never linger in the wings.
+        if let track {
+            let policyAllowsOrnament = ornamentPolicy(for: track).resolvesMusicOrnament(for: track.contentKind)
+            if !policyAllowsOrnament {
+                compactTrack = nil
+                return
+            }
+        }
+
+        // Retain an existing playing music card just long enough for the 0.30 s
+        // centered wing collapse when pausing/stopping.
         guard compactTrack != nil else { return }
         if let track { compactTrack = track }
         let item = DispatchWorkItem { [weak self] in
@@ -544,7 +686,11 @@ final class NowPlayingService: ObservableObject {
 
     /// Deterministic, network-free tracks used by --animation-demo to inspect
     /// replacement motion and album-colour interpolation frame by frame.
-    func setAnimationPreviewTrack(_ index: Int, artworkAvailable: Bool = true) {
+    func setAnimationPreviewTrack(
+        _ index: Int,
+        artworkAvailable: Bool = true,
+        contentKind: MediaContentKind = .music
+    ) {
         let samples: [(String, String, MediaAccent, String, String)] = [
             (
                 "Midnight Drive",
@@ -573,7 +719,8 @@ final class NowPlayingService: ObservableObject {
         let previewTrack = NowPlayingTrack(
             transitionIdentifier: [
                 "notchda-animation-preview-\(normalizedIndex)",
-                artworkAvailable ? "artwork" : "no-artwork"
+                artworkAvailable ? "artwork" : "no-artwork",
+                contentKind.rawValue
             ].joined(separator: "-"),
             logicalIdentifier: "notchda-animation-preview-\(normalizedIndex)",
             artworkIdentifier: artworkAvailable
@@ -585,6 +732,9 @@ final class NowPlayingService: ObservableObject {
             bundleIdentifier: sample.3,
             parentBundleIdentifier: "",
             sourceName: sample.4,
+            contentKind: contentKind,
+            rawMediaType: contentKind == .music ? "kMRMediaRemoteMediaTypeMusic" : "kMRMediaRemoteNowPlayingInfoTypeVideo",
+            rawIsMusicApp: contentKind == .music,
             isPlaying: true,
             duration: 180,
             elapsedTime: 30 + TimeInterval(normalizedIndex * 24),
@@ -607,6 +757,12 @@ final class NowPlayingService: ObservableObject {
         rawTrack = nil
         activeItemIdentifier = nil
         presentationCoordinator.receive(nil)
+    }
+
+    /// Injects a deterministic track directly for testing/verification without spawning Perl.
+    func receiveDeterministicTrack(_ incoming: NowPlayingTrack?) {
+        availability = .ready
+        receiveRawTrack(incoming)
     }
 
     private static func previewArtwork(accent: MediaAccent, variant: Int) -> NSImage {
@@ -665,13 +821,48 @@ final class NowPlayingService: ObservableObject {
         send(.next)
     }
 
+    func skipBy(_ deltaSeconds: TimeInterval) {
+        guard let track = rawTrack ?? self.track, track.duration > 0 else { return }
+        let target = max(0, min(track.duration, track.elapsed() + deltaSeconds))
+        seek(to: target)
+    }
+
     func controlsMatch(_ displayedTrack: NowPlayingTrack) -> Bool {
         displayedTrack.logicalIdentifier == activeItemIdentifier
     }
 
     func seek(to seconds: TimeInterval) {
-        guard let resources, let rawTrack else { return }
+        guard let rawTrack else { return }
         let clamped = max(0, min(seconds, rawTrack.duration > 0 ? rawTrack.duration : seconds))
+        let updated = NowPlayingTrack(
+            transitionIdentifier: rawTrack.transitionIdentifier,
+            logicalIdentifier: rawTrack.logicalIdentifier,
+            artworkIdentifier: rawTrack.artworkIdentifier,
+            title: rawTrack.title,
+            artist: rawTrack.artist,
+            album: rawTrack.album,
+            bundleIdentifier: rawTrack.bundleIdentifier,
+            parentBundleIdentifier: rawTrack.parentBundleIdentifier,
+            sourceName: rawTrack.sourceName,
+            contentKind: rawTrack.contentKind,
+            rawMediaType: rawTrack.rawMediaType,
+            rawIsMusicApp: rawTrack.rawIsMusicApp,
+            supportsFastForward15Seconds: rawTrack.supportsFastForward15Seconds,
+            supportsRewind15Seconds: rawTrack.supportsRewind15Seconds,
+            isPlaying: rawTrack.isPlaying,
+            duration: rawTrack.duration,
+            elapsedTime: clamped,
+            timestamp: Date(),
+            playbackRate: rawTrack.playbackRate,
+            artworkData: rawTrack.artworkData,
+            artwork: rawTrack.artwork,
+            artworkIsInherited: rawTrack.artworkIsInherited,
+            accent: rawTrack.accent
+        )
+        self.rawTrack = updated
+        presentationCoordinator.receive(updated)
+
+        guard let resources else { return }
         let microseconds = Int64((clamped * 1_000_000).rounded())
         runOneShot(
             resources: resources,
@@ -760,6 +951,12 @@ final class NowPlayingService: ObservableObject {
     private func consume(_ data: Data, generation: Int) {
         var state = parserStates[generation] ?? StreamParserState()
         state.lineBuffer.append(data)
+        if state.lineBuffer.count > Self.maximumStreamLineBytes {
+            state.lineBuffer.removeAll(keepingCapacity: false)
+            parserStates[generation] = state
+            return
+        }
+
         var parsedAtLeastOneEnvelope = false
         var searchStart = state.lineBuffer.startIndex
 
@@ -884,8 +1081,17 @@ final class NowPlayingService: ObservableObject {
 
         do {
             try task.run()
+            let watchdog = DispatchWorkItem { [weak task] in
+                guard let task, task.isRunning else { return }
+                task.terminate()
+            }
+            artworkRefreshQueue.asyncAfter(
+                deadline: .now() + Self.oneShotTimeoutSeconds,
+                execute: watchdog
+            )
             let data = output.fileHandleForReading.readDataToEndOfFile()
             task.waitUntilExit()
+            watchdog.cancel()
             guard task.terminationStatus == 0 else {
                 finishArtworkRefresh(
                     nil,
@@ -997,7 +1203,16 @@ final class NowPlayingService: ObservableObject {
             task.standardError = errorPipe ?? FileHandle.nullDevice
             do {
                 try task.run()
+                let watchdog = DispatchWorkItem { [weak task] in
+                    guard let task, task.isRunning else { return }
+                    task.terminate()
+                }
+                DispatchQueue.global(qos: .utility).asyncAfter(
+                    deadline: .now() + Self.oneShotTimeoutSeconds,
+                    execute: watchdog
+                )
                 task.waitUntilExit()
+                watchdog.cancel()
                 let errorText = errorPipe
                     .map { $0.fileHandleForReading.readDataToEndOfFile() }
                     .flatMap { String(data: $0, encoding: .utf8) }
@@ -1047,6 +1262,29 @@ final class NowPlayingService: ObservableObject {
         }
 
         var merged = current
+        if diffCrossesItemBoundary(diffPayload: envelope.payload, currentPayload: current) {
+            // Do not carry per-item classification or cover fields across a
+            // track boundary when the player emits a diff instead of a full
+            // snapshot for the new item.
+            let itemScopedKeys = [
+                "mediaType",
+                "isMusicApp",
+                "genre",
+                "trackNumber",
+                "totalTrackCount",
+                "chapterNumber",
+                "totalChapterCount",
+                "supportsFastForward15Seconds",
+                "supportsRewind15Seconds",
+                "artworkData",
+                "artworkIdentifier",
+                "artworkMimeType"
+            ]
+            for key in itemScopedKeys where !envelope.payload.keys.contains(key) {
+                merged.removeValue(forKey: key)
+            }
+        }
+
         for (key, value) in envelope.payload {
             if value is NSNull {
                 merged.removeValue(forKey: key)
@@ -1055,6 +1293,53 @@ final class NowPlayingService: ObservableObject {
             }
         }
         return merged
+    }
+
+    private static func diffCrossesItemBoundary(
+        diffPayload: [String: Any],
+        currentPayload: [String: Any]
+    ) -> Bool {
+        if let newTitle = (diffPayload["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !newTitle.isEmpty,
+           let oldTitle = (currentPayload["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !oldTitle.isEmpty,
+           newTitle != oldTitle {
+            return true
+        }
+
+        if let newID = nonemptyIdentifier(string(diffPayload["contentItemIdentifier"])),
+           let oldID = nonemptyIdentifier(string(currentPayload["contentItemIdentifier"])),
+           newID != oldID {
+            return true
+        }
+
+        if let newUnique = nonemptyIdentifier(string(diffPayload["uniqueIdentifier"])),
+           let oldUnique = nonemptyIdentifier(string(currentPayload["uniqueIdentifier"])),
+           newUnique != oldUnique {
+            return true
+        }
+
+        let oldBundle = currentPayload["bundleIdentifier"] as? String ?? ""
+        let oldParent = currentPayload["parentApplicationBundleIdentifier"] as? String ?? ""
+        if diffPayload.keys.contains("bundleIdentifier") || diffPayload.keys.contains("parentApplicationBundleIdentifier") {
+            let newBundle = (diffPayload["bundleIdentifier"] as? String) ?? oldBundle
+            let newParent = (diffPayload["parentApplicationBundleIdentifier"] as? String) ?? oldParent
+            let oldNamespace = sourceNamespace(
+                bundleIdentifier: oldBundle,
+                parentBundleIdentifier: oldParent,
+                fallback: ""
+            )
+            let newNamespace = sourceNamespace(
+                bundleIdentifier: newBundle,
+                parentBundleIdentifier: newParent,
+                fallback: ""
+            )
+            if !oldNamespace.isEmpty, !newNamespace.isEmpty, oldNamespace != newNamespace {
+                return true
+            }
+        }
+
+        return false
     }
 
     static func track(from payload: [String: Any]) -> NowPlayingTrack? {
@@ -1072,7 +1357,7 @@ final class NowPlayingService: ObservableObject {
         )
     }
 
-    private static func track(
+    static func track(
         from payload: [String: Any],
         previousSnapshot previousTrack: NowPlayingTrack?,
         reuseArtwork: Bool
@@ -1115,24 +1400,88 @@ final class NowPlayingService: ObservableObject {
             title
         ]
             .joined(separator: "\u{1E}")
+        let isSameLogicalItem = previousTrack?.logicalIdentifier == logicalIdentifier
         let sourceName: String
         if reportedSourceName == "미디어 제어",
-           previousTrack?.logicalIdentifier == logicalIdentifier,
+           isSameLogicalItem,
            let previousSource = previousTrack?.sourceName,
            previousSource != "미디어 제어" {
             sourceName = previousSource
         } else {
             sourceName = reportedSourceName
         }
+
+        let explicitMediaType = nonemptyIdentifier(string(payload["mediaType"]))
+        let explicitIsMusicApp = optionalBoolean(payload["isMusicApp"])
+        let resolvedMediaType: String?
+        if payload.keys.contains("mediaType") {
+            resolvedMediaType = explicitMediaType
+        } else if isSameLogicalItem {
+            resolvedMediaType = previousTrack?.rawMediaType
+        } else {
+            resolvedMediaType = nil
+        }
+
+        let resolvedIsMusicApp: Bool?
+        if payload.keys.contains("isMusicApp") {
+            resolvedIsMusicApp = explicitIsMusicApp
+        } else if isSameLogicalItem {
+            resolvedIsMusicApp = previousTrack?.rawIsMusicApp
+        } else {
+            resolvedIsMusicApp = nil
+        }
+
+        let supportsFF15: Bool
+        if payload.keys.contains("supportsFastForward15Seconds") {
+            supportsFF15 = boolean(payload["supportsFastForward15Seconds"])
+        } else if isSameLogicalItem {
+            supportsFF15 = previousTrack?.supportsFastForward15Seconds ?? false
+        } else {
+            supportsFF15 = false
+        }
+
+        let supportsRewind15: Bool
+        if payload.keys.contains("supportsRewind15Seconds") {
+            supportsRewind15 = boolean(payload["supportsRewind15Seconds"])
+        } else if isSameLogicalItem {
+            supportsRewind15 = previousTrack?.supportsRewind15Seconds ?? false
+        } else {
+            supportsRewind15 = false
+        }
+
+        let durationSeconds = max(0, number(payload["durationMicros"]) / 1_000_000)
+        let contentKind = classifyContentKind(
+            payload: payload,
+            bundleIdentifier: bundleIdentifier,
+            parentBundleIdentifier: parentBundleIdentifier,
+            sourceName: sourceName,
+            rawMediaType: resolvedMediaType,
+            rawIsMusicApp: resolvedIsMusicApp,
+            supportsFastForward15Seconds: supportsFF15,
+            supportsRewind15Seconds: supportsRewind15,
+            duration: durationSeconds,
+            previousSameItemKind: isSameLogicalItem ? previousTrack?.contentKind : nil
+        )
+
         let artworkData: Data?
         let artwork: NSImage?
         let artworkIdentifier: String?
         let artworkIsInherited: Bool
         let accent: MediaAccent
-        // The caller only passes a previous snapshot when this diff omitted
-        // artworkData. Artwork lifetime is independent of track identity:
-        // title/ID updates must not decode the same retained base64 again.
-        if reuseArtwork, let previousTrack {
+        // Never carry a music track's artwork into a newly classified non-music
+        // item across an item boundary.
+        let canReusePreviousArtwork: Bool
+        if let previousTrack, reuseArtwork {
+            if !isSameLogicalItem, previousTrack.contentKind == .music, contentKind != .music {
+                canReusePreviousArtwork = false
+            } else {
+                canReusePreviousArtwork = true
+            }
+        } else {
+            canReusePreviousArtwork = false
+        }
+
+        if canReusePreviousArtwork, let previousTrack {
             artworkData = previousTrack.artworkData
             artwork = previousTrack.artwork
             artworkIdentifier = previousTrack.artworkIdentifier
@@ -1181,8 +1530,13 @@ final class NowPlayingService: ObservableObject {
             bundleIdentifier: bundleIdentifier,
             parentBundleIdentifier: parentBundleIdentifier,
             sourceName: sourceName,
+            contentKind: contentKind,
+            rawMediaType: resolvedMediaType,
+            rawIsMusicApp: resolvedIsMusicApp,
+            supportsFastForward15Seconds: supportsFF15,
+            supportsRewind15Seconds: supportsRewind15,
             isPlaying: boolean(payload["playing"]),
-            duration: max(0, number(payload["durationMicros"]) / 1_000_000),
+            duration: durationSeconds,
             elapsedTime: max(0, number(payload["elapsedTimeMicros"]) / 1_000_000),
             timestamp: timestamp,
             playbackRate: max(0, number(payload["playbackRate"])),
@@ -1191,6 +1545,156 @@ final class NowPlayingService: ObservableObject {
             artworkIsInherited: artworkIsInherited,
             accent: accent
         )
+    }
+
+    static func classifyContentKind(
+        payload: [String: Any],
+        bundleIdentifier: String,
+        parentBundleIdentifier: String,
+        sourceName: String,
+        rawMediaType: String?,
+        rawIsMusicApp: Bool?,
+        supportsFastForward15Seconds: Bool,
+        supportsRewind15Seconds: Bool,
+        duration: TimeInterval,
+        previousSameItemKind: MediaContentKind?
+    ) -> MediaContentKind {
+        let lowerMediaType = rawMediaType?.lowercased() ?? ""
+        let lowerGenre = (payload["genre"] as? String ?? "").lowercased()
+        let totalChapters = Int(number(payload["totalChapterCount"]))
+        let trackNumber = Int(number(payload["trackNumber"]))
+        let identifiers = [bundleIdentifier, parentBundleIdentifier]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+
+        // 1. Explicit non-music mediaType signals
+        if !lowerMediaType.isEmpty {
+            let spokenTokens = ["podcast", "audiobook", "audio_book", "spoken", "itunesu", "lecture"]
+            if spokenTokens.contains(where: lowerMediaType.contains) {
+                return .spokenAudio
+            }
+            let videoTokens = ["video", "movie", "tvshow", "tv_show", "film", "clip"]
+            if videoTokens.contains(where: lowerMediaType.contains) {
+                return .video
+            }
+        }
+
+        // 2. Explicit podcast / audiobook / lecture metadata markers (including Spotify podcasts)
+        let spokenGenreTokens = ["podcast", "팟캐스트", "audiobook", "오디오북", "spoken", "lecture", "강의"]
+        if spokenGenreTokens.contains(where: lowerGenre.contains) {
+            return .spokenAudio
+        }
+        if supportsFastForward15Seconds || supportsRewind15Seconds {
+            return .spokenAudio
+        }
+        if totalChapters > 1, trackNumber <= 0 {
+            return .spokenAudio
+        }
+
+        // 3. Dedicated podcast / audiobook / video applications
+        let knownSpokenApps = [
+            "com.apple.podcasts",
+            "com.apple.ibooks",
+            "com.apple.books",
+            "fm.overcast",
+            "com.pocketcasts",
+            "com.audible"
+        ]
+        if identifiers.contains(where: { id in knownSpokenApps.contains(where: id.contains) }) {
+            return .spokenAudio
+        }
+
+        let knownVideoApps = [
+            "com.apple.tv",
+            "com.apple.quicktimeplayerx",
+            "org.videolan.vlc",
+            "com.colliderli.iina",
+            "io.mpv",
+            "tv.twitch",
+            "com.netflix",
+            "us.zoom.xos"
+        ]
+        if identifiers.contains(where: { id in knownVideoApps.contains(where: id.contains) }) {
+            return .video
+        }
+
+        // 4. Generic web browsers (unless YouTube Music PWA or handed-off same item)
+        let genericBrowserBundles = [
+            "com.google.chrome",
+            "org.chromium.chromium",
+            "com.apple.safari",
+            "org.mozilla.firefox",
+            "company.thebrowser.browser",
+            "com.microsoft.edgemac",
+            "com.brave.browser",
+            "com.operasoftware.opera"
+        ]
+        let isYouTubeMusicSource = sourceName == "YouTube Music"
+        let isGenericBrowser = !isYouTubeMusicSource && identifiers.contains(where: { id in
+            genericBrowserBundles.contains(where: { id == $0 || id.hasPrefix($0 + ".helper") })
+        })
+        if isGenericBrowser {
+            if lowerMediaType.contains("music") || lowerMediaType == "song" {
+                return .music
+            }
+            if let previousSameItemKind, previousSameItemKind == .music {
+                return .music
+            }
+            // Regular YouTube, web lectures, and browser tabs default conservatively
+            // to video or unknown so collapsed music wings stay hidden.
+            if lowerMediaType.contains("video") {
+                return .video
+            }
+            return .unknown
+        }
+
+        // 5. Explicit music mediaType (not generic "audio")
+        if lowerMediaType.contains("music") || lowerMediaType == "song" {
+            if rawIsMusicApp == false {
+                return .unknown
+            }
+            return .music
+        }
+
+        // 6. Dedicated music applications (YouTube Music, Spotify, Apple Music, etc.)
+        let knownMusicApps = [
+            "com.amazon.music",
+            "com.tidal.desktop",
+            "com.qobuz.desktop",
+            "com.swinsian.swinsian",
+            "com.reinvented.doppler",
+            "com.coppertino.vox",
+            "com.roon.roon"
+        ]
+        let isDedicatedMusicSource = isYouTubeMusicSource
+            || sourceName == "Spotify"
+            || sourceName == "Apple Music"
+            || identifiers.contains(where: { id in knownMusicApps.contains(where: id.contains) })
+
+        if isDedicatedMusicSource {
+            if rawIsMusicApp == false {
+                return .unknown
+            }
+            // Long-form unnumbered audio in Spotify/Apple Music without an explicit
+            // music mediaType (e.g., 45+ minute podcast/talk episode) is treated conservatively.
+            if duration >= 2_700, trackNumber <= 0, !lowerMediaType.contains("music") {
+                return .spokenAudio
+            }
+            return .music
+        }
+
+        // 7. Explicit isMusicApp from non-browser native players
+        if rawIsMusicApp == true, !identifiers.isEmpty {
+            return .music
+        }
+
+        // 8. Same-item diff fallback
+        if let previousSameItemKind {
+            return previousSameItemKind
+        }
+
+        // 9. Conservative default: unknown (controllable in expanded view, hidden in collapsed wings)
+        return .unknown
     }
 
     static func runAdapterSelfTest(resources: MediaRemoteResources? = MediaRemoteResources.locate()) -> Int32 {
@@ -1247,6 +1751,17 @@ final class NowPlayingService: ObservableObject {
     private static func string(_ value: Any?) -> String? {
         if let string = value as? String { return string }
         if let number = value as? NSNumber { return number.stringValue }
+        return nil
+    }
+
+    private static func optionalBoolean(_ value: Any?) -> Bool? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let number = value as? NSNumber { return number.boolValue }
+        if let text = value as? String {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if ["true", "1", "yes"].contains(trimmed) { return true }
+            if ["false", "0", "no"].contains(trimmed) { return false }
+        }
         return nil
     }
 
@@ -1383,6 +1898,8 @@ final class NowPlayingService: ObservableObject {
 
         if identifiers.contains(where: { $0.contains("spotify") }) { return "Spotify" }
         if identifiers.contains(where: { $0.contains("com.apple.music") }) { return "Apple Music" }
+        if identifiers.contains(where: { $0.contains("com.apple.podcasts") }) { return "Apple Podcasts" }
+        if identifiers.contains(where: { $0.contains("com.apple.tv") }) { return "Apple TV" }
 
         return "미디어 제어"
     }

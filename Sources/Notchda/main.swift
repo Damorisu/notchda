@@ -9,6 +9,10 @@ if CommandLine.arguments.contains("--screen-info") {
     Darwin.exit(Diagnostics.printNowPlayingInfo())
 } else if CommandLine.arguments.contains("--self-check") {
     Darwin.exit(SelfCheck.run())
+} else if let idx = CommandLine.arguments.firstIndex(of: "--visual-audit"),
+          idx + 1 < CommandLine.arguments.count {
+    let dir = CommandLine.arguments[idx + 1]
+    Darwin.exit(MainActor.assumeIsolated { VisualAudit.run(outputDirectoryPath: dir) })
 } else {
     let application = NSApplication.shared
     let delegate = AppDelegate()

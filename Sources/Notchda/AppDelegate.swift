@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: SettingsWindowController?
     private var statusItemController: StatusItemController?
     private var animationDemoTimer: Timer?
+    private var animationDemoStep = 0
 
     override init() {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
@@ -19,7 +20,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let panelController = NotchPanelController(model: model)
         let settingsWindow = SettingsWindowController(model: model)
-        let statusItemController = StatusItemController(model: model, settingsWindow: settingsWindow)
+        let statusItemController = StatusItemController(
+            model: model,
+            settingsWindow: settingsWindow
+        )
+
+        model.onOpenSettings = { [weak settingsWindow] in
+            settingsWindow?.present()
+        }
 
         self.panelController = panelController
         self.settingsWindow = settingsWindow
@@ -29,6 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false
             runAnimationDemo()
+        } else {
+            model.clipboard.start()
+            model.weather.start()
+            model.calendar.start()
         }
     }
 
@@ -42,55 +54,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func runAnimationDemo() {
+        let shouldLoopForever = CommandLine.arguments.contains("--loop")
         CGWarpMouseCursorPosition(CGPoint(x: 120, y: 520))
         model.nowPlaying.setAnimationPreviewPlaying(false)
-        var step = 0
-        animationDemoTimer = Timer.scheduledTimer(withTimeInterval: 1.25, repeats: true) { [weak self] _ in
+        animationDemoStep = 0
+        animationDemoTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] timer in
             guard let self else { return }
-            switch step % 8 {
-            case 0:
-                self.model.nowPlaying.setAnimationPreviewTrack(0)
-            case 1:
-                self.model.setAnimationPreviewExpanded(true)
-                // Keep the QA pointer over the seek track so the diagnostic
-                // loop also exercises its fixed-layout hover enlargement.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
-                    CGWarpMouseCursorPosition(CGPoint(
-                        x: self.model.geometry.screenFrame.midX + 50,
-                        y: 130
-                    ))
-                }
-            case 2:
-                // Commit metadata first, then deliver the real cover. This
-                // reproduces browser sessions whose artwork arrives late.
-                self.model.nowPlaying.setAnimationPreviewTrack(1, artworkAvailable: false)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                    self.model.nowPlaying.setAnimationPreviewTrack(1)
-                }
-            case 3:
-                // Exercise latest-wins retargeting faster than one animation
-                // duration, including app-icon and album-colour replacement.
-                self.model.nowPlaying.setAnimationPreviewTrack(2)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+            let currentStep = self.animationDemoStep
+            self.animationDemoStep += 1
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                switch currentStep % 9 {
+                case 0:
                     self.model.nowPlaying.setAnimationPreviewTrack(0)
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    self.model.nowPlaying.setAnimationPreviewTrack(1)
-                }
-            case 4:
-                self.model.nowPlaying.setAnimationPreviewTransientAbsence()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                case 1:
+                    self.model.setAnimationPreviewExpanded(true)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                        CGWarpMouseCursorPosition(CGPoint(
+                            x: self.model.geometry.screenFrame.midX + 50,
+                            y: 130
+                        ))
+                    }
+                case 2:
+                    self.model.nowPlaying.setAnimationPreviewTrack(1, artworkAvailable: false)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        self.model.nowPlaying.setAnimationPreviewTrack(1)
+                    }
+                case 3:
                     self.model.nowPlaying.setAnimationPreviewTrack(2)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
+                        self.model.nowPlaying.setAnimationPreviewTrack(0)
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        self.model.nowPlaying.setAnimationPreviewTrack(1)
+                    }
+                case 4:
+                    self.model.nowPlaying.setAnimationPreviewTransientAbsence()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                        self.model.nowPlaying.setAnimationPreviewTrack(2)
+                    }
+                case 5:
+                    CGWarpMouseCursorPosition(CGPoint(x: 120, y: 520))
+                    self.model.setAnimationPreviewExpanded(false)
+                case 6:
+                    // Exercise collapsed timer & last-10-seconds emphasis
+                    self.model.timer.start(duration: 9)
+                case 7:
+                    self.model.timer.cancel()
+                    self.model.nowPlaying.setAnimationPreviewPlaying(false)
+                default:
+                    if !shouldLoopForever {
+                        timer.invalidate()
+                        self.animationDemoTimer = nil
+                        NSApp.terminate(nil)
+                        return
+                    }
                 }
-            case 5:
-                self.model.nowPlaying.setAnimationPreviewTrack(0)
-            case 6:
-                CGWarpMouseCursorPosition(CGPoint(x: 120, y: 520))
-                self.model.setAnimationPreviewExpanded(false)
-            default:
-                self.model.nowPlaying.setAnimationPreviewPlaying(false)
             }
-            step += 1
         }
     }
 }

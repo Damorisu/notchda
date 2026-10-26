@@ -161,6 +161,7 @@ final class MediaPresentationCoordinator {
             true
         case let (lhs?, rhs?):
             lhs.transitionIdentifier == rhs.transitionIdentifier
+                && lhs.contentKind == rhs.contentKind
         default:
             false
         }

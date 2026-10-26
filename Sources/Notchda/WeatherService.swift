@@ -12,6 +12,7 @@ struct WeatherSnapshot: Equatable {
     let lowTemperature: Int
     let locationName: String
     let conditionTint: Color
+    var isAvailable: Bool = true
 
     static let fallback = WeatherSnapshot(
         temperature: 22,
@@ -20,7 +21,8 @@ struct WeatherSnapshot: Equatable {
         highTemperature: 26,
         lowTemperature: 17,
         locationName: "서울",
-        conditionTint: Color(red: 1.0, green: 0.72, blue: 0.18)
+        conditionTint: Color(red: 1.0, green: 0.72, blue: 0.18),
+        isAvailable: true
     )
 }
 
@@ -33,11 +35,21 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
     private var cachedCoordinate: CLLocationCoordinate2D = CLLocationCoordinate2D(latitude: 37.5665, longitude: 126.9780) // 서울 기본
     private var cachedLocationName: String = "서울"
     private var refreshTimer: Timer?
+    private var hasStarted = false
 
     override init() {
         super.init()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    deinit {
+        refreshTimer?.invalidate()
+    }
+
+    func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
         requestLocation()
         fetchWeather()
 
@@ -47,8 +59,29 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         }
     }
 
-    deinit {
-        refreshTimer?.invalidate()
+    func refreshNow(force: Bool = false) {
+        if force {
+            lastFetchTime = nil
+        }
+        if !hasStarted {
+            start()
+            return
+        }
+        let manualCity = AppSettings.shared.weatherManualCity.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !manualCity.isEmpty {
+            CLGeocoder().geocodeAddressString(manualCity) { [weak self] placemarks, _ in
+                guard let self else { return }
+                if let location = placemarks?.first?.location {
+                    self.cachedCoordinate = location.coordinate
+                    self.cachedLocationName = placemarks?.first?.locality ?? manualCity
+                } else {
+                    self.cachedLocationName = manualCity
+                }
+                self.fetchWeather()
+            }
+            return
+        }
+        fetchWeather()
     }
 
     func requestLocation() {
