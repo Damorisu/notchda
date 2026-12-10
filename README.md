@@ -43,3 +43,21 @@ open build/Notchda.app
 - macOS 14 Sonoma 이상
 - Apple Silicon 또는 Intel Mac
 
+## 개발 검증
+
+`./scripts/check.sh`로 빌드와 결정적 회귀 검사를 실행합니다. 패키징 후
+`build/Notchda.app/Contents/MacOS/Notchda --spaces-check`는 화면에 창을 띄우지 않고
+실제 WindowServer에서 노치 패널의 독립 공간 배치와 크기 변경 후 유지를 확인합니다.
+
+음악 재생 중 `build/Notchda.app/Contents/MacOS/Notchda --performance-check`를 실행하면
+실제 서비스를 유지한 채 닫힌 노치와 펼친 미디어의 CPU를 각각 8초간 측정합니다.
+파형 애니메이션 수, GPU 프레임 수, 이미지 복사 횟수도 출력하고 자동 종료합니다.
+다른 Notchda 인스턴스를 종료한 뒤 검사하고, 완료 후 `open build/Notchda.app`으로
+일반 모드를 실행합니다.
+
+노치 패널은 데스크탑 전환 중 복제되어 이동하지 않도록 SkyLight 비공개 API를
+동적으로 불러와 앱 전용 공간에 배치합니다. 다른 앱의 창이나 사용자 데스크탑은
+변경하지 않으며 새 권한을 요청하지 않습니다. 필요한 API가 없으면 기존 AppKit
+배치로 동작합니다. macOS 업데이트 후에는 `--spaces-check`와 실제 Spaces 전환을
+함께 확인해야 합니다.
+

@@ -54,10 +54,11 @@ final class TimerService: ObservableObject {
     static let dialMinSeconds: TimeInterval = 5
     static let dialMaxSeconds: TimeInterval = 60 * 60
     static let maxAllowedSeconds: TimeInterval = 60 * 60 * 12
+    static let defaultDuration: TimeInterval = 5 * 60
 
     @Published private(set) var phase: NotchTimerPhase = .idle
-    @Published private(set) var totalDuration: TimeInterval = 300
-    @Published private(set) var remainingSeconds: TimeInterval = 300
+    @Published private(set) var totalDuration: TimeInterval = TimerService.defaultDuration
+    @Published private(set) var remainingSeconds: TimeInterval = TimerService.defaultDuration
     @Published private(set) var completionCount: Int = 0
     @Published var title: String = "타이머"
     @Published var customMinutesInput: Int = 5
@@ -70,7 +71,7 @@ final class TimerService: ObservableObject {
     @Published var timeInputText: String = "05:00"
     @Published private(set) var timeInputError: String?
 
-    private var dialAccumulatedRawSeconds: TimeInterval = 300
+    private var dialAccumulatedRawSeconds: TimeInterval = TimerService.defaultDuration
     private var previousDialAngleRadians: Double?
 
     var customMinutes: Int {
@@ -741,7 +742,17 @@ final class TimerService: ObservableObject {
 
     private func restorePersistedState() {
         guard let data = defaults.data(forKey: persistenceKey),
-              let state = try? JSONDecoder().decode(PersistedTimerState.self, from: data) else {
+              let state = try? JSONDecoder().decode(PersistedTimerState.self, from: data),
+              state.totalDuration.isFinite, state.totalDuration >= 1,
+              state.totalDuration <= Self.maxAllowedSeconds else {
+            return
+        }
+
+        // An idle draft is not a countdown to resume. Every new launch starts at
+        // five minutes, while running/paused timers keep their actual remaining time.
+        guard state.phase != .idle else {
+            syncInputs(from: Self.defaultDuration)
+            persistState()
             return
         }
 

@@ -6,71 +6,25 @@ import CoreGraphics
 import Foundation
 import IOKit
 
-// MARK: - Unified 5%p Step Policy
+// MARK: - Continuous Hardware Levels
 
-/// Policy enforcing 5%p (`0, 5, 10, ..., 100%`) step control across Volume, Display Brightness,
-/// and Keyboard Backlight panel manipulations while preserving external non-5% values (e.g. 37.5% from Option+Shift+F12).
-enum HardwareStepPolicy {
-    static let step: Double = 0.05
-    static let stepCount: Int = 20
-    /// Absorbs Float32 representation drift around exact 5% steps (e.g. Float(0.35) == 0.3500000238)
-    /// without misclassifying genuine non-5% external values such as 37.5% (0.375) or 36% (0.36).
-    static let exactStepEpsilon: Double = 0.002
+/// Drag values stay continuous. Discrete keyboard/wheel actions add one percentage
+/// point to the current value without aligning it to a percentage grid.
+enum HardwareLevelPolicy {
+    static let keyboardIncrement: Double = 0.01
+    static let writeTolerance: Double = 0.000001
 
     static func clamp(_ value: Double) -> Double {
-        guard value.isFinite else { return 0.0 }
-        return min(1.0, max(0.0, value))
+        guard value.isFinite else { return 0 }
+        return min(1, max(0, value))
     }
 
-    /// Snaps a continuous panel drag/click position to the nearest 5%p step (`0.00, 0.05, ..., 1.00`).
-    static func snap(_ value: Double) -> Double {
-        let clamped = clamp(value)
-        let index = Int((clamped * Double(stepCount)).rounded())
-        let bounded = min(stepCount, max(0, index))
-        return Double(bounded) * step
+    static func adjustedValue(from currentValue: Double, direction: Int) -> Double {
+        clamp(currentValue + Double(direction) * keyboardIncrement)
     }
 
-    /// Returns the integer step index (`0...20`) for a snapped 5%p value.
-    static func stepIndex(forSnapped value: Double) -> Int {
-        let clamped = clamp(value)
-        return min(stepCount, max(0, Int((clamped * Double(stepCount)).rounded())))
-    }
-
-    /// Checks whether `value` sits on an exact 5%p step within Float32 precision tolerance.
-    static func isOnExactStep(_ value: Double) -> Bool {
-        let clamped = clamp(value)
-        let scaled = clamped * Double(stepCount)
-        return abs(scaled - scaled.rounded()) <= (exactStepEpsilon * Double(stepCount))
-    }
-
-    /// Computes the next 5%p step when stepping up (`direction > 0`) or down (`direction < 0`) from `currentValue`.
-    /// - If `currentValue` is an external non-5% value like `37.5%` (`0.375`), stepping up yields `40%` (`0.40`)
-    ///   and stepping down yields `35%` (`0.35`).
-    /// - If `currentValue` is already at a 5%p step like `35%` (`0.35`), stepping up yields `40%` (`0.40`)
-    ///   and stepping down yields `30%` (`0.30`).
-    static func steppedValue(from currentValue: Double, direction: Int) -> Double {
-        guard direction != 0 else { return snap(currentValue) }
-        let clamped = clamp(currentValue)
-        let scaled = clamped * Double(stepCount)
-        let nearest = scaled.rounded()
-        let onExact = abs(scaled - nearest) <= (exactStepEpsilon * Double(stepCount))
-
-        let targetIndex: Int
-        if direction > 0 {
-            if onExact {
-                targetIndex = Int(nearest) + 1
-            } else {
-                targetIndex = Int(ceil(scaled))
-            }
-        } else {
-            if onExact {
-                targetIndex = Int(nearest) - 1
-            } else {
-                targetIndex = Int(floor(scaled))
-            }
-        }
-        let bounded = min(stepCount, max(0, targetIndex))
-        return Double(bounded) * step
+    static func valuesMatch(_ lhs: Double, _ rhs: Double) -> Bool {
+        abs(lhs - rhs) <= writeTolerance
     }
 
     /// Formats a `0.0...1.0` hardware level as a percentage string, preserving non-integer external values like `37.5%`.
@@ -155,7 +109,7 @@ struct HardwareSliderState: Equatable {
         self.isSupported = isSupported
         self.level = level
         self.isMuted = isMuted
-        self.percentageText = percentageText ?? HardwareStepPolicy.formatPercentage(level)
+        self.percentageText = percentageText ?? HardwareLevelPolicy.formatPercentage(level)
         self.statusText = statusText
         self.hasWriteError = hasWriteError
     }
@@ -1088,7 +1042,7 @@ final class HardwareControlService: ObservableObject {
             isSupported: displayState.isSupported,
             level: Double(displayState.brightness),
             isMuted: false,
-            percentageText: HardwareStepPolicy.formatPercentage(Double(displayState.brightness)),
+            percentageText: HardwareLevelPolicy.formatPercentage(Double(displayState.brightness)),
             statusText: displayWriteError ?? displayState.statusNote ?? displayState.displayName,
             hasWriteError: displayWriteError != nil
         )
@@ -1099,7 +1053,7 @@ final class HardwareControlService: ObservableObject {
             isSupported: keyboardState.isSupported,
             level: Double(keyboardState.brightness),
             isMuted: false,
-            percentageText: HardwareStepPolicy.formatPercentage(Double(keyboardState.brightness)),
+            percentageText: HardwareLevelPolicy.formatPercentage(Double(keyboardState.brightness)),
             statusText: keyboardWriteError ?? keyboardState.statusNote ?? (keyboardState.isSupported ? "키보드 조명" : "미지원"),
             hasWriteError: keyboardWriteError != nil
         )
@@ -1122,7 +1076,7 @@ final class HardwareControlService: ObservableObject {
             isSupported: audioState.isSupported && audioState.isVolumeSettable,
             level: Double(audioState.volume),
             isMuted: audioState.isMuted,
-            percentageText: audioState.isMuted ? "음소거" : HardwareStepPolicy.formatPercentage(Double(audioState.volume)),
+            percentageText: audioState.isMuted ? "음소거" : HardwareLevelPolicy.formatPercentage(Double(audioState.volume)),
             statusText: defaultStatus,
             hasWriteError: audioWriteError != nil
         )
@@ -1186,6 +1140,7 @@ final class HardwareControlService: ObservableObject {
     }
 
     func updatePreferredScreen(_ screen: NSScreen?) {
+        guard preferredScreen !== screen else { return }
         preferredScreen = screen
         refreshFromSystem()
     }
@@ -1194,18 +1149,18 @@ final class HardwareControlService: ObservableObject {
     func refreshFromSystem() {
         if !isWritingDisplay {
             let latestDisplay = backend.readDisplayState(preferredScreen: preferredScreen)
-            displayState = latestDisplay
-            lastRequestedDisplayValue = nil
+            if displayState != latestDisplay { displayState = latestDisplay }
+            if lastRequestedDisplayValue != nil { lastRequestedDisplayValue = nil }
         }
         if !isWritingKeyboard {
             let latestKeyboard = backend.readKeyboardState()
-            keyboardState = latestKeyboard
-            lastRequestedKeyboardValue = nil
+            if keyboardState != latestKeyboard { keyboardState = latestKeyboard }
+            if lastRequestedKeyboardValue != nil { lastRequestedKeyboardValue = nil }
         }
         if !isWritingAudio {
             let latestAudio = backend.readAudioState()
-            audioState = latestAudio
-            lastRequestedAudioValue = nil
+            if audioState != latestAudio { audioState = latestAudio }
+            if lastRequestedAudioValue != nil { lastRequestedAudioValue = nil }
         }
     }
 
@@ -1216,18 +1171,18 @@ final class HardwareControlService: ObservableObject {
             if now - lastDisplayWriteTimestamp >= staleCallbackSuppressionWindow
                 || latestDisplay.displayID != displayState.displayID
                 || abs(Double(latestDisplay.brightness) - (lastRequestedDisplayValue ?? Double(displayState.brightness))) <= 0.01 {
-                displayState = latestDisplay
-                displayWriteError = nil
-                lastRequestedDisplayValue = nil
+                if displayState != latestDisplay { displayState = latestDisplay }
+                if displayWriteError != nil { displayWriteError = nil }
+                if lastRequestedDisplayValue != nil { lastRequestedDisplayValue = nil }
             }
         }
         if !isWritingKeyboard {
             let latestKeyboard = backend.readKeyboardState()
             if now - lastKeyboardWriteTimestamp >= staleCallbackSuppressionWindow
                 || abs(Double(latestKeyboard.brightness) - (lastRequestedKeyboardValue ?? Double(keyboardState.brightness))) <= 0.01 {
-                keyboardState = latestKeyboard
-                keyboardWriteError = nil
-                lastRequestedKeyboardValue = nil
+                if keyboardState != latestKeyboard { keyboardState = latestKeyboard }
+                if keyboardWriteError != nil { keyboardWriteError = nil }
+                if lastRequestedKeyboardValue != nil { lastRequestedKeyboardValue = nil }
             }
         }
         if !isWritingAudio {
@@ -1236,14 +1191,14 @@ final class HardwareControlService: ObservableObject {
                 || latestAudio.deviceID != audioState.deviceID
                 || latestAudio.isMuted != audioState.isMuted
                 || abs(Double(latestAudio.volume) - (lastRequestedAudioValue ?? Double(audioState.volume))) <= 0.01 {
-                audioState = latestAudio
-                audioWriteError = nil
-                lastRequestedAudioValue = nil
+                if audioState != latestAudio { audioState = latestAudio }
+                if audioWriteError != nil { audioWriteError = nil }
+                if lastRequestedAudioValue != nil { lastRequestedAudioValue = nil }
             }
         }
     }
 
-    // MARK: - Display Brightness (5%p Step Control)
+    // MARK: - Display Brightness
 
     func setDisplayBrightness(_ value: Float) {
         setDisplayBrightness(Double(value))
@@ -1251,58 +1206,50 @@ final class HardwareControlService: ObservableObject {
 
     func setDisplayBrightness(_ value: Double) {
         guard displayState.isSupported else { return }
-        let snapped = HardwareStepPolicy.snap(value)
-        applyDisplayBrightnessStep(snapped)
+        let target = HardwareLevelPolicy.clamp(value)
+        applyDisplayBrightness(target)
     }
 
     func stepDisplayBrightness(by direction: Int) {
         guard displayState.isSupported, direction != 0 else { return }
-        let target = HardwareStepPolicy.steppedValue(from: Double(displayState.brightness), direction: direction)
-        applyDisplayBrightnessStep(target)
+        let target = HardwareLevelPolicy.adjustedValue(from: Double(displayState.brightness), direction: direction)
+        applyDisplayBrightness(target)
     }
 
-    private func applyDisplayBrightnessStep(_ snapped: Double) {
+    private func applyDisplayBrightness(_ target: Double) {
         guard displayState.isSupported else { return }
-        let targetStepIndex = HardwareStepPolicy.stepIndex(forSnapped: snapped)
-
-        // Suppress duplicate writes within the same 5%p step
-        if let lastReq = lastRequestedDisplayValue,
-           HardwareStepPolicy.stepIndex(forSnapped: lastReq) == targetStepIndex,
-           displayWriteError == nil {
-            return
-        }
-        if HardwareStepPolicy.isOnExactStep(Double(displayState.brightness)),
-           HardwareStepPolicy.stepIndex(forSnapped: Double(displayState.brightness)) == targetStepIndex,
-           displayWriteError == nil {
-            lastRequestedDisplayValue = snapped
+        if displayWriteError == nil,
+           (lastRequestedDisplayValue.map { HardwareLevelPolicy.valuesMatch($0, target) } == true
+                || HardwareLevelPolicy.valuesMatch(Double(displayState.brightness), target)) {
+            lastRequestedDisplayValue = target
             return
         }
 
-        lastRequestedDisplayValue = snapped
+        lastRequestedDisplayValue = target
         lastDisplayWriteTimestamp = ProcessInfo.processInfo.systemUptime
         isWritingDisplay = true
         defer { isWritingDisplay = false }
 
         displayWriteCount += 1
-        let targetFloat = Float(snapped)
+        let targetFloat = Float(target)
         let ok = backend.setDisplayBrightness(targetFloat, displayID: displayState.displayID)
         let readback = backend.readDisplayState(preferredScreen: preferredScreen)
 
         if ok {
             displayWriteError = nil
             displayState = readback
-            // If driver commits asynchronously, reflect the confirmed snapped target while keeping readback metadata
+            // If driver commits asynchronously, reflect the requested target while keeping readback metadata
             if abs(readback.brightness - targetFloat) > 0.06 {
                 displayState.brightness = targetFloat
             }
         } else {
             displayWriteError = "화면 밝기 변경 실패"
             displayState = readback
-            lastRequestedDisplayValue = nil
+            if lastRequestedDisplayValue != nil { lastRequestedDisplayValue = nil }
         }
     }
 
-    // MARK: - Keyboard Backlight (5%p Step Control)
+    // MARK: - Keyboard Backlight
 
     func setKeyboardBrightness(_ value: Float) {
         setKeyboardBacklight(Double(value))
@@ -1310,39 +1257,32 @@ final class HardwareControlService: ObservableObject {
 
     func setKeyboardBacklight(_ value: Double) {
         guard keyboardState.isSupported else { return }
-        let snapped = HardwareStepPolicy.snap(value)
-        applyKeyboardBrightnessStep(snapped)
+        let target = HardwareLevelPolicy.clamp(value)
+        applyKeyboardBrightness(target)
     }
 
     func stepKeyboardBacklight(by direction: Int) {
         guard keyboardState.isSupported, direction != 0 else { return }
-        let target = HardwareStepPolicy.steppedValue(from: Double(keyboardState.brightness), direction: direction)
-        applyKeyboardBrightnessStep(target)
+        let target = HardwareLevelPolicy.adjustedValue(from: Double(keyboardState.brightness), direction: direction)
+        applyKeyboardBrightness(target)
     }
 
-    private func applyKeyboardBrightnessStep(_ snapped: Double) {
+    private func applyKeyboardBrightness(_ target: Double) {
         guard keyboardState.isSupported else { return }
-        let targetStepIndex = HardwareStepPolicy.stepIndex(forSnapped: snapped)
-
-        if let lastReq = lastRequestedKeyboardValue,
-           HardwareStepPolicy.stepIndex(forSnapped: lastReq) == targetStepIndex,
-           keyboardWriteError == nil {
-            return
-        }
-        if HardwareStepPolicy.isOnExactStep(Double(keyboardState.brightness)),
-           HardwareStepPolicy.stepIndex(forSnapped: Double(keyboardState.brightness)) == targetStepIndex,
-           keyboardWriteError == nil {
-            lastRequestedKeyboardValue = snapped
+        if keyboardWriteError == nil,
+           (lastRequestedKeyboardValue.map { HardwareLevelPolicy.valuesMatch($0, target) } == true
+                || HardwareLevelPolicy.valuesMatch(Double(keyboardState.brightness), target)) {
+            lastRequestedKeyboardValue = target
             return
         }
 
-        lastRequestedKeyboardValue = snapped
+        lastRequestedKeyboardValue = target
         lastKeyboardWriteTimestamp = ProcessInfo.processInfo.systemUptime
         isWritingKeyboard = true
         defer { isWritingKeyboard = false }
 
         keyboardWriteCount += 1
-        let targetFloat = Float(snapped)
+        let targetFloat = Float(target)
         let ok = backend.setKeyboardBrightness(targetFloat, keyboardID: keyboardState.keyboardID)
         let readback = backend.readKeyboardState()
 
@@ -1355,7 +1295,7 @@ final class HardwareControlService: ObservableObject {
         } else {
             keyboardWriteError = "키보드 조명 변경 실패"
             keyboardState = readback
-            lastRequestedKeyboardValue = nil
+            if lastRequestedKeyboardValue != nil { lastRequestedKeyboardValue = nil }
         }
     }
 
@@ -1375,15 +1315,7 @@ final class HardwareControlService: ObservableObject {
         stepKeyboardBacklight(by: direction)
     }
 
-    static func quantizeToFivePercentStep(_ value: Double) -> Double {
-        HardwareStepPolicy.snap(value)
-    }
-
-    static func nextFivePercentStep(from currentValue: Double, direction: Int) -> Double {
-        HardwareStepPolicy.steppedValue(from: currentValue, direction: direction)
-    }
-
-    // MARK: - Audio Output Volume (5%p Step Control)
+    // MARK: - Audio Output Volume
 
     func setAudioVolume(_ value: Float) {
         setAudioVolume(Double(value))
@@ -1391,8 +1323,8 @@ final class HardwareControlService: ObservableObject {
 
     func setAudioVolume(_ value: Double) {
         guard audioState.isSupported, audioState.isVolumeSettable else { return }
-        let snapped = HardwareStepPolicy.snap(value)
-        applyAudioVolumeStep(snapped)
+        let target = HardwareLevelPolicy.clamp(value)
+        applyAudioVolume(target)
     }
 
     func stepAudioVolume(by direction: Int) {
@@ -1400,36 +1332,27 @@ final class HardwareControlService: ObservableObject {
         let effectiveCurrent = (audioState.isMuted && direction > 0 && audioState.volume <= 0.001)
             ? 0.0
             : Double(audioState.volume)
-        let target = HardwareStepPolicy.steppedValue(from: effectiveCurrent, direction: direction)
-        applyAudioVolumeStep(target)
+        let target = HardwareLevelPolicy.adjustedValue(from: effectiveCurrent, direction: direction)
+        applyAudioVolume(target)
     }
 
-    private func applyAudioVolumeStep(_ snapped: Double) {
+    private func applyAudioVolume(_ target: Double) {
         guard audioState.isSupported, audioState.isVolumeSettable else { return }
-        let targetStepIndex = HardwareStepPolicy.stepIndex(forSnapped: snapped)
-        let willUnmute = snapped > 0.001 && audioState.isMuted
-
-        if !willUnmute,
-           let lastReq = lastRequestedAudioValue,
-           HardwareStepPolicy.stepIndex(forSnapped: lastReq) == targetStepIndex,
-           audioWriteError == nil {
-            return
-        }
-        if !willUnmute,
-           HardwareStepPolicy.isOnExactStep(Double(audioState.volume)),
-           HardwareStepPolicy.stepIndex(forSnapped: Double(audioState.volume)) == targetStepIndex,
-           audioWriteError == nil {
-            lastRequestedAudioValue = snapped
+        let willUnmute = target > 0.001 && audioState.isMuted
+        if !willUnmute, audioWriteError == nil,
+           (lastRequestedAudioValue.map { HardwareLevelPolicy.valuesMatch($0, target) } == true
+                || HardwareLevelPolicy.valuesMatch(Double(audioState.volume), target)) {
+            lastRequestedAudioValue = target
             return
         }
 
-        lastRequestedAudioValue = snapped
+        lastRequestedAudioValue = target
         lastAudioWriteTimestamp = ProcessInfo.processInfo.systemUptime
         isWritingAudio = true
         defer { isWritingAudio = false }
 
         audioWriteCount += 1
-        let targetFloat = Float(snapped)
+        let targetFloat = Float(target)
         let ok = backend.setAudioVolume(targetFloat)
         let readback = backend.readAudioState()
 
@@ -1445,7 +1368,7 @@ final class HardwareControlService: ObservableObject {
         } else {
             audioWriteError = "음량 변경 실패"
             audioState = readback
-            lastRequestedAudioValue = nil
+            if lastRequestedAudioValue != nil { lastRequestedAudioValue = nil }
         }
     }
 

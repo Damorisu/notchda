@@ -184,11 +184,13 @@ final class NotchPanel: NSPanel {
 final class NotchPanelController: NSObject {
     private let model: AppState
     private let panel: NotchPanel
+    private let stationarySpace = StationaryPanelSpace()
     private var cancellables = Set<AnyCancellable>()
     private var screenObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var screensSleepObserver: NSObjectProtocol?
     private var screensWakeObserver: NSObjectProtocol?
+    private var activeSpaceObserver: NSObjectProtocol?
     private var localClickMonitor: Any?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
@@ -226,10 +228,13 @@ final class NotchPanelController: NSObject {
 
     deinit {
         stopFrameAnimationDrivers()
+        panel.close()
+        stationarySpace.stop()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         if let screensSleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(screensSleepObserver) }
         if let screensWakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(screensWakeObserver) }
+        if let activeSpaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(activeSpaceObserver) }
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
@@ -244,6 +249,14 @@ final class NotchPanelController: NSObject {
     func show() {
         refreshTargetScreen(animated: false)
         panel.orderFrontRegardless()
+        stationarySpace.attach(windowNumber: panel.windowNumber)
+    }
+
+    func shutdown() {
+        stopFrameAnimationDrivers()
+        panel.orderOut(nil)
+        panel.close()
+        stationarySpace.stop()
     }
 
     private func configurePanel() {
@@ -253,6 +266,7 @@ final class NotchPanelController: NSObject {
         hostingView.autoresizingMask = [.width, .height]
         hostingView.wantsLayer = true
         hostingView.layer?.masksToBounds = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         panel.contentView = hostingView
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -270,6 +284,7 @@ final class NotchPanelController: NSObject {
             .canJoinAllSpaces,
             .fullScreenAuxiliary,
             .stationary,
+            .canJoinAllApplications,
             .ignoresCycle
         ]
         panel.contentView?.layer?.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
@@ -289,6 +304,10 @@ final class NotchPanelController: NSObject {
             .sink { [weak self] presentation, geometry, activity, activeTab in
                 let applyUpdate = { [weak self] in
                     guard let self else { return }
+                    if presentation == .collapsed, self.panel.isKeyWindow {
+                        self.panel.makeFirstResponder(nil)
+                        self.panel.resignKey()
+                    }
                     self.setPanelFrame(
                         geometry.panelFrame(for: presentation, activity: activity, activeTab: activeTab),
                         animated: true,
@@ -319,6 +338,7 @@ final class NotchPanelController: NSObject {
             queue: .main
         ) { [weak self] _ in
             self?.refreshTargetScreen(animated: false)
+            if let self { self.stationarySpace.attach(windowNumber: self.panel.windowNumber) }
             self?.model.nowPlaying.restart()
         }
 
@@ -329,6 +349,21 @@ final class NotchPanelController: NSObject {
         ) { [weak self] _ in
             self?.model.nowPlaying.restart()
             self?.refreshTargetScreen(animated: false)
+            if let self { self.stationarySpace.attach(windowNumber: self.panel.windowNumber) }
+        }
+
+        activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            // The destination Space should inherit hardware geometry, not a stale
+            // expanded panel or a half-finished frame spring from the previous one.
+            self.model.hoverChanged(false)
+            self.model.collapse()
+            self.refreshTargetScreen(animated: false)
+            self.stationarySpace.attach(windowNumber: self.panel.windowNumber)
         }
 
         screensSleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -345,8 +380,7 @@ final class NotchPanelController: NSObject {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.panel.orderFrontRegardless()
-            self?.refreshTargetScreen(animated: false)
+            self?.show()
         }
 
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
@@ -540,6 +574,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalMouseUp(at point: NSPoint) {
+        model.scheduleDesktopContextRefresh()
         dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
         activeDragSessionHasFiles = false
 
@@ -561,7 +596,8 @@ final class NotchPanelController: NSObject {
     private func refreshTargetScreen(animated: Bool) {
         guard let screen = targetScreen() else { return }
         let geometry = NotchGeometry.read(from: screen)
-        model.geometry = geometry
+        if model.geometry != geometry { model.geometry = geometry }
+        model.scheduleDesktopContextRefresh()
         model.hardware.updatePreferredScreen(screen)
         setPanelFrame(
             geometry.panelFrame(

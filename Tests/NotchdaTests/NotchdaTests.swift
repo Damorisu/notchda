@@ -668,6 +668,52 @@ final class MediaClassificationAndOrnamentTests: XCTestCase {
 }
 
 final class TimerServiceTests: XCTestCase {
+    func testLaunchUsesFiveMinutesInsteadOfRestoringAnIdleFiveSecondDraft() throws {
+        let suiteName = "com.notchda.xctest.timer-default.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let original = TimerService(defaults: defaults, persistenceKey: "timer", soundEffectRunner: {}, observeWorkspaceWake: false)
+        XCTAssertEqual(original.formattedDialReadout, "05:00")
+        original.applyConfiguredDuration(5)
+
+        let restored = TimerService(defaults: defaults, persistenceKey: "timer", soundEffectRunner: {}, observeWorkspaceWake: false)
+        XCTAssertEqual(restored.phase, .idle)
+        XCTAssertEqual(restored.totalDuration, 300)
+        XCTAssertEqual(restored.remainingSeconds, 300)
+        XCTAssertEqual(restored.timeInputText, "05:00")
+    }
+
+    func testRelaunchPreservesARealFiveSecondCountdownAndPausedTimer() throws {
+        let suiteName = "com.notchda.xctest.timer-resume.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func makeTimer() -> TimerService {
+            TimerService(
+                defaults: defaults,
+                persistenceKey: "timer",
+                nowProvider: { now },
+                uptimeProvider: { 10_000 },
+                soundEffectRunner: {},
+                observeWorkspaceWake: false
+            )
+        }
+
+        let original = makeTimer()
+        original.start(duration: 5)
+        let running = makeTimer()
+        XCTAssertEqual(running.phase, .running)
+        XCTAssertEqual(running.remainingSeconds, 5)
+        original.pause()
+        let paused = makeTimer()
+        XCTAssertEqual(paused.phase, .paused)
+        XCTAssertEqual(paused.remainingSeconds, 5)
+        original.cancel()
+        running.cancel()
+        paused.cancel()
+    }
+
     func testFinalTenSecondsAndWakeCompletion() throws {
         let suiteName = "com.notchda.xctest.timer.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
@@ -762,6 +808,66 @@ final class TimerServiceTests: XCTestCase {
     }
 }
 
+final class ControlSurfaceInteractionTests: XCTestCase {
+    func testDesktopAndFinderFileWindowHaveDifferentCompactMediaContexts() {
+        let frame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+        let folder = DesktopWindowSnapshot(ownerPID: 10, layer: 0, bounds: CGRect(x: 100, y: 100, width: 800, height: 600))
+        XCTAssertTrue(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: []))
+        XCTAssertFalse(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: [folder]))
+        let otherScreen = DesktopWindowSnapshot(ownerPID: 20, layer: 0, bounds: CGRect(x: 1800, y: 100, width: 800, height: 600))
+        XCTAssertTrue(DesktopContextProbe.isDesktopActive(foregroundPID: 20, foregroundIsFinder: false, ownPID: 30, screenFrame: frame, windows: [otherScreen]))
+    }
+
+    func testContinuousInputCoalescesSamplesAndFlushesTheFinalFraction() {
+        var time: TimeInterval = 0
+        var values: [Double] = []
+        let input = ContinuousControlInput(now: { time })
+        input.submit(0.371) { values.append($0) }
+        time = 0.003
+        input.submit(0.372) { values.append($0) }
+        time = 0.006
+        input.submit(0.374) { values.append($0) }
+        XCTAssertEqual(values, [0.371])
+        input.finish()
+        XCTAssertEqual(values, [0.371, 0.374])
+    }
+
+    func testHorizontalSpacesSwipesAndMomentumNeverProduceControlSteps() {
+        var scroll = ControlScrollAccumulator()
+        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 8, isPrecise: true, isMomentum: false))
+        XCTAssertNil(scroll.consume(deltaX: 100, deltaY: 3, isPrecise: true, isMomentum: false))
+        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 5, isPrecise: true, isMomentum: false))
+        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 80, isPrecise: true, isMomentum: true))
+        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 7, isPrecise: true, isMomentum: false))
+        XCTAssertEqual(scroll.consume(deltaX: 0, deltaY: 5, isPrecise: true, isMomentum: false), 1)
+    }
+
+    func testDragCoordinatesClampToTheControlAndPreserveAxisDirection() {
+        let size = CGSize(width: 68, height: 144)
+        XCTAssertEqual(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: -10), in: size), 1)
+        XCTAssertEqual(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 150), in: size), 0)
+        XCTAssertEqual(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 72), in: size), 0.5)
+        XCTAssertEqual(ControlSliderAxis.horizontal.fraction(at: CGPoint(x: 34, y: 72), in: size), 0.5)
+        XCTAssertNil(ControlSliderAxis.vertical.fraction(at: .zero, in: .zero))
+    }
+
+    func testPhysicalCameraFootprintIsTransparentInEveryPanelSize() {
+        let geometry = NotchGeometry(
+            screenFrame: NSRect(x: 0, y: 0, width: 1728, height: 1117),
+            hasPhysicalNotch: true,
+            physicalNotchWidth: 185,
+            physicalNotchHeight: 32
+        )
+        for width: CGFloat in [185, 255, 460] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: 312)
+            let mask = HardwareNotchExclusionMask(geometry: geometry).path(in: bounds)
+            XCTAssertFalse(mask.contains(CGPoint(x: width / 2, y: 12), eoFill: true))
+            XCTAssertTrue(mask.contains(CGPoint(x: width / 2, y: 60), eoFill: true))
+        }
+        XCTAssertNil(NotchGeometry.fallback.hardwareCutoutRect(in: CGRect(x: 0, y: 0, width: 460, height: 280)))
+    }
+}
+
 final class WeeklyCalendarTests: XCTestCase {
     func testWeekBoundsAndMultiDayEventOccurrence() {
         var cal = Calendar(identifier: .gregorian)
@@ -782,12 +888,11 @@ final class WeeklyCalendarTests: XCTestCase {
 }
 
 final class HardwareAndTabTransitionTests: XCTestCase {
-    func testFivePercentStepPolicyAndExternalFractionPreservation() {
-        XCTAssertEqual(HardwareStepPolicy.snap(0.374), 0.35, accuracy: 0.0001)
-        XCTAssertEqual(HardwareStepPolicy.snap(0.376), 0.40, accuracy: 0.0001)
-        // External 37.5% steps to 40% up and 35% down
-        XCTAssertEqual(HardwareStepPolicy.steppedValue(from: 0.375, direction: 1), 0.40, accuracy: 0.0001)
-        XCTAssertEqual(HardwareStepPolicy.steppedValue(from: 0.375, direction: -1), 0.35, accuracy: 0.0001)
+    func testContinuousHardwarePolicyPreservesExternalFractions() {
+        XCTAssertEqual(HardwareLevelPolicy.clamp(0.374), 0.374, accuracy: 0.0001)
+        XCTAssertEqual(HardwareLevelPolicy.clamp(0.376), 0.376, accuracy: 0.0001)
+        XCTAssertEqual(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: 1), 0.385, accuracy: 0.0001)
+        XCTAssertEqual(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: -1), 0.365, accuracy: 0.0001)
     }
 
     func testTopLevelTabsAndShellExpansionContinuityToHome() {

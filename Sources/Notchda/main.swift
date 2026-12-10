@@ -3,6 +3,8 @@ import Darwin
 
 if CommandLine.arguments.contains("--screen-info") {
     Darwin.exit(Diagnostics.printScreenInfo())
+} else if CommandLine.arguments.contains("--spaces-check") {
+    Darwin.exit(Diagnostics.checkStationaryPanelSpace())
 } else if CommandLine.arguments.contains("--media-check") {
     Darwin.exit(Diagnostics.checkMediaRemote())
 } else if CommandLine.arguments.contains("--now-playing-info") {

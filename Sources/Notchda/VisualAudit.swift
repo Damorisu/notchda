@@ -71,14 +71,8 @@ enum VisualAudit {
 
         let suiteName = "notchda.visual.audit.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName) ?? .standard
-        let settings = AppSettings.shared
-        let prevReduceMotion = settings.reduceMotion
-        let prevClipboardEnabled = settings.clipboardHistoryEnabled
-        let prevClipboardPaused = settings.clipboardHistoryPaused
+        let settings = AppSettings(defaults: defaults)
         defer {
-            settings.reduceMotion = prevReduceMotion
-            settings.clipboardHistoryEnabled = prevClipboardEnabled
-            settings.clipboardHistoryPaused = prevClipboardPaused
             defaults.removePersistentDomain(forName: suiteName)
         }
         settings.reduceMotion = false
@@ -175,13 +169,15 @@ enum VisualAudit {
         )
         calendar.start()
 
+        var auditDesktopActive = false
         let model = AppState(
             settings: settings,
             nowPlaying: nowPlaying,
             calendar: calendar,
             timer: timer,
             hardware: hardware,
-            clipboard: clipboard
+            clipboard: clipboard,
+            desktopContextProvider: { _ in auditDesktopActive }
         )
         model.acceptsPointerHover = false
 
@@ -229,6 +225,7 @@ enum VisualAudit {
 
         func renderCurrentState(
             fileName: String,
+            horizontalOffset: CGFloat = 0,
             settleSeconds: TimeInterval = 0.25
         ) {
             let panelSize = geometry.size(
@@ -238,7 +235,8 @@ enum VisualAudit {
             )
             canvasContainer.updateHostedView(
                 rootView: IslandRootView(model: model),
-                panelSize: panelSize
+                panelSize: panelSize,
+                horizontalOffset: horizontalOffset
             )
             pumpRunLoop(for: settleSeconds)
             canvasContainer.layoutSubtreeIfNeeded()
@@ -253,7 +251,7 @@ enum VisualAudit {
             }
         }
 
-        // 1. Expanded Home (Weekly Calendar with 3 scrollable events + Timer Dial on top, 3 full-width hardware sliders on bottom)
+        // 1. Expanded Home: calendar/timer beside filled Control Center surfaces.
         model.setAnimationPreviewExpanded(true)
         model.activeTab = .home
         timer.cancel()
@@ -264,6 +262,18 @@ enum VisualAudit {
         renderCurrentState(fileName: "02_home_timer_editing.png", settleSeconds: 0.12)
         timer.cancelTimeTextEditing()
         model.setAnimationPreviewExpanded(true)
+
+        hardwareBackend.audio.isMuted = true
+        hardwareBackend.display.brightness = 0.375
+        hardwareBackend.keyboard.brightness = 0
+        hardware.refreshFromSystem()
+        settings.reduceMotion = true
+        renderCurrentState(fileName: "03_home_muted_reduced_motion.png", settleSeconds: 0.20)
+        settings.reduceMotion = false
+        hardwareBackend.audio.isMuted = false
+        hardwareBackend.display.brightness = 0.75
+        hardwareBackend.keyboard.brightness = 0.50
+        hardware.refreshFromSystem()
 
         // 3. Expanded Media - Bright album cover
         model.activeTab = .media
@@ -320,11 +330,19 @@ enum VisualAudit {
         // 7. Collapsed Non-music notch (no wings)
         model.setAnimationPreviewExpanded(false)
         renderCurrentState(fileName: "11_collapsed_non_music_notch.png", settleSeconds: 0.20)
+        renderCurrentState(fileName: "13_spaces_idle_shifted.png", horizontalOffset: 180, settleSeconds: 0.20)
 
         // 8. Collapsed Music notch (wings visible)
         nowPlaying.applySnapshotForTesting(darkTrack)
         model.recomputeCollapsedActivity()
         renderCurrentState(fileName: "10_collapsed_music_notch.png", settleSeconds: 0.20)
+        auditDesktopActive = true
+        model.refreshDesktopContext()
+        renderCurrentState(fileName: "14_desktop_music_hidden.png", settleSeconds: 0.20)
+        renderCurrentState(fileName: "15_desktop_music_shifted.png", horizontalOffset: 180, settleSeconds: 0.20)
+        auditDesktopActive = false
+        model.refreshDesktopContext()
+        renderCurrentState(fileName: "16_app_music_restored.png", settleSeconds: 0.20)
 
         // 9. Expanded Media - Empty state
         model.setAnimationPreviewExpanded(true)
@@ -633,10 +651,18 @@ private final class AuditCanvasContainerView: NSView {
 
         NSColor.white.withAlphaComponent(0.06).setFill()
         NSRect(x: 0, y: 0, width: bounds.width, height: 32).fill()
+
+        // The physical camera stays fixed when a Space moves the app's window snapshot.
+        let hardwareFrame = CGRect(x: bounds.midX - 92, y: 0, width: 184, height: 32)
+        if let context = NSGraphicsContext.current?.cgContext {
+            context.setFillColor(NSColor.black.cgColor)
+            context.addPath(IslandShape(hasPhysicalNotch: true, expansion: 0).path(in: hardwareFrame).cgPath)
+            context.fillPath()
+        }
     }
 
-    func updateHostedView(rootView: IslandRootView, panelSize: NSSize) {
-        let originX = ((bounds.width - panelSize.width) * 0.5).rounded()
+    func updateHostedView(rootView: IslandRootView, panelSize: NSSize, horizontalOffset: CGFloat = 0) {
+        let originX = ((bounds.width - panelSize.width) * 0.5).rounded() + horizontalOffset
         let frame = NSRect(x: originX, y: 0, width: panelSize.width, height: panelSize.height)
         if let hostingView {
             hostingView.rootView = rootView

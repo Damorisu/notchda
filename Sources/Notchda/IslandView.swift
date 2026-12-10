@@ -50,6 +50,10 @@ struct IslandRootView: View {
             let contentProgress = smootherStep(unitClamp((expansion - 0.06) / 0.78))
             let compactShadowOpacity = 0.05 + 0.11 * ornamentReveal
             let shadowOpacity = compactShadowOpacity + (0.24 - compactShadowOpacity) * expansion
+            let isHardwareOnly = model.geometry.hasPhysicalNotch
+                && model.collapsedActivity == .none
+                && !model.presentation.usesExpandedLayout
+                && expansion <= 0.001
 
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
@@ -128,6 +132,13 @@ struct IslandRootView: View {
                 radius: 8 + 6 * expansion,
                 y: 3 + 4 * expansion
             )
+            // The camera cutout belongs to the display, not to a Space's window snapshot.
+            // Keep that footprint transparent, including shadows, and paint nothing at idle.
+            .mask {
+                HardwareNotchExclusionMask(geometry: model.geometry)
+                    .fill(style: FillStyle(eoFill: true))
+            }
+            .opacity(isHardwareOnly ? 0 : 1)
         }
         .contentShape(Rectangle())
         .onHover(perform: model.hoverChanged)
@@ -259,7 +270,19 @@ private struct IslandMediaShaderLayer: View {
     }
 }
 
-private struct IslandShape: InsettableShape {
+struct HardwareNotchExclusionMask: Shape {
+    let geometry: NotchGeometry
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        if let hardwareRect = geometry.hardwareCutoutRect(in: rect) {
+            path.addPath(IslandShape(hasPhysicalNotch: true, expansion: 0).path(in: hardwareRect))
+        }
+        return path
+    }
+}
+
+struct IslandShape: InsettableShape {
     let hasPhysicalNotch: Bool
     /// Continuous value so the silhouette itself morphs with the panel frame.
     /// A Bool here causes SwiftUI to snap the corner radius on hover.
@@ -553,7 +576,8 @@ private struct CollapsedView: View {
                     isVisible: shellExpansion < 0.20,
                     barCount: 6,
                     tint: track.accent.color,
-                    glowRadius: 2.6
+                    glowRadius: 2.6,
+                    reduceMotion: settings.reduceMotion
                 )
                     .frame(width: 30, height: 17)
             }
@@ -743,7 +767,8 @@ private struct CollapsedView: View {
             isVisible: isVisible,
             barCount: 5,
             tint: tint,
-            glowRadius: 2.4
+            glowRadius: 2.4,
+            reduceMotion: settings.reduceMotion
         )
         .frame(width: 19, height: 14)
         .scaleEffect(revealScale * appearance.scale)
@@ -1107,59 +1132,6 @@ private func trackTransitionSmoothStep(_ value: CGFloat) -> CGFloat {
     return x * x * (3 - 2 * x)
 }
 
-private struct AudioWaveformView: View {
-    let isPlaying: Bool
-    var isVisible: Bool = true
-    var barCount = 7
-    var tint: Color = .white
-    var glowRadius: CGFloat = 1.8
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isPlaying || !isVisible)) { timeline in
-            Canvas { context, size in
-                let count = min(max(barCount, 1), 8)
-                let insetX: CGFloat = 2
-                let insetY: CGFloat = 1.5
-                let spacing: CGFloat = size.width <= 20 ? 1.5 : 2
-                let usableWidth = max(1, size.width - insetX * 2)
-                let usableHeight = max(1, size.height - insetY * 2)
-                let barWidth = max(
-                    1.4,
-                    (usableWidth - spacing * CGFloat(count - 1)) / CGFloat(count)
-                )
-                let phase = timeline.date.timeIntervalSinceReferenceDate
-                let resting: [CGFloat] = [0.28, 0.43, 0.34, 0.48, 0.30]
-                let middle = Double(max(count - 1, 1)) / 2
-                var bars = Path()
-
-                for index in 0..<count {
-                    let offset = Double(index)
-                    let raw = 0.68 * sin(phase * 5.2 + offset * 1.03)
-                        + 0.32 * sin(phase * 2.9 - offset * 0.71 + 0.8)
-                    let unit = min(max((raw + 1) * 0.5, 0), 1)
-                    let smooth = unit * unit * (3 - 2 * unit)
-                    let centerDistance = abs(offset - middle) / max(middle, 1)
-                    let envelope = 1 - centerDistance * 0.10
-                    let amplitude = isPlaying
-                        ? CGFloat((0.26 + 0.70 * smooth) * envelope)
-                        : resting[index % resting.count]
-                    let height = max(2.5, usableHeight * amplitude)
-                    let x = insetX + CGFloat(index) * (barWidth + spacing)
-                    let rect = CGRect(x: x, y: (size.height - height) / 2, width: barWidth, height: height)
-                    bars.addPath(Path(roundedRect: rect, cornerRadius: barWidth / 2))
-                }
-
-                context.addFilter(.shadow(
-                    color: tint.opacity(isPlaying ? 0.34 : 0.12),
-                    radius: glowRadius
-                ))
-                context.fill(bars, with: .color(tint.opacity(isPlaying ? 0.96 : 0.58)))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 private struct IslandTabSwitcher: View {
     @Binding var selectedTab: IslandExpandedTab
     var namespace: Namespace.ID
@@ -1290,7 +1262,8 @@ private struct IslandExpandedHeaderBar: View {
                                 isVisible: true,
                                 barCount: 4,
                                 tint: track.accent.color,
-                                glowRadius: 1.8
+                                glowRadius: 1.8,
+                                reduceMotion: model.settings.reduceMotion
                             )
                             .frame(width: 16, height: 10)
 
@@ -1784,21 +1757,25 @@ private struct HomeTabCardView: View {
     let contentRevealProgress: CGFloat
 
     var body: some View {
-        VStack(alignment: .leading, spacing: IslandDesignTokens.spacingSM) {
-            HStack(spacing: IslandDesignTokens.spacingMD) {
+        HStack(alignment: .top, spacing: 10) {
+            VStack(spacing: 8) {
                 CalendarSpotlightView(
                     calendar: model.calendar,
                     onOpen: model.openCalendarApp
                 )
-                .frame(maxWidth: .infinity)
+                .frame(height: 126)
 
                 HomeTimerBarView(timer: model.timer)
-                    .frame(width: 184)
+                    .frame(height: 104)
             }
-            .frame(height: 124)
+            .frame(maxWidth: .infinity)
 
-            HomeQuickSettingsView(hardware: model.hardware)
-                .frame(height: 100)
+            HomeQuickSettingsView(
+                hardware: model.hardware,
+                settings: model.settings,
+                onInteractionChanged: model.setHardwareInteractionActive
+            )
+            .frame(width: 142, height: 238)
         }
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.bottom, 10)
@@ -2216,11 +2193,8 @@ private struct CircularTimerDialView: View {
                         }
                     }
             )
-            .background(
-                ScrollWheelStepView { deltaSteps in
-                    timer.stepDuration(by: deltaSteps)
-                }
-            )
+            // Time changes require an intentional ring drag or explicit input.
+            // A trackpad gesture over the dial must not silently rewrite its duration.
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("원형 타이머 다이얼 \(timer.formattedDialReadout)")
@@ -2243,216 +2217,19 @@ private struct CircularTimerDialView: View {
     }
 }
 
-private struct HomeQuickSettingsView: View {
-    @ObservedObject var hardware: HardwareControlService
-
-    private let iconColumnWidth: CGFloat = 16
-    private let labelColumnWidth: CGFloat = 58
-    private let valueColumnWidth: CGFloat = 44
-
-    var body: some View {
-        VStack(spacing: 5) {
-            audioControlRow
-                .frame(height: 30)
-
-            sliderControlRow(
-                symbol: "sun.max.fill",
-                title: "화면 밝기",
-                state: hardware.displayBrightness,
-                onChange: hardware.setDisplayBrightness,
-                onStep: hardware.stepDisplayBrightness,
-                onOpenSettings: hardware.openDisplaySettings
-            )
-            .frame(height: 30)
-
-            sliderControlRow(
-                symbol: "light.max",
-                title: "키보드 밝기",
-                state: hardware.keyboardBacklight,
-                onChange: hardware.setKeyboardBacklight,
-                onStep: hardware.stepKeyboardBrightness,
-                onOpenSettings: hardware.openKeyboardSettings
-            )
-            .frame(height: 30)
-        }
-    }
-
-    private var audioControlRow: some View {
-        let state = hardware.audioOutput
-        return HStack(spacing: 8) {
-            Button {
-                hardware.toggleAudioMute()
-            } label: {
-                Image(systemName: audioSymbol(for: state))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(state.isSupported ? 0.90 : 0.42))
-                    .frame(width: iconColumnWidth, alignment: .center)
-            }
-            .buttonStyle(.plain)
-            .disabled(!state.isSupported)
-            .help("음소거 전환 (\(state.statusText))")
-
-            Text("음량")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(state.isSupported ? 0.88 : 0.52))
-                .lineLimit(1)
-                .frame(width: labelColumnWidth, alignment: .leading)
-                .help("출력 장치: \(state.statusText)")
-
-            if state.isSupported {
-                CompactBarSlider(
-                    value: state.isMuted ? 0 : state.level,
-                    onChange: hardware.setAudioVolume,
-                    onStep: hardware.stepAudioVolume
-                )
-
-                Button {
-                    hardware.stepAudioVolume(by: 1)
-                } label: {
-                    Text(state.isMuted ? "음소거" : state.formattedPercent)
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(
-                            state.lastWriteFailed
-                                ? Color.orange
-                                : (state.isMuted ? Color.white.opacity(0.56) : Color.white.opacity(0.88))
-                        )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .frame(width: valueColumnWidth, alignment: .trailing)
-                }
-                .buttonStyle(.plain)
-                .help("\(state.statusText) · 클릭 시 5%p 증가, 스크롤/드래그 지원")
-            } else {
-                Text(state.statusText)
-                    .font(.system(size: 9.2, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.50))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button("설정", action: hardware.openSoundSettings)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 9.2, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .frame(width: valueColumnWidth, alignment: .trailing)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(tileBackground)
-    }
-
-    private func sliderControlRow(
-        symbol: String,
-        title: String,
-        state: HardwareSliderState,
-        onChange: @escaping (Double) -> Void,
-        onStep: @escaping (Int) -> Void,
-        onOpenSettings: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 8) {
-            Button {
-                onStep(-1)
-            } label: {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(state.isSupported ? 0.90 : 0.42))
-                    .frame(width: iconColumnWidth, alignment: .center)
-            }
-            .buttonStyle(.plain)
-            .disabled(!state.isSupported)
-            .help("\(title) 5%p 감소 (클릭) / 스크롤 또는 드래그로 5%p 단위 조절")
-
-            Text(title)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(state.isSupported ? 0.88 : 0.52))
-                .lineLimit(1)
-                .frame(width: labelColumnWidth, alignment: .leading)
-                .help(state.statusText)
-
-            if state.isSupported {
-                CompactBarSlider(
-                    value: state.level,
-                    onChange: onChange,
-                    onStep: onStep
-                )
-
-                Button {
-                    onStep(1)
-                } label: {
-                    Text(state.formattedPercent)
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(
-                            state.lastWriteFailed
-                                ? Color.orange
-                                : Color.white.opacity(0.88)
-                        )
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .frame(width: valueColumnWidth, alignment: .trailing)
-                }
-                .buttonStyle(.plain)
-                .help("\(state.statusText) · 클릭 시 5%p 증가")
-            } else {
-                Text(state.statusText)
-                    .font(.system(size: 9.2, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.48))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button("설정", action: onOpenSettings)
-                    .buttonStyle(.plain)
-                    .font(.system(size: 9.2, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .frame(width: valueColumnWidth, alignment: .trailing)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(tileBackground)
-    }
-
-    private var tileBackground: some View {
-        RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(Color.white.opacity(0.05))
-            .overlay(
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                    .stroke(Color.white.opacity(0.08), lineWidth: 0.6)
-            )
-    }
-
-    private func audioSymbol(for state: HardwareSliderState) -> String {
-        if state.isMuted || state.level <= 0.001 {
-            return "speaker.slash.fill"
-        }
-        if state.level < 0.35 {
-            return "speaker.wave.1.fill"
-        }
-        if state.level < 0.70 {
-            return "speaker.wave.2.fill"
-        }
-        return "speaker.wave.3.fill"
-    }
-}
-
-/// 5%p step-unified bar slider supporting drag and scroll wheel with duplicate-step suppression.
+/// Compact transport volume control used by the media tab.
 private struct CompactBarSlider: View {
     let value: Double
     let onChange: (Double) -> Void
-    var onStep: ((Int) -> Void)? = nil
-    @State private var lastSentQuantized: Double?
+    var onStep: ((Int) -> Void)?
+    @StateObject private var hardwareInput = ContinuousControlInput()
 
     var body: some View {
         GeometryReader { proxy in
             let clamped = min(max(value, 0), 1)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Color.white.opacity(0.12))
-                    .frame(height: 5)
-
-                Capsule()
-                    .fill(Color.white.opacity(0.88))
+                Capsule().fill(Color.white.opacity(0.12)).frame(height: 5)
+                Capsule().fill(Color.white.opacity(0.88))
                     .frame(width: max(4, proxy.size.width * clamped), height: 5)
             }
             .frame(maxHeight: .infinity, alignment: .center)
@@ -2461,63 +2238,80 @@ private struct CompactBarSlider: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { gesture in
                         guard proxy.size.width > 0 else { return }
-                        let rawFraction = Double(min(max(gesture.location.x / proxy.size.width, 0), 1))
-                        let quantized = HardwareControlService.quantizeToFivePercentStep(rawFraction)
-                        if let last = lastSentQuantized, abs(last - quantized) < 0.0005 {
-                            return
-                        }
-                        lastSentQuantized = quantized
-                        onChange(quantized)
+                        let fraction = Double(min(max(gesture.location.x / proxy.size.width, 0), 1))
+                        hardwareInput.submit(fraction, write: onChange)
                     }
-                    .onEnded { _ in
-                        lastSentQuantized = nil
-                    }
+                    .onEnded { _ in hardwareInput.finish() }
             )
-            .background(
-                ScrollWheelStepView { deltaSteps in
+            .background {
+                ScrollWheelStepView { steps in
                     if let onStep {
-                        onStep(deltaSteps)
+                        onStep(steps)
                     } else {
-                        let next = HardwareControlService.nextFivePercentStep(from: value, direction: deltaSteps)
-                        onChange(next)
+                        onChange(HardwareLevelPolicy.adjustedValue(from: value, direction: steps))
                     }
                 }
-            )
+            }
         }
         .frame(height: 16)
+        .onDisappear { hardwareInput.finish() }
     }
 }
 
-/// Lightweight AppKit scroll-wheel bridge that converts vertical/horizontal scroll deltas into discrete steps.
-private struct ScrollWheelStepView: NSViewRepresentable {
-    let onStep: (Int) -> Void
+private struct HomeQuickSettingsView: View {
+    @ObservedObject var hardware: HardwareControlService
+    @ObservedObject var settings: AppSettings
+    let onInteractionChanged: (Bool) -> Void
 
-    func makeNSView(context: Context) -> ScrollWheelCatcherView {
-        let view = ScrollWheelCatcherView()
-        view.onStep = onStep
-        return view
-    }
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ControlCenterSlider(
+                    title: "음량",
+                    symbol: audioSymbol,
+                    state: hardware.audioOutput,
+                    reduceMotion: settings.reduceMotion,
+                    onChange: hardware.setAudioVolume,
+                    onStep: hardware.stepAudioVolume,
+                    onOpenSettings: hardware.openSoundSettings,
+                    onToggleMute: hardware.toggleAudioMute,
+                    onInteractionChanged: onInteractionChanged
+                )
 
-    func updateNSView(_ nsView: ScrollWheelCatcherView, context: Context) {
-        nsView.onStep = onStep
-    }
-
-    final class ScrollWheelCatcherView: NSView {
-        var onStep: ((Int) -> Void)?
-        private var accumulatedDelta: CGFloat = 0
-
-        override func scrollWheel(with event: NSEvent) {
-            let primaryDelta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
-                ? -event.scrollingDeltaY
-                : event.scrollingDeltaX
-            let threshold: CGFloat = event.hasPreciseScrollingDeltas ? 8.0 : 0.8
-            accumulatedDelta += primaryDelta
-            if abs(accumulatedDelta) >= threshold {
-                let direction = accumulatedDelta > 0 ? 1 : -1
-                accumulatedDelta = 0
-                onStep?(direction)
+                ControlCenterSlider(
+                    title: "화면 밝기",
+                    symbol: "sun.max.fill",
+                    state: hardware.displayBrightness,
+                    reduceMotion: settings.reduceMotion,
+                    onChange: hardware.setDisplayBrightness,
+                    onStep: hardware.stepDisplayBrightness,
+                    onOpenSettings: hardware.openDisplaySettings,
+                    onInteractionChanged: onInteractionChanged
+                )
             }
+            .frame(height: 164)
+
+            ControlCenterSlider(
+                title: "키보드 밝기",
+                symbol: "light.max",
+                state: hardware.keyboardBacklight,
+                axis: .horizontal,
+                reduceMotion: settings.reduceMotion,
+                onChange: hardware.setKeyboardBacklight,
+                onStep: hardware.stepKeyboardBrightness,
+                onOpenSettings: hardware.openKeyboardSettings,
+                onInteractionChanged: onInteractionChanged
+            )
+            .frame(height: 66)
         }
+    }
+
+    private var audioSymbol: String {
+        let state = hardware.audioOutput
+        if state.isMuted || state.level <= 0.001 { return "speaker.slash.fill" }
+        if state.level < 0.35 { return "speaker.wave.1.fill" }
+        if state.level < 0.70 { return "speaker.wave.2.fill" }
+        return "speaker.wave.3.fill"
     }
 }
 
@@ -3034,19 +2828,9 @@ private struct MediaHeaderVolumePillView: View {
                     onStep: hardware.stepAudioVolume
                 )
                 .frame(width: 54, height: 14)
-
-                Button {
-                    hardware.stepAudioVolume(by: 1)
-                } label: {
-                    Text(state.isMuted ? "음소거" : state.formattedPercent)
-                        .font(.system(size: 9.6, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.white.opacity(state.isMuted ? 0.50 : 0.88))
-                        .lineLimit(1)
-                        .frame(width: 30, alignment: .trailing)
-                }
-                .buttonStyle(.plain)
-                .help("\(state.statusText) · 5%p 단위 음량 조절")
+                .accessibilityLabel("음량")
+                .accessibilityValue(state.isMuted ? "음소거" : state.formattedPercent)
+                .help("\(state.statusText) · 드래그로 연속 음량 조절")
             } else {
                 Button(action: hardware.openSoundSettings) {
                     Text(state.statusText)

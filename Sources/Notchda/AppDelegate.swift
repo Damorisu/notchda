@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
         let nowPlaying = NowPlayingService(autoStart: !animationDemo)
         model = AppState(nowPlaying: nowPlaying)
+        if CommandLine.arguments.contains("--performance-check") {
+            model.acceptsPointerHover = false
+        }
         super.init()
     }
 
@@ -41,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.clipboard.start()
             model.weather.start()
             model.calendar.start()
+            if CommandLine.arguments.contains("--performance-check") {
+                PerformanceAudit.run(model: model)
+            }
         }
     }
 
@@ -51,9 +57,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         animationDemoTimer?.invalidate()
         model.nowPlaying.stop()
+        model.clipboard.stop()
+        panelController?.shutdown()
     }
 
     private func runAnimationDemo() {
+        if CommandLine.arguments.contains("--spaces") {
+            // A stable synthetic track for inspecting native desktop transitions.
+            // No playback, cursor warping, timer changes, or live media metadata.
+            model.nowPlaying.setAnimationPreviewTrack(0)
+            animationDemoTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in
+                NSApp.terminate(nil)
+            }
+            return
+        }
         let shouldLoopForever = CommandLine.arguments.contains("--loop")
         CGWarpMouseCursorPosition(CGPoint(x: 120, y: 520))
         model.nowPlaying.setAnimationPreviewPlaying(false)

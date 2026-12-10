@@ -345,6 +345,13 @@ struct NotchGeometry: Equatable {
         return physicalNotchHeight
     }
 
+    func hardwareCutoutRect(in bounds: CGRect) -> CGRect? {
+        guard hasPhysicalNotch, physicalNotchWidth > 0, physicalNotchHeight > 0 else { return nil }
+        let width = min(bounds.width, physicalNotchWidth)
+        let height = min(bounds.height, physicalNotchHeight)
+        return CGRect(x: bounds.midX - width / 2, y: bounds.minY, width: width, height: height)
+    }
+
     func panelFrame(
         for presentation: IslandPresentation,
         mediaActive: Bool = false,

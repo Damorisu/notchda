@@ -155,6 +155,8 @@ final class ClipboardService: ObservableObject {
     private let pasteboard: NSPasteboard
     private let nowProvider: () -> Date
     private var pollTimer: Timer?
+    private var hasStarted = false
+    var isPolling: Bool { pollTimer?.isValid == true }
     private var lastObservedChangeCount: Int
     private var lastSelfWrittenChangeCount: Int?
     private var lastSelfWrittenContent: String?
@@ -243,8 +245,15 @@ final class ClipboardService: ObservableObject {
     }
 
     func start() {
+        hasStarted = true
         refreshAccessibilityPermissionStatus()
         updatePollingTimer()
+    }
+
+    func stop() {
+        hasStarted = false
+        pollTimer?.invalidate()
+        pollTimer = nil
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -257,6 +266,7 @@ final class ClipboardService: ObservableObject {
         settings.clipboardHistoryPaused = paused
         lastObservedChangeCount = pasteboard.changeCount
         statusBanner = paused ? "복사 기록 수집이 일시중지됨" : nil
+        updatePollingTimer()
     }
 
     func togglePaused() {
@@ -498,6 +508,7 @@ final class ClipboardService: ObservableObject {
 
     func setScreenLockedForTesting(_ locked: Bool) {
         isScreenLocked = locked
+        updatePollingTimer()
     }
 
     // MARK: - Private
@@ -505,19 +516,20 @@ final class ClipboardService: ObservableObject {
     private func updatePollingTimer() {
         pollTimer?.invalidate()
         pollTimer = nil
-        guard settings.clipboardHistoryEnabled else { return }
+        guard hasStarted, settings.clipboardHistoryEnabled,
+              !settings.clipboardHistoryPaused, !isScreenLocked else { return }
 
         let timer = Timer(timeInterval: 0.65, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.pollSystemPasteboard()
-            }
+            self?.pollSystemPasteboard()
         }
+        timer.tolerance = 0.12
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
     }
 
     private func pollSystemPasteboard() {
-        guard settings.clipboardHistoryEnabled, !settings.clipboardHistoryPaused else { return }
+        guard hasStarted, settings.clipboardHistoryEnabled,
+              !settings.clipboardHistoryPaused, !isScreenLocked else { return }
         let currentCount = pasteboard.changeCount
         guard currentCount != lastObservedChangeCount else { return }
         lastObservedChangeCount = currentCount
@@ -561,6 +573,7 @@ final class ClipboardService: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.isScreenLocked = true
+                self?.updatePollingTimer()
             }
         }
         let unlockedObs = dnc.addObserver(
@@ -571,6 +584,9 @@ final class ClipboardService: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.isScreenLocked = false
                 self?.pruneExpiredAndExcessItems()
+                // Do not collect content copied while the screen was locked.
+                self?.lastObservedChangeCount = self?.pasteboard.changeCount ?? 0
+                self?.updatePollingTimer()
             }
         }
         lockObservers = [lockedObs, unlockedObs]

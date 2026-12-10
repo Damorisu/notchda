@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var shelfSubMode: ShelfSubMode = .files
     @Published private(set) var collapsedActivity: CollapsedNotchActivity = .none
     @Published var notice: String?
+    @Published private(set) var isDesktopActive = false
 
     let settings: AppSettings
     let nowPlaying: NowPlayingService
@@ -33,7 +34,10 @@ final class AppState: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var collapseWorkItem: DispatchWorkItem?
     private var noticeWorkItem: DispatchWorkItem?
+    private var desktopRefreshWorkItem: DispatchWorkItem?
+    private let desktopContextProvider: (CGRect) -> Bool?
     private var isMediaInteractionActive = false
+    private var isHardwareInteractionActive = false
     private(set) var isHovering = false
     var acceptsPointerHover = true
 
@@ -45,7 +49,8 @@ final class AppState: ObservableObject {
         shelf: ShelfService = ShelfService(),
         timer: TimerService? = nil,
         hardware: HardwareControlService? = nil,
-        clipboard: ClipboardService? = nil
+        clipboard: ClipboardService? = nil,
+        desktopContextProvider: @escaping (CGRect) -> Bool? = DesktopContextProbe.isDesktopActive
     ) {
         self.settings = settings
         self.nowPlaying = nowPlaying
@@ -55,6 +60,7 @@ final class AppState: ObservableObject {
         self.timer = timer ?? TimerService()
         self.hardware = hardware ?? HardwareControlService()
         self.clipboard = clipboard ?? ClipboardService(settings: settings)
+        self.desktopContextProvider = desktopContextProvider
 
         let initialPlaying = nowPlaying.isPlaying
             || (nowPlaying.track?.isPlaying == true || (nowPlaying.track?.playbackRate ?? 0) > 0)
@@ -62,6 +68,7 @@ final class AppState: ObservableObject {
         self.activeTab = initialPlaying ? .media : .home
 
         nowPlaying.updateSourceOrnamentPolicies(settings.sourceOrnamentPolicies)
+        refreshDesktopContext()
         recomputeCollapsedActivity()
 
         settings.$sourceOrnamentPolicies
@@ -121,7 +128,8 @@ final class AppState: ObservableObject {
                 guard let self else { return }
                 if isDragging || isEditing {
                     self.collapseWorkItem?.cancel()
-                } else if !self.isHovering && !self.isMediaInteractionActive && self.presentation == .expanded {
+                } else if !self.isHovering && !self.isMediaInteractionActive
+                            && !self.isHardwareInteractionActive && self.presentation == .expanded {
                     self.scheduleCollapse()
                 }
             }
@@ -136,16 +144,42 @@ final class AppState: ObservableObject {
                     return
                 }
                 self.previousFrontmostApp = app
+                self.scheduleDesktopContextRefresh()
             }
+            .store(in: &cancellables)
+
+        Publishers.MergeMany([
+            NSWorkspace.didHideApplicationNotification,
+            NSWorkspace.didUnhideApplicationNotification,
+            NSWorkspace.didTerminateApplicationNotification
+        ].map { NSWorkspace.shared.notificationCenter.publisher(for: $0) })
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.scheduleDesktopContextRefresh() }
             .store(in: &cancellables)
     }
 
     func recomputeCollapsedActivity() {
-        let musicEligible = (nowPlaying.compactTrack != nil) && nowPlaying.showsCompactMusicOrnament
+        let musicEligible = !isDesktopActive
+            && (nowPlaying.compactTrack != nil) && nowPlaying.showsCompactMusicOrnament
         let next = timer.resolvedCollapsedActivity(musicOrnamentEligible: musicEligible)
         if collapsedActivity != next {
             collapsedActivity = next
         }
+    }
+
+    func refreshDesktopContext() {
+        guard let desktop = desktopContextProvider(geometry.screenFrame), desktop != isDesktopActive else { return }
+        isDesktopActive = desktop
+        recomputeCollapsedActivity()
+    }
+
+    func scheduleDesktopContextRefresh() {
+        desktopRefreshWorkItem?.cancel()
+        refreshDesktopContext()
+        // Recheck after the destination Space has finished arranging its windows.
+        let item = DispatchWorkItem { [weak self] in self?.refreshDesktopContext() }
+        desktopRefreshWorkItem = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
     }
 
     func capturePreviousFrontmostAppIfNeeded() {
@@ -296,6 +330,16 @@ final class AppState: ObservableObject {
         }
     }
 
+    func setHardwareInteractionActive(_ active: Bool) {
+        guard isHardwareInteractionActive != active else { return }
+        isHardwareInteractionActive = active
+        if active {
+            collapseWorkItem?.cancel()
+        } else if !isHovering, presentation == .expanded {
+            scheduleCollapse()
+        }
+    }
+
     func showNotice(_ message: String) {
         noticeWorkItem?.cancel()
         notice = message
@@ -310,6 +354,7 @@ final class AppState: ObservableObject {
             guard let self,
                   !self.isHovering,
                   !self.isMediaInteractionActive,
+                  !self.isHardwareInteractionActive,
                   !self.timer.isUserInteracting,
                   self.presentation == .expanded
             else { return }

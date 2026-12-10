@@ -2,6 +2,35 @@ import AppKit
 import Foundation
 
 enum Diagnostics {
+    static func checkStationaryPanelSpace() -> Int32 {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.accessory)
+        // An unordered test window exercises WindowServer membership without
+        // displaying anything or accessing another application's content.
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 40, height: 20),
+                            styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        let space = StationaryPanelSpace()
+        defer {
+            panel.close()
+            space.stop()
+        }
+        let attached = space.attach(windowNumber: panel.windowNumber)
+        let firstIdentifier = space.identifier
+        let reused = space.attach(windowNumber: panel.windowNumber)
+            && space.identifier == firstIdentifier
+        panel.setFrame(NSRect(x: 100, y: 100, width: 255, height: 32), display: false)
+        let survivesResize = firstIdentifier.map { space.windowSpaces(windowNumber: panel.windowNumber) == [$0] } ?? false
+        guard attached && reused && survivesResize else {
+            fputs("SPACES-CHECK FAILED: independent panel membership unavailable window=\(panel.windowNumber) space=\(String(describing: space.identifier)) memberships=\(String(describing: space.windowSpaces(windowNumber: panel.windowNumber)))\n", stderr)
+            return 1
+        }
+        print("SPACES-CHECK PASSED membership=independent ordinaryDesktopCopies=0 reused=true resize=true")
+        return 0
+    }
+
     static func printScreenInfo() -> Int32 {
         _ = NSApplication.shared
         guard !NSScreen.screens.isEmpty else {

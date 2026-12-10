@@ -12,6 +12,10 @@ enum SelfCheck {
         checkPresentationStabilization(failures: &failures)
         checkHomeTabAndWeeklyCalendar(failures: &failures)
         checkTimerAndCircularDial(failures: &failures)
+        checkControlSurfaceInteraction(failures: &failures)
+        checkDesktopContext(failures: &failures)
+        checkStationaryPanelSpace(failures: &failures)
+        checkWaveformMotion(failures: &failures)
         checkQuickSettingsAndAudioOutput(failures: &failures)
         checkClipboardHistoryAndEncryption(failures: &failures)
         checkTabTransitionAndCalendarScroll(failures: &failures)
@@ -88,6 +92,19 @@ enum SelfCheck {
         expect(fourteenInch.physicalNotchHeight == 34, "14-inch notch fallback height", failures: &failures)
 
         expect(sixteenInch.contentTopInset(for: .expanded) == 32, "expanded content safe inset", failures: &failures)
+        let expandedBounds = CGRect(origin: .zero, size: sixteenInch.size(for: .expanded))
+        let hardwareMask = HardwareNotchExclusionMask(geometry: sixteenInch).path(in: expandedBounds)
+        expect(
+            !hardwareMask.contains(CGPoint(x: expandedBounds.midX, y: 12), eoFill: true),
+            "physical camera region is excluded from window snapshots",
+            failures: &failures
+        )
+        expect(
+            hardwareMask.contains(CGPoint(x: expandedBounds.midX, y: 50), eoFill: true),
+            "expanded content below the camera stays visible",
+            failures: &failures
+        )
+        expect(floating.hardwareCutoutRect(in: expandedBounds) == nil, "external display has no camera hole", failures: &failures)
         expect(
             sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 280,
             "expanded home tab height",
@@ -851,6 +868,27 @@ enum SelfCheck {
         )
 
         expect(timer.phase == .idle, "timer starts idle", failures: &failures)
+        expect(timer.formattedDialReadout == "05:00", "fresh timer defaults to five minutes", failures: &failures)
+        timer.applyConfiguredDuration(5)
+        let restoredIdle = TimerService(
+            defaults: defaults,
+            persistenceKey: persistenceKey,
+            soundEffectRunner: {},
+            observeWorkspaceWake: false
+        )
+        expect(restoredIdle.formattedDialReadout == "05:00", "idle five-second draft does not become launch default", failures: &failures)
+        timer.start(duration: 5)
+        timer.pause()
+        let restoredPaused = TimerService(
+            defaults: defaults,
+            persistenceKey: persistenceKey,
+            nowProvider: { simulatedNow },
+            uptimeProvider: { simulatedUptime },
+            soundEffectRunner: {},
+            observeWorkspaceWake: false
+        )
+        expect(restoredPaused.phase == .paused && restoredPaused.remainingSeconds == 5, "real short paused timer survives relaunch", failures: &failures)
+        restoredPaused.cancel()
         timer.start(duration: 15)
         expect(timer.phase == .running, "timer enters running state", failures: &failures)
         expect(!timer.isInFinalTenSeconds, "15s remaining is not in final 10s", failures: &failures)
@@ -974,6 +1012,91 @@ enum SelfCheck {
         restoredTimer.cancel()
     }
 
+    private static func checkDesktopContext(failures: inout [String]) {
+        let frame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+        let browser = DesktopWindowSnapshot(ownerPID: 20, layer: 0, bounds: CGRect(x: 100, y: 100, width: 900, height: 700))
+        let finder = DesktopWindowSnapshot(ownerPID: 10, layer: 0, bounds: CGRect(x: 200, y: 100, width: 700, height: 500))
+        let island = DesktopWindowSnapshot(ownerPID: 30, layer: 26, bounds: CGRect(x: 700, y: 0, width: 255, height: 32))
+        func desktop(_ windows: [DesktopWindowSnapshot], finderActive: Bool = true) -> Bool {
+            DesktopContextProbe.isDesktopActive(
+                foregroundPID: finderActive ? 10 : 20,
+                foregroundIsFinder: finderActive,
+                ownPID: 30,
+                screenFrame: frame,
+                windows: windows
+            )
+        }
+        expect(desktop([island]), "bare desktop does not keep compact media visible", failures: &failures)
+        expect(desktop([browser, island]), "desktop-focused Finder is distinguished from background app windows", failures: &failures)
+        expect(!desktop([finder, island]), "Finder file window is an application context", failures: &failures)
+        expect(!desktop([browser, island], finderActive: false), "app Space restores compact music", failures: &failures)
+        let otherScreen = DesktopWindowSnapshot(ownerPID: 20, layer: 0, bounds: CGRect(x: 1800, y: 100, width: 800, height: 600))
+        expect(desktop([otherScreen], finderActive: false), "windows on another screen do not fill the notch display", failures: &failures)
+        expect(
+            DesktopContextProbe.windowServerFrame(for: CGRect(x: 0, y: 1117, width: 1728, height: 1117), primaryTop: 1117).minY == -1117,
+            "desktop detection converts vertically arranged screens to WindowServer coordinates",
+            failures: &failures
+        )
+    }
+
+    private static func checkStationaryPanelSpace(failures: inout [String]) {
+        var creationCount = 0
+        var placements: [CGWindowID] = []
+        var destroyed: [UInt64] = []
+        var memberships: [UInt64]? = [91]
+        let space = StationaryPanelSpace(backend: .init(
+            create: { creationCount += 1; return 91 },
+            placeWindow: { window, _ in placements.append(window) },
+            windowSpaces: { _ in memberships },
+            destroy: { destroyed.append($0) }
+        ))
+        expect(!space.attach(windowNumber: -1) && creationCount == 0, "invalid panel IDs never create a Space", failures: &failures)
+        expect(space.attach(windowNumber: 45), "panel belongs exclusively to the independent Space", failures: &failures)
+        expect(space.attach(windowNumber: 45) && creationCount == 1, "Space transitions reuse one independent Space", failures: &failures)
+        expect(placements == [45, 45], "only the supplied panel is attached", failures: &failures)
+        memberships = [91, 7]
+        expect(!space.attach(windowNumber: 45), "a remaining desktop copy is reported as a failure", failures: &failures)
+        memberships = nil
+        expect(!space.attach(windowNumber: 45), "unavailable membership is not reported as success", failures: &failures)
+        space.stop()
+        space.stop()
+        expect(destroyed == [91] && space.identifier == nil, "shutdown destroys the private Space exactly once", failures: &failures)
+        expect(!StationaryPanelSpace(backend: nil).attach(windowNumber: 45), "missing private APIs preserve the AppKit fallback", failures: &failures)
+    }
+
+    private static func checkWaveformMotion(failures: inout [String]) {
+        expect(WaveformMotion.shouldAnimate(playing: true, visible: true, attached: true, reduceMotion: false, sleeping: false, lowPower: false), "visible playing waveform animates", failures: &failures)
+        expect(!WaveformMotion.shouldAnimate(playing: false, visible: true, attached: true, reduceMotion: false, sleeping: false, lowPower: false), "paused waveform stops", failures: &failures)
+        expect(!WaveformMotion.shouldAnimate(playing: true, visible: false, attached: true, reduceMotion: false, sleeping: false, lowPower: false), "hidden waveform stops", failures: &failures)
+        expect(!WaveformMotion.shouldAnimate(playing: true, visible: true, attached: false, reduceMotion: false, sleeping: false, lowPower: false), "detached waveform stops", failures: &failures)
+        expect(!WaveformMotion.shouldAnimate(playing: true, visible: true, attached: true, reduceMotion: true, sleeping: false, lowPower: false), "waveform honors reduced motion", failures: &failures)
+        expect(!WaveformMotion.shouldAnimate(playing: true, visible: true, attached: true, reduceMotion: false, sleeping: true, lowPower: false), "waveform stops during screen sleep", failures: &failures)
+        expect(!WaveformMotion.shouldAnimate(playing: true, visible: true, attached: true, reduceMotion: false, sleeping: false, lowPower: true), "waveform stops in low power mode", failures: &failures)
+        for count in 1...8 {
+            for bar in 0..<count {
+                let fractions = WaveformMotion.fractions(bar: bar, count: count)
+                expect(fractions.allSatisfy { $0.isFinite && $0 >= 0.23 && $0 <= 0.97 }, "waveform heights stay bounded", failures: &failures)
+                expect(abs((fractions.first ?? 0) - (fractions.last ?? 1)) < 0.000001, "waveform loops without a height jump", failures: &failures)
+                expect((fractions.max() ?? 0) - (fractions.min() ?? 0) > 0.2, "waveform retains visible motion", failures: &failures)
+            }
+        }
+    }
+
+    private static func checkControlSurfaceInteraction(failures: inout [String]) {
+        let size = CGSize(width: 68, height: 144)
+        expect(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 0), in: size) == 1, "vertical control top is maximum", failures: &failures)
+        expect(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 144), in: size) == 0, "vertical control bottom is zero", failures: &failures)
+        expect(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: -50), in: size) == 1, "drag outside control is clamped", failures: &failures)
+        expect(ControlSliderAxis.horizontal.fraction(at: CGPoint(x: 34, y: 72), in: size) == 0.5, "keyboard control maps horizontal position", failures: &failures)
+
+        var scroll = ControlScrollAccumulator()
+        expect(scroll.consume(deltaX: 120, deltaY: 4, isPrecise: true, isMomentum: false) == nil, "Spaces swipe does not change hardware", failures: &failures)
+        expect(scroll.consume(deltaX: 0, deltaY: 24, isPrecise: true, isMomentum: true) == nil, "momentum cannot keep changing a control", failures: &failures)
+        expect(scroll.consume(deltaX: 0, deltaY: 6, isPrecise: true, isMomentum: false) == nil, "small vertical motion accumulates", failures: &failures)
+        expect(scroll.consume(deltaX: 0, deltaY: 6, isPrecise: true, isMomentum: false) == 1, "intentional vertical scroll increments one step", failures: &failures)
+        expect(scroll.consume(deltaX: 0, deltaY: -1, isPrecise: false, isMomentum: false) == -1, "mouse wheel decrements one step", failures: &failures)
+    }
+
     private static func checkQuickSettingsAndAudioOutput(failures: inout [String]) {
         final class MockHardwareBackend: HardwareControlBackend {
             var onExternalChange: (() -> Void)?
@@ -1035,9 +1158,21 @@ enum SelfCheck {
         let mockHW = MockHardwareBackend()
         let hwService = HardwareControlService(backend: mockHW, observeSystemNotifications: false)
         hwService.start()
+        var unchangedHardwareNotifications = 0
+        let unchangedHardwareObserver = hwService.objectWillChange.sink { unchangedHardwareNotifications += 1 }
+        hwService.refreshFromSystem()
+        mockHW.onExternalChange?()
+        expect(unchangedHardwareNotifications == 0, "unchanged hardware reads do not redraw controls", failures: &failures)
+        unchangedHardwareObserver.cancel()
         expect(abs(hwService.displayState.brightness - 0.6) < 0.001, "initial display brightness read", failures: &failures)
         hwService.setDisplayBrightness(Float(0.85))
         expect(abs(mockHW.display.brightness - 0.85) < 0.001, "display slider updates backend brightness", failures: &failures)
+        hwService.setDisplayBrightness(0.371)
+        hwService.setDisplayBrightness(0.374)
+        expect(abs(mockHW.display.brightness - 0.374) < 0.00001, "display drag preserves continuous fractional levels", failures: &failures)
+        let displayWrites = hwService.displayWriteCount
+        hwService.setDisplayBrightness(0.374)
+        expect(hwService.displayWriteCount == displayWrites, "identical continuous display value is not written twice", failures: &failures)
 
         // Unsupported external display state
         mockHW.display = DisplayBrightnessState(
@@ -1053,22 +1188,38 @@ enum SelfCheck {
         hwService.setDisplayBrightness(Float(0.2))
         expect(abs(mockHW.display.brightness - 0.5) < 0.001, "disabled display slider does not mutate brightness", failures: &failures)
 
-        // Keyboard backlight & Audio 5%p step quantization, external 37.5% preservation, duplicate suppression, write failure rollback
-        expect(abs(HardwareStepPolicy.snap(0.374) - 0.35) < 0.001, "5%p snap rounds 37.4% to 35%", failures: &failures)
-        expect(abs(HardwareStepPolicy.snap(0.376) - 0.40) < 0.001, "5%p snap rounds 37.6% to 40%", failures: &failures)
-        expect(abs(HardwareStepPolicy.steppedValue(from: 0.375, direction: 1) - 0.40) < 0.001, "37.5% step up goes to 40%", failures: &failures)
-        expect(abs(HardwareStepPolicy.steppedValue(from: 0.375, direction: -1) - 0.35) < 0.001, "37.5% step down goes to 35%", failures: &failures)
+        expect(HardwareLevelPolicy.clamp(1.2) == 1, "continuous hardware maximum is clamped", failures: &failures)
+        expect(HardwareLevelPolicy.clamp(-0.1) == 0, "continuous hardware minimum is clamped", failures: &failures)
 
-        // External 37.5% read is preserved without snapping back to 35% or 40%
+        // External values stay untouched; discrete input adjusts relative to that value.
         mockHW.audio.volume = 0.375
         hwService.refreshFromSystem()
         expect(abs(hwService.audioState.volume - 0.375) < 0.001, "external 37.5% audio volume is preserved without auto-snapping", failures: &failures)
         hwService.stepAudioVolume(by: 1)
-        expect(abs(mockHW.audio.volume - 0.40) < 0.001, "stepping up from external 37.5% sets 40%", failures: &failures)
+        expect(abs(mockHW.audio.volume - 0.385) < 0.001, "fine input adjusts 37.5% to 38.5% without snapping", failures: &failures)
         mockHW.audio.volume = 0.375
         hwService.refreshFromSystem()
         hwService.stepAudioVolume(by: -1)
-        expect(abs(mockHW.audio.volume - 0.35) < 0.001, "stepping down from external 37.5% sets 35%", failures: &failures)
+        expect(abs(mockHW.audio.volume - 0.365) < 0.001, "fine input adjusts 37.5% to 36.5% without snapping", failures: &failures)
+
+        hwService.setAudioVolume(0.371)
+        hwService.setAudioVolume(0.374)
+        expect(abs(mockHW.audio.volume - 0.374) < 0.00001, "media volume preserves continuous fractional levels", failures: &failures)
+        hwService.setKeyboardBacklight(0.231)
+        hwService.setKeyboardBacklight(0.237)
+        expect(abs(mockHW.keyboard.brightness - 0.237) < 0.00001, "keyboard backlight preserves continuous fractional levels", failures: &failures)
+
+        var inputTime: TimeInterval = 0
+        var writes: [Double] = []
+        let input = ContinuousControlInput(now: { inputTime })
+        input.submit(0.371) { writes.append($0) }
+        inputTime = 0.002
+        input.submit(0.372) { writes.append($0) }
+        inputTime = 0.004
+        input.submit(0.374) { writes.append($0) }
+        expect(writes == [0.371], "dense drag samples are coalesced before hardware IO", failures: &failures)
+        input.finish()
+        expect(writes == [0.371, 0.374], "ending drag flushes the final fractional value", failures: &failures)
 
         hwService.setKeyboardBrightness(Float(0.75))
         expect(abs(mockHW.keyboard.brightness - 0.75) < 0.001, "keyboard backlight slider updates backend", failures: &failures)
@@ -1133,6 +1284,10 @@ enum SelfCheck {
             nowProvider: { simulatedNow },
             observeSystemEvents: false
         )
+        expect(!service.isPolling, "clipboard does not poll before start", failures: &failures)
+        service.start()
+        expect(!service.isPolling, "disabled clipboard has no polling timer", failures: &failures)
+        defer { service.stop() }
 
         // 1. Disabled by default until user opts in
         expect(
@@ -1144,6 +1299,15 @@ enum SelfCheck {
 
         // 2. Enable and record text & link
         service.setEnabled(true)
+        expect(service.isPolling, "enabled clipboard starts polling", failures: &failures)
+        service.setPaused(true)
+        expect(!service.isPolling, "paused clipboard removes its polling timer", failures: &failures)
+        service.setPaused(false)
+        expect(service.isPolling, "resumed clipboard restarts polling", failures: &failures)
+        service.setScreenLockedForTesting(true)
+        expect(!service.isPolling, "screen lock removes clipboard polling timer", failures: &failures)
+        service.setScreenLockedForTesting(false)
+        expect(service.isPolling, "unlock restores clipboard polling", failures: &failures)
         expect(
             service.ingestClipboardCandidate(rawText: "First secret note XYZ-98765"),
             "clipboard records plain text when enabled",

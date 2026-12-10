@@ -654,9 +654,13 @@ final class NotchMetalFlowingGradientRenderer {
     static let shared = NotchMetalFlowingGradientRenderer()
 
     let isMetalAvailable: Bool
+    private(set) var presentedFrameCount = 0
+    private(set) var imageFrameCount = 0
     private let device: MTLDevice?
     private let commandQueue: MTLCommandQueue?
     private let pipelineState: MTLRenderPipelineState?
+    private let presentationPipelineState: MTLRenderPipelineState?
+    private let framesInFlight = DispatchSemaphore(value: 2)
     private var cachedTexture: MTLTexture?
     private var cachedWidth: Int = 0
     private var cachedHeight: Int = 0
@@ -845,6 +849,7 @@ final class NotchMetalFlowingGradientRenderer {
             self.device = nil
             self.commandQueue = nil
             self.pipelineState = nil
+            self.presentationPipelineState = nil
             self.isMetalAvailable = false
             return
         }
@@ -858,13 +863,72 @@ final class NotchMetalFlowingGradientRenderer {
             self.device = dev
             self.commandQueue = queue
             self.pipelineState = pso
+            desc.colorAttachments[0].pixelFormat = .bgra8Unorm
+            self.presentationPipelineState = try? dev.makeRenderPipelineState(descriptor: desc)
             self.isMetalAvailable = true
         } else {
             self.device = nil
             self.commandQueue = nil
             self.pipelineState = nil
+            self.presentationPipelineState = nil
             self.isMetalAvailable = false
         }
+    }
+
+    func makePresentationLayer() -> CAMetalLayer? {
+        guard let device, presentationPipelineState != nil else { return nil }
+        let layer = CAMetalLayer()
+        layer.device = device
+        layer.pixelFormat = .bgra8Unorm
+        layer.framebufferOnly = true
+        layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        layer.maximumDrawableCount = 3
+        layer.presentsWithTransaction = false
+        layer.isOpaque = true
+        layer.backgroundColor = NSColor.black.cgColor
+        return layer
+    }
+
+    /// Present on the GPU directly. Keep readback/CGImage allocation confined
+    /// to snapshots and the non-Metal fallback, rather than every live frame.
+    @discardableResult
+    func present(on layer: CAMetalLayer, logicalSize: CGSize, notchHeight: CGFloat,
+                 palette: NotchOklabPalette, phase: Double) -> Bool {
+        guard let commandQueue, let presentationPipelineState,
+              framesInFlight.wait(timeout: .now()) == .success else { return false }
+        let target = CGSize(width: max(96, min(280, (logicalSize.width * 0.5).rounded())),
+                            height: max(56, min(160, (logicalSize.height * 0.5).rounded())))
+        if layer.drawableSize != target { layer.drawableSize = target }
+        guard let drawable = layer.nextDrawable(), let command = commandQueue.makeCommandBuffer() else {
+            framesInFlight.signal()
+            return false
+        }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = drawable.texture
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else {
+            framesInFlight.signal()
+            return false
+        }
+        var uniforms = MetalFlowingGradientUniforms(
+            resolution: SIMD2(Float(max(logicalSize.width, 1)), Float(max(logicalSize.height, 1))),
+            time: Float(phase), notchHeight: Float(max(0, notchHeight)),
+            colorA: SIMD4(palette.background.simdFloat3, 1),
+            colorB: SIMD4(palette.primary.simdFloat3, 1),
+            colorC: SIMD4(palette.secondary.simdFloat3, 1),
+            colorD: SIMD4(palette.tertiary.simdFloat3, 1)
+        )
+        encoder.setRenderPipelineState(presentationPipelineState)
+        encoder.setFragmentBytes(&uniforms, length: MemoryLayout<MetalFlowingGradientUniforms>.stride, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+        command.present(drawable)
+        let semaphore = framesInFlight
+        command.addCompletedHandler { _ in semaphore.signal() }
+        command.commit()
+        presentedFrameCount += 1
+        return true
     }
 
     func renderCGImage(
@@ -875,6 +939,7 @@ final class NotchMetalFlowingGradientRenderer {
     ) -> CGImage? {
         renderLock.lock()
         defer { renderLock.unlock() }
+        imageFrameCount += 1
 
         let targetW = max(96, min(280, Int((logicalSize.width * 0.5).rounded())))
         let targetH = max(56, min(160, Int((logicalSize.height * 0.5).rounded())))
@@ -992,6 +1057,10 @@ private final class NotchShaderHostNSView: NSView {
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
     private var powerObserver: NSObjectProtocol?
+    private var windowObserver: NSObjectProtocol?
+    // Offscreen bitmap audits need image contents; a CAMetalLayer cannot be
+    // captured by NSView.cacheDisplay. The live app always uses GPU presentation.
+    private let rendersSnapshot = CommandLine.arguments.contains("--visual-audit")
 
     private var currentNotchHeight: CGFloat = 32
     private var isPlaying: Bool = false
@@ -999,6 +1068,7 @@ private final class NotchShaderHostNSView: NSView {
     private var reduceMotion: Bool = false
     private var isSystemSleeping: Bool = false
     private var lastCacheKey: String = ""
+    private var lastAccent: MediaAccent?
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -1017,6 +1087,7 @@ private final class NotchShaderHostNSView: NSView {
 
     deinit {
         stopRenderLoop()
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
         if let sleepObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
         }
@@ -1034,9 +1105,33 @@ private final class NotchShaderHostNSView: NSView {
 
     override var acceptsFirstResponder: Bool { false }
 
+    override func makeBackingLayer() -> CALayer {
+        if !rendersSnapshot, let metalLayer = NotchMetalFlowingGradientRenderer.shared.makePresentationLayer() {
+            return metalLayer
+        }
+        return CALayer()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
+        windowObserver = nil
+        if let window {
+            windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                                                    object: window, queue: .main) { [weak self] _ in
+                self?.updateLoopStateAndRender()
+            }
+        }
+        updateLoopStateAndRender()
+    }
+
+    override func viewDidHide() { super.viewDidHide(); updateLoopStateAndRender() }
+    override func viewDidUnhide() { super.viewDidUnhide(); updateLoopStateAndRender() }
+
     override func setFrameSize(_ newSize: NSSize) {
+        let changed = frame.size != newSize
         super.setFrameSize(newSize)
-        if isVisible && newSize.width > 10 && newSize.height > 10 {
+        if changed && isVisible && newSize.width > 10 && newSize.height > 10 {
             renderSingleFrame(isAnimatingPhase: shouldAnimatePhase)
         }
     }
@@ -1050,6 +1145,10 @@ private final class NotchShaderHostNSView: NSView {
         isVisible: Bool,
         reduceMotion: Bool
     ) {
+        guard cacheKey != lastCacheKey || accent != lastAccent
+                || notchHeight != currentNotchHeight || isPlaying != self.isPlaying
+                || isVisible != self.isVisible || reduceMotion != self.reduceMotion else { return }
+        lastAccent = accent
         let nextPalette = NotchOklabPaletteCache.shared.palette(
             for: cacheKey,
             accent: accent,
@@ -1083,12 +1182,15 @@ private final class NotchShaderHostNSView: NSView {
     }
 
     private var needsActiveTickLoop: Bool {
-        guard isVisible, !isSystemSleeping else { return false }
+        guard isVisible, !isSystemSleeping, !isHiddenOrHasHiddenAncestor,
+              window?.isVisible == true, window?.occlusionState.contains(.visible) == true,
+              layer is CAMetalLayer else { return false }
         return shouldAnimatePhase || interpolator.isTransitioningPalette
     }
 
     private func updateLoopStateAndRender() {
-        guard isVisible else {
+        guard isVisible, !isSystemSleeping,
+              rendersSnapshot || (window?.isVisible == true && !isHiddenOrHasHiddenAncestor) else {
             stopRenderLoop()
             return
         }
@@ -1112,6 +1214,7 @@ private final class NotchShaderHostNSView: NSView {
                 self.stopRenderLoop()
             }
         }
+        timer.tolerance = 0.002
         RunLoop.main.add(timer, forMode: .common)
         frameTimer = timer
     }
@@ -1123,6 +1226,8 @@ private final class NotchShaderHostNSView: NSView {
     }
 
     private func renderSingleFrame(isAnimatingPhase: Bool) {
+        guard isVisible, !isSystemSleeping,
+              rendersSnapshot || (window?.isVisible == true && !isHiddenOrHasHiddenAncestor) else { return }
         let targetSize = bounds.size.width > 10 && bounds.size.height > 10
             ? bounds.size
             : CGSize(width: 476, height: 220)
@@ -1132,6 +1237,13 @@ private final class NotchShaderHostNSView: NSView {
             speed: 1.0,
             reduceMotion: reduceMotion
         )
+        if let metalLayer = layer as? CAMetalLayer {
+            NotchMetalFlowingGradientRenderer.shared.present(
+                on: metalLayer, logicalSize: targetSize, notchHeight: currentNotchHeight,
+                palette: state.palette, phase: state.phase
+            )
+            return
+        }
         if let cgImage = NotchMetalFlowingGradientRenderer.shared.renderCGImage(
             logicalSize: targetSize,
             notchHeight: currentNotchHeight,
