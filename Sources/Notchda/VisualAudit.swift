@@ -40,10 +40,6 @@ private final class VisualAuditHardwareBackend: HardwareControlBackend {
         keyboard.brightness = value
         return true
     }
-    func setKeyboardAutoBrightness(_ enabled: Bool, keyboardID: UInt64) -> Bool {
-        keyboard.isAutoBrightnessEnabled = enabled
-        return true
-    }
     func readAudioState() -> AudioOutputState { audio }
     func setAudioVolume(_ value: Float) -> Bool {
         audio.volume = value
@@ -174,6 +170,15 @@ enum VisualAudit {
             settings: settings,
             nowPlaying: nowPlaying,
             calendar: calendar,
+            weather: WeatherService(fixedSnapshot: WeatherSnapshot(
+                temperature: 22,
+                conditionSymbol: "sun.max.fill",
+                conditionText: "맑음",
+                highTemperature: 26,
+                lowTemperature: 17,
+                locationName: "서울",
+                conditionTint: Color(red: 1.0, green: 0.72, blue: 0.18)
+            )),
             timer: timer,
             hardware: hardware,
             clipboard: clipboard,
@@ -442,7 +447,6 @@ enum VisualAudit {
             }
         }
 
-        var syntheticClock = CACurrentMediaTime()
         for frameIdx in 0..<totalFrames {
             if frameIdx == Int(1.6 * Double(fps)) {
                 nowPlaying.applySnapshotForTesting(brightTrack)
@@ -479,8 +483,8 @@ enum VisualAudit {
             canvasContainer.layoutSubtreeIfNeeded()
             canvasContainer.displayIfNeeded()
 
-            syntheticClock += 1.0 / 60.0
-            telemetry.recordFrame(timestamp: syntheticClock)
+            // Real elapsed time per rendered frame, not an assumed 60 fps.
+            telemetry.recordFrame(timestamp: CACurrentMediaTime())
 
             if let input = writerInput,
                let pixelAdaptor = adaptor,

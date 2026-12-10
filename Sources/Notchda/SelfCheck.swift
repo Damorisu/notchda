@@ -106,7 +106,7 @@ enum SelfCheck {
         )
         expect(floating.hardwareCutoutRect(in: expandedBounds) == nil, "external display has no camera hole", failures: &failures)
         expect(
-            sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 280,
+            sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 290,
             "expanded home tab height",
             failures: &failures
         )
@@ -1000,6 +1000,9 @@ enum SelfCheck {
         }
         expect(TimerService.parseTimeInput("12:75") == nil, "parseTimeInput rejects seconds >= 60", failures: &failures)
         expect(TimerService.parseTimeInput("0:00") == nil, "parseTimeInput rejects 0:00", failures: &failures)
+        for input in ["\(Int.max)", "\(Int.max)m", "\(Int.max):00", "\(Int.max):00:00"] {
+            expect(TimerService.parseTimeInput(input) == nil, "parseTimeInput rejects overflowing duration \(input)", failures: &failures)
+        }
 
         restoredTimer.beginTimeTextEditing()
         expect(restoredTimer.isEditingTimeText && restoredTimer.isUserInteracting, "beginTimeTextEditing enters editing mode", failures: &failures)
@@ -1134,11 +1137,6 @@ enum SelfCheck {
             func setKeyboardBrightness(_ value: Float, keyboardID: UInt64) -> Bool {
                 guard keyboard.isSupported else { return false }
                 keyboard.brightness = value
-                return true
-            }
-            func setKeyboardAutoBrightness(_ enabled: Bool, keyboardID: UInt64) -> Bool {
-                guard keyboard.isSupported else { return false }
-                keyboard.isAutoBrightnessEnabled = enabled
                 return true
             }
             func readAudioState() -> AudioOutputState { audio }
@@ -1492,8 +1490,8 @@ enum SelfCheck {
         )
         calService.start()
         expect(
-            calService.selectedDayEvents.count == 3
-                && calService.selectedDayEvents.map(\.id) == ["ev-1", "ev-2", "ev-3"],
+            calService.selectedDateEvents.count == 3
+                && calService.selectedDateEvents.map(\.id) == ["ev-1", "ev-2", "ev-3"],
             "CalendarService exposes all 3 selected-day events in chronological order for scrolling",
             failures: &failures
         )

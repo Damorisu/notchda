@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-Notchda is a Swift 5.10, macOS 14+ menu-bar application. Production code lives in `Sources/Notchda/`. Keep AppKit panel lifecycle in `NotchPanelController.swift`, SwiftUI presentation in `IslandView.swift`, and media transport/presentation logic in `NowPlayingService.swift` and `MediaPresentationCoordinator.swift`. Tests are in `Tests/NotchdaTests/`. App metadata is under `Config/`; build and diagnostic helpers are under `scripts/`. The pinned MediaRemote bridge and its license live in `Vendor/MediaRemoteAdapter/`. Do not commit generated `.build/` or `build/` contents.
+Notchda is a Swift 5.10, macOS 14+ menu-bar application. Production code lives in `Sources/Notchda/`. Keep AppKit panel lifecycle in `NotchPanelController.swift`, the island root, shell, and header in `IslandView.swift`, and each surface in its own `Island{Collapsed,Home,Media,Shelf}View.swift`, and media transport/presentation logic in `NowPlayingService.swift` and `MediaPresentationCoordinator.swift`. Tests are in `Tests/NotchdaTests/`. App metadata is under `Config/`; build and diagnostic helpers are under `scripts/`. The pinned MediaRemote bridge and its license live in `Vendor/MediaRemoteAdapter/`. Do not commit generated `.build/` or `build/` contents.
 
 ## Build, Test, and Development Commands
 

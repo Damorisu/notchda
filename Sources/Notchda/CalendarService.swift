@@ -145,8 +145,6 @@ final class CalendarService: ObservableObject {
     @Published private(set) var selectedDateEvents: [CalendarEventItem] = []
     /// All events in the currently visible 7-day week (`[currentWeekStart, currentWeekEnd)`).
     @Published private(set) var weekEvents: [CalendarEventItem] = []
-    /// Legacy alias returning `selectedDateEvents` for compatibility with existing views/callers.
-    var events: [CalendarEventItem] { selectedDateEvents }
 
     @Published private(set) var isAuthorized: Bool = false
     @Published private(set) var authorizationDenied: Bool = false
@@ -290,31 +288,8 @@ final class CalendarService: ObservableObject {
         }
     }
 
-    var selectedDayEvents: [CalendarEventItem] { selectedDateEvents }
-
-    func navigateWeek(by weekOffset: Int) {
-        moveWeek(by: weekOffset)
-    }
-
-    func selectToday() {
-        jumpToToday()
-    }
-
     func formattedTimeRange(for event: CalendarEventItem, on date: Date) -> String {
         event.formattedTime(on: date, calendar: calendarProvider())
-    }
-
-    var selectedDateTitle: String {
-        let cal = calendarProvider()
-        let today = cal.startOfDay(for: nowProvider())
-        let month = cal.component(.month, from: selectedDate)
-        let day = cal.component(.day, from: selectedDate)
-        let weekdayIdx = max(1, min(7, cal.component(.weekday, from: selectedDate))) - 1
-        let weekday = Self.koreanWeekdaySymbols[weekdayIdx]
-        if cal.isDate(selectedDate, inSameDayAs: today) {
-            return "오늘 · \(month)월 \(day)일 (\(weekday))"
-        }
-        return "\(month)월 \(day)일 (\(weekday))"
     }
 
     var isCurrentWeekDisplayed: Bool {
@@ -447,15 +422,6 @@ final class CalendarService: ObservableObject {
         @unknown default:
             isAuthorized = false
             authorizationDenied = false
-            rebuildWeekStrip(with: [])
-        }
-    }
-
-    func setAuthorizationDeniedForTesting(_ denied: Bool) {
-        isAuthorized = !denied
-        authorizationDenied = denied
-        if denied {
-            queryGeneration &+= 1
             rebuildWeekStrip(with: [])
         }
     }

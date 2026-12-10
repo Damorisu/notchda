@@ -327,10 +327,6 @@ struct NowPlayingTrack {
         return "default"
     }
 
-    var sourceIdentifier: String {
-        sourcePolicyKey
-    }
-
     func showsCompactMusicOrnament(policy: MediaSourceOrnamentPolicy = .automatic) -> Bool {
         policy.resolvesMusicOrnament(for: contentKind)
     }
@@ -581,11 +577,6 @@ final class NowPlayingService: ObservableObject {
         track = snapshot
     }
 
-    func reapplyOrnamentPolicy() {
-        sourceOrnamentPolicies = AppSettings.shared.sourceOrnamentPolicies
-        updateCompactPresentation(for: track)
-    }
-
     func skipBackward(_ seconds: TimeInterval = 15) {
         guard let currentTrack = track, currentTrack.duration > 0 else { return }
         let target = max(0, currentTrack.elapsed(at: Date()) - seconds)
@@ -759,12 +750,6 @@ final class NowPlayingService: ObservableObject {
         presentationCoordinator.receive(nil)
     }
 
-    /// Injects a deterministic track directly for testing/verification without spawning Perl.
-    func receiveDeterministicTrack(_ incoming: NowPlayingTrack?) {
-        availability = .ready
-        receiveRawTrack(incoming)
-    }
-
     private static func previewArtwork(accent: MediaAccent, variant: Int) -> NSImage {
         let size = NSSize(width: 160, height: 160)
         let image = NSImage(size: size)
@@ -819,12 +804,6 @@ final class NowPlayingService: ObservableObject {
         guard rawTrack != nil else { return }
         transportRevision &+= 1
         send(.next)
-    }
-
-    func skipBy(_ deltaSeconds: TimeInterval) {
-        guard let track = rawTrack ?? self.track, track.duration > 0 else { return }
-        let target = max(0, min(track.duration, track.elapsed() + deltaSeconds))
-        seek(to: target)
     }
 
     func controlsMatch(_ displayedTrack: NowPlayingTrack) -> Bool {
@@ -1085,7 +1064,9 @@ final class NowPlayingService: ObservableObject {
                 guard let task, task.isRunning else { return }
                 task.terminate()
             }
-            artworkRefreshQueue.asyncAfter(
+            // This queue is blocked reading the pipe below, so the watchdog
+            // must run elsewhere or a hung adapter is never terminated.
+            DispatchQueue.global(qos: .utility).asyncAfter(
                 deadline: .now() + Self.oneShotTimeoutSeconds,
                 execute: watchdog
             )
@@ -1237,7 +1218,7 @@ final class NowPlayingService: ObservableObject {
     }
 
     static func decodeSnapshotData(_ data: Data) throws -> NowPlayingTrack? {
-        let root = try JSONSerialization.jsonObject(with: data)
+        let root = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
         guard let dictionary = root as? [String: Any] else { return nil }
         if dictionary["type"] as? String == "data",
            let payload = dictionary["payload"] as? [String: Any] {

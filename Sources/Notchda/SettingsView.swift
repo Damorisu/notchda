@@ -245,7 +245,6 @@ private struct SettingsView: View {
                     get: { settings.ornamentPolicy(for: key) },
                     set: { newValue in
                         settings.setOrnamentPolicy(newValue, for: key)
-                        model.nowPlaying.reapplyOrnamentPolicy()
                     }
                 )
             ) {

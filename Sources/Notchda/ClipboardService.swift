@@ -147,8 +147,6 @@ final class ClipboardService: ObservableObject {
     @Published var searchQuery: String = ""
     @Published var selectedItemID: UUID?
     @Published private(set) var isScreenLocked: Bool = false
-    @Published private(set) var statusBanner: String?
-    @Published private(set) var hasAccessibilityPermission: Bool = AXIsProcessTrusted()
 
     private let settings: AppSettings
     private let store: ClipboardEncryptedStore
@@ -246,7 +244,6 @@ final class ClipboardService: ObservableObject {
 
     func start() {
         hasStarted = true
-        refreshAccessibilityPermissionStatus()
         updatePollingTimer()
     }
 
@@ -265,7 +262,6 @@ final class ClipboardService: ObservableObject {
     func setPaused(_ paused: Bool) {
         settings.clipboardHistoryPaused = paused
         lastObservedChangeCount = pasteboard.changeCount
-        statusBanner = paused ? "복사 기록 수집이 일시중지됨" : nil
         updatePollingTimer()
     }
 
@@ -273,15 +269,10 @@ final class ClipboardService: ObservableObject {
         setPaused(!isPaused)
     }
 
-    func refreshAccessibilityPermissionStatus() {
-        hasAccessibilityPermission = AXIsProcessTrusted()
-    }
-
     func requestAccessibilityPermissionPrompt() -> Bool {
         let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         let options = [promptKey: true] as CFDictionary
         let trusted = AXIsProcessTrustedWithOptions(options)
-        hasAccessibilityPermission = trusted
         return trusted
     }
 
@@ -373,7 +364,6 @@ final class ClipboardService: ObservableObject {
             insertRespectingPinOrder(updated)
             persistItems()
         }
-        statusBanner = "클립보드에 복사됨 (⌘V로 붙여넣기)"
     }
 
     func pasteItem(
@@ -385,21 +375,23 @@ final class ClipboardService: ObservableObject {
 
         let trusted = requestAccessibilityPermissionPrompt()
         guard trusted else {
-            statusBanner = "클립보드에 복사됨 · 직접 붙여넣기는 손쉬운 사용 권한이 필요합니다"
             return
         }
+
+        // Without a live target, ⌘V would land in whatever app happens to be
+        // frontmost. Leave the item on the clipboard instead.
+        guard let targetApplication, !targetApplication.isTerminated else { return }
 
         collapseIslandHandler()
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            if let targetApplication, !targetApplication.isTerminated {
-                targetApplication.activate()
-            }
+            targetApplication.activate()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                guard NSWorkspace.shared.frontmostApplication?.processIdentifier
+                    == targetApplication.processIdentifier else { return }
                 Self.postCommandVKeystroke()
             }
         }
-        statusBanner = "붙여넣기 완료"
     }
 
     func togglePin(id: UUID) {
@@ -439,7 +431,6 @@ final class ClipboardService: ObservableObject {
             selectedItemID = visibleItems.first?.id
             persistItems()
         }
-        statusBanner = "모든 복사 기록이 삭제됨"
     }
 
     func selectNextItem() {

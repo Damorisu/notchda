@@ -32,18 +32,6 @@ enum MediaContentKind: String, Codable, Equatable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var isMusic: Bool {
-        self == .music
-    }
-
-    var badgeTitle: String {
-        title
-    }
-
-    var showsCollapsedMusicOrnamentByDefault: Bool {
-        isMusic
-    }
-
     var title: String {
         switch self {
         case .music: "음악"
@@ -66,14 +54,6 @@ enum MediaSourceOrnamentPolicy: String, Codable, Equatable, CaseIterable, Identi
         case .automatic: "자동 (음악만 표시)"
         case .alwaysMusic: "음악으로 표시"
         case .alwaysHidden: "접힘 장식 숨김"
-        }
-    }
-
-    var shortTitle: String {
-        switch self {
-        case .automatic: "자동"
-        case .alwaysMusic: "음악 표시"
-        case .alwaysHidden: "장식 숨김"
         }
     }
 
@@ -152,49 +132,6 @@ struct CollapsedNotchActivity: Equatable {
         return .none
     }
 
-    var showsAnyWing: Bool {
-        wingMode != .none
-    }
-
-    var hasAnyOrnament: Bool {
-        showsAnyWing
-    }
-
-    var wingWidthPerSide: CGFloat {
-        singleSideWingWidth
-    }
-
-    var showsMusicArtworkLeftWing: Bool {
-        switch wingMode {
-        case .music, .musicAndTimer:
-            return true
-        case .none, .timerNormal, .timerUrgent:
-            return false
-        }
-    }
-
-    var showsMusicWaveformRightWing: Bool {
-        wingMode == .music
-    }
-
-    var showsTimerLeftIconWing: Bool {
-        switch wingMode {
-        case .timerNormal, .timerUrgent:
-            return true
-        case .none, .music, .musicAndTimer:
-            return false
-        }
-    }
-
-    var showsTimerRightCountdownWing: Bool {
-        switch wingMode {
-        case .timerNormal, .musicAndTimer, .timerUrgent:
-            return true
-        case .none, .music:
-            return false
-        }
-    }
-
     var singleSideWingWidth: CGFloat {
         switch wingMode {
         case .none:
@@ -217,8 +154,8 @@ struct NotchGeometry: Equatable {
     let physicalNotchWidth: CGFloat
     let physicalNotchHeight: CGFloat
 
-    static let expandedWidth: CGFloat = 460
-    static let expandedContentHeight: CGFloat = 280
+    static let expandedWidth: CGFloat = 480
+    static let expandedContentHeight: CGFloat = 290
     static let expandedMediaContentHeight: CGFloat = 190
     static let expandedShelfContentHeight: CGFloat = 236
 
@@ -266,7 +203,7 @@ struct NotchGeometry: Equatable {
         let resolvedWidth: CGFloat
         if inferredGap >= 80 {
             resolvedWidth = min(max(inferredGap, 120), 280)
-        } else if hasTopCutout {
+        } else if hasTopCutout, auxiliaryLeft == nil || auxiliaryRight == nil {
             // Distinguish 14-inch (1512 pt, 192×34 notch) from 16-inch (1728 pt, 185×32 notch)
             // when macOS reports a top cutout but temporarily omits the auxiliary rectangles.
             resolvedWidth = screenFrame.width <= 1600 ? 192 : 185
@@ -282,10 +219,6 @@ struct NotchGeometry: Equatable {
             physicalNotchHeight: hasNotch ? min(max(safeTop, 30), 48) : 0
         )
     }
-
-    /// NotchNook keeps the compact media affordances close to the hardware
-    /// cutout. On a 16-inch panel each side is roughly 35 pt wide.
-    private var compactMediaWingWidth: CGFloat { 35 }
 
     func size(
         for presentation: IslandPresentation,

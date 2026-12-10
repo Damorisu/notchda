@@ -116,8 +116,6 @@ struct PanelFrameSpringAnimator {
 
 /// Captures frame-to-frame interval telemetry for motion smoothness verification (`mean FPS`, `p95`, `long frames`).
 final class FramePacingTelemetry {
-    static let shared = FramePacingTelemetry()
-
     private let lock = NSLock()
     private var lastTimestamp: TimeInterval?
     private var intervalsMs: [Double] = []
@@ -414,8 +412,7 @@ final class NotchPanelController: NSObject {
                     self.model.clipboard.selectPreviousItem()
                     return nil
                 case 36, 76: // Return / Enter
-                    if let selectedID = self.model.clipboard.selectedItemID,
-                       let item = self.model.clipboard.visibleItems.first(where: { $0.id == selectedID }) {
+                    if let item = self.model.clipboard.selectedItem {
                         if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
                             self.model.clipboard.pasteItem(
                                 item,
@@ -683,7 +680,6 @@ final class NotchPanelController: NSObject {
     }
 
     private func stepSpringAnimation(now: TimeInterval) {
-        FramePacingTelemetry.shared.recordFrame(timestamp: now)
         let dt: Double
         if let last = lastAnimationTickTime {
             dt = min(max(now - last, 1.0 / 240.0), 0.050)

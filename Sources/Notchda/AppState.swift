@@ -240,11 +240,6 @@ final class AppState: ObservableObject {
         }
     }
 
-    func selectTab(_ tab: IslandExpandedTab) {
-        guard activeTab != tab else { return }
-        activeTab = tab
-    }
-
     func openMedia() {
         collapseWorkItem?.cancel()
         capturePreviousFrontmostAppIfNeeded()
@@ -338,14 +333,6 @@ final class AppState: ObservableObject {
         } else if !isHovering, presentation == .expanded {
             scheduleCollapse()
         }
-    }
-
-    func showNotice(_ message: String) {
-        noticeWorkItem?.cancel()
-        notice = message
-        let item = DispatchWorkItem { [weak self] in self?.notice = nil }
-        noticeWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5, execute: item)
     }
 
     private func scheduleCollapse() {

@@ -10,24 +10,25 @@ struct WeatherSnapshot: Equatable {
     let conditionText: String
     let highTemperature: Int
     let lowTemperature: Int
-    let locationName: String
+    var locationName: String
     let conditionTint: Color
     var isAvailable: Bool = true
 
-    static let fallback = WeatherSnapshot(
-        temperature: 22,
-        conditionSymbol: "sun.max.fill",
-        conditionText: "맑음",
-        highTemperature: 26,
-        lowTemperature: 17,
-        locationName: "서울",
-        conditionTint: Color(red: 1.0, green: 0.72, blue: 0.18),
-        isAvailable: true
+    /// Shown until the first successful fetch; never presents made-up values.
+    static let unavailable = WeatherSnapshot(
+        temperature: 0,
+        conditionSymbol: "cloud",
+        conditionText: "",
+        highTemperature: 0,
+        lowTemperature: 0,
+        locationName: "",
+        conditionTint: Color.white.opacity(0.6),
+        isAvailable: false
     )
 }
 
 final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegate {
-    @Published private(set) var snapshot: WeatherSnapshot = .fallback
+    @Published private(set) var snapshot: WeatherSnapshot = .unavailable
     @Published private(set) var isLoading: Bool = false
 
     private let locationManager = CLLocationManager()
@@ -41,6 +42,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         super.init()
         locationManager.delegate = self
         locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    /// Fixed, network-free weather for deterministic rendering (`--visual-audit`).
+    convenience init(fixedSnapshot: WeatherSnapshot) {
+        self.init()
+        snapshot = fixedSnapshot
     }
 
     deinit {
@@ -57,6 +64,12 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 25 * 60, repeats: true) { [weak self] _ in
             self?.fetchWeather()
         }
+    }
+
+    func stop() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        hasStarted = false
     }
 
     func refreshNow(force: Bool = false) {
@@ -118,15 +131,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
             let name = placemark.locality ?? placemark.subLocality ?? placemark.administrativeArea ?? "내 위치"
             self.cachedLocationName = name
             DispatchQueue.main.async {
-                self.snapshot = WeatherSnapshot(
-                    temperature: self.snapshot.temperature,
-                    conditionSymbol: self.snapshot.conditionSymbol,
-                    conditionText: self.snapshot.conditionText,
-                    highTemperature: self.snapshot.highTemperature,
-                    lowTemperature: self.snapshot.lowTemperature,
-                    locationName: name,
-                    conditionTint: self.snapshot.conditionTint
-                )
+                self.snapshot.locationName = name
             }
         }
     }
@@ -181,7 +186,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
                     self.lastFetchTime = Date()
                 }
             } catch {
-                // 파싱 오류 시 fallback 유지
+                // Keep the last good snapshot (or `.unavailable`).
             }
         }
         task.resume()

@@ -116,6 +116,13 @@ struct HardwareSliderState: Equatable {
 
     var formattedPercent: String { percentageText }
     var lastWriteFailed: Bool { hasWriteError }
+
+    var speakerSymbol: String {
+        if isMuted || level <= 0.001 { return "speaker.slash.fill" }
+        if level < 0.35 { return "speaker.wave.1.fill" }
+        if level < 0.70 { return "speaker.wave.2.fill" }
+        return "speaker.wave.3.fill"
+    }
 }
 
 protocol HardwareControlBackend: AnyObject {
@@ -124,7 +131,6 @@ protocol HardwareControlBackend: AnyObject {
     func setDisplayBrightness(_ value: Float, displayID: CGDirectDisplayID) -> Bool
     func readKeyboardState() -> KeyboardBacklightState
     func setKeyboardBrightness(_ value: Float, keyboardID: UInt64) -> Bool
-    func setKeyboardAutoBrightness(_ enabled: Bool, keyboardID: UInt64) -> Bool
     func readAudioState() -> AudioOutputState
     func setAudioVolume(_ value: Float) -> Bool
     func setAudioMuted(_ muted: Bool) -> Bool
@@ -281,43 +287,47 @@ private final class DisplayBrightnessAdapter {
     }
 
     private func readIOKitBrightness(displayID: CGDirectDisplayID) -> Float? {
-        var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IODisplayConnect"), &iterator) == KERN_SUCCESS else {
-            return nil
-        }
-        defer { IOObjectRelease(iterator) }
-
-        var service = IOIteratorNext(iterator)
-        while service != 0 {
+        var result: Float?
+        forEachIOKitService(matching: displayID) { service in
             var value: Float = 0
-            let kr = IODisplayGetFloatParameter(service, 0, kIODisplayBrightnessKey as CFString, &value)
-            IOObjectRelease(service)
-            if kr == KERN_SUCCESS {
-                return value
+            guard IODisplayGetFloatParameter(service, 0, kIODisplayBrightnessKey as CFString, &value) == KERN_SUCCESS else {
+                return false
             }
-            service = IOIteratorNext(iterator)
+            result = value
+            return true
         }
-        return nil
+        return result
     }
 
     private func setIOKitBrightness(_ value: Float, displayID: CGDirectDisplayID) -> Bool {
+        var succeeded = false
+        forEachIOKitService(matching: displayID) { service in
+            succeeded = IODisplaySetFloatParameter(service, 0, kIODisplayBrightnessKey as CFString, value) == KERN_SUCCESS
+            return succeeded
+        }
+        return succeeded
+    }
+
+    /// Visits only the `IODisplayConnect` services whose vendor and product IDs
+    /// belong to `displayID`, so a write never reaches another screen.
+    /// `body` returns `true` to stop the iteration.
+    private func forEachIOKitService(matching displayID: CGDirectDisplayID, _ body: (io_service_t) -> Bool) {
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IODisplayConnect"), &iterator) == KERN_SUCCESS else {
-            return false
+            return
         }
         defer { IOObjectRelease(iterator) }
 
-        var succeeded = false
-        var service = IOIteratorNext(iterator)
-        while service != 0 {
-            let kr = IODisplaySetFloatParameter(service, 0, kIODisplayBrightnessKey as CFString, value)
-            IOObjectRelease(service)
-            if kr == KERN_SUCCESS {
-                succeeded = true
-            }
-            service = IOIteratorNext(iterator)
+        let vendor = CGDisplayVendorNumber(displayID)
+        let product = CGDisplayModelNumber(displayID)
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            defer { IOObjectRelease(service) }
+            let info = IODisplayCreateInfoDictionary(service, IOOptionBits(kIODisplayOnlyPreferredName))
+                .takeRetainedValue() as NSDictionary
+            let matches = (info[kDisplayVendorID] as? UInt32) == vendor
+                && (info[kDisplayProductID] as? UInt32) == product
+            if matches, body(service) { return }
         }
-        return succeeded
     }
 }
 
@@ -411,17 +421,6 @@ private final class KeyboardBacklightAdapter {
         let imp = client.method(for: sel)
         let fn = unsafeBitCast(imp, to: SetBrightnessIMP.self)
         return fn(client, sel, clamped, 150, true, keyboardID).boolValue
-    }
-
-    func setAutoBrightness(_ enabled: Bool, keyboardID: UInt64) -> Bool {
-        guard isSupportedHardware, let client = client as? NSObject else { return false }
-        let sel = NSSelectorFromString("enableAutoBrightness:forKeyboard:")
-        guard client.responds(to: sel) else { return false }
-
-        typealias EnableAutoIMP = @convention(c) (AnyObject, Selector, ObjCBool, UInt64) -> ObjCBool
-        let imp = client.method(for: sel)
-        let fn = unsafeBitCast(imp, to: EnableAutoIMP.self)
-        return fn(client, sel, ObjCBool(enabled), keyboardID).boolValue
     }
 
     private func invokeFloat(selector name: String, keyboardID: UInt64) -> Float? {
@@ -981,10 +980,6 @@ final class LiveHardwareControlBackend: HardwareControlBackend {
         keyboardAdapter.setBrightness(value, keyboardID: keyboardID)
     }
 
-    func setKeyboardAutoBrightness(_ enabled: Bool, keyboardID: UInt64) -> Bool {
-        keyboardAdapter.setAutoBrightness(enabled, keyboardID: keyboardID)
-    }
-
     func readAudioState() -> AudioOutputState {
         audioAdapter.queryState()
     }
@@ -1296,18 +1291,6 @@ final class HardwareControlService: ObservableObject {
             keyboardWriteError = "키보드 조명 변경 실패"
             keyboardState = readback
             if lastRequestedKeyboardValue != nil { lastRequestedKeyboardValue = nil }
-        }
-    }
-
-    func toggleKeyboardAutoBrightness() {
-        guard keyboardState.isSupported else { return }
-        let target = !keyboardState.isAutoBrightnessEnabled
-        if backend.setKeyboardAutoBrightness(target, keyboardID: keyboardState.keyboardID) {
-            keyboardWriteError = nil
-            keyboardState = backend.readKeyboardState()
-        } else {
-            keyboardWriteError = "자동 조명 전환 실패"
-            keyboardState = backend.readKeyboardState()
         }
     }
 

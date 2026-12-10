@@ -38,12 +38,12 @@ final class ShelfService: ObservableObject {
 
     func addURLs(_ urls: [URL]) {
         var addedAny = false
-        let existingPaths = Set(items.map { $0.url.standardizedFileURL.path })
+        var existingPaths = Set(items.map { $0.url.standardizedFileURL.path })
 
         for rawURL in urls {
             let url = rawURL.standardizedFileURL
             guard FileManager.default.fileExists(atPath: url.path) else { continue }
-            guard !existingPaths.contains(url.path) else { continue }
+            guard existingPaths.insert(url.path).inserted else { continue }
 
             let name = url.lastPathComponent
             var isDir: ObjCBool = false

@@ -49,7 +49,6 @@ final class TimerService: ObservableObject {
         }
     }
 
-    static let presets: [TimeInterval] = [60, 180, 300, 600, 900, 1500]
     static let dialSecondsPerRevolution: TimeInterval = 60 * 60
     static let dialMinSeconds: TimeInterval = 5
     static let dialMaxSeconds: TimeInterval = 60 * 60
@@ -59,10 +58,7 @@ final class TimerService: ObservableObject {
     @Published private(set) var phase: NotchTimerPhase = .idle
     @Published private(set) var totalDuration: TimeInterval = TimerService.defaultDuration
     @Published private(set) var remainingSeconds: TimeInterval = TimerService.defaultDuration
-    @Published private(set) var completionCount: Int = 0
     @Published var title: String = "타이머"
-    @Published var customMinutesInput: Int = 5
-    @Published var customSecondsInput: Int = 0
 
     // Circular dial & inline time editing state
     @Published private(set) var isDraggingDial: Bool = false
@@ -73,16 +69,6 @@ final class TimerService: ObservableObject {
 
     private var dialAccumulatedRawSeconds: TimeInterval = TimerService.defaultDuration
     private var previousDialAngleRadians: Double?
-
-    var customMinutes: Int {
-        get { customMinutesInput }
-        set { customMinutesInput = newValue }
-    }
-
-    var customSeconds: Int {
-        get { customSecondsInput }
-        set { customSecondsInput = newValue }
-    }
 
     var isVisibleInCollapsedNotch: Bool {
         isActive
@@ -384,7 +370,7 @@ final class TimerService: ObservableObject {
                       (0..<60).contains(seconds) else {
                     return nil
                 }
-                let total = TimeInterval(minutes * 60 + seconds)
+                let total = TimeInterval(minutes) * 60 + TimeInterval(seconds)
                 guard total >= 1 && total <= maxAllowedSeconds else { return nil }
                 return total
             } else {
@@ -396,7 +382,7 @@ final class TimerService: ObservableObject {
                       (0..<60).contains(seconds) else {
                     return nil
                 }
-                let total = TimeInterval(hours * 3600 + minutes * 60 + seconds)
+                let total = TimeInterval(hours) * 3600 + TimeInterval(minutes) * 60 + TimeInterval(seconds)
                 guard total >= 1 && total <= maxAllowedSeconds else { return nil }
                 return total
             }
@@ -416,14 +402,14 @@ final class TimerService: ObservableObject {
             let numberPart = trimmed.replacingOccurrences(of: "분", with: "").dropLast(trimmed.hasSuffix("m") ? 1 : 0)
             guard let mins = Int(numberPart.trimmingCharacters(in: .whitespaces)),
                   mins >= 1,
-                  TimeInterval(mins * 60) <= maxAllowedSeconds else {
+                  TimeInterval(mins) * 60 <= maxAllowedSeconds else {
                 return nil
             }
             return TimeInterval(mins * 60)
         }
 
         if let minutesOnly = Int(trimmed), minutesOnly >= 1 {
-            let total = TimeInterval(minutesOnly * 60)
+            let total = TimeInterval(minutesOnly) * 60
             guard total <= maxAllowedSeconds else { return nil }
             return total
         }
@@ -509,8 +495,6 @@ final class TimerService: ObservableObject {
 
     private func syncInputs(from seconds: TimeInterval) {
         let whole = max(0, Int(seconds.rounded()))
-        customMinutesInput = whole / 60
-        customSecondsInput = whole % 60
         if !isEditingTimeText {
             timeInputText = Self.formatDuration(seconds: whole)
         }
@@ -518,44 +502,8 @@ final class TimerService: ObservableObject {
 
     // MARK: - Presets & Lifecycle
 
-    func selectPreset(seconds: TimeInterval, startImmediately: Bool = true) {
-        if isEditingTimeText {
-            cancelTimeTextEditing()
-        }
-        let clamped = max(1, min(seconds, Self.maxAllowedSeconds))
-        totalDuration = clamped
-        syncInputs(from: clamped)
-        if startImmediately {
-            start(duration: clamped)
-        } else {
-            applyConfiguredDuration(clamped, startIfIdle: false)
-        }
-    }
-
-    func startFromCustomInput() {
-        let total = TimeInterval(max(0, customMinutesInput) * 60 + max(0, min(59, customSecondsInput)))
-        guard total >= 1 else { return }
-        start(duration: total)
-    }
-
-    func start(seconds: TimeInterval, title: String = "타이머") {
-        self.title = title
-        start(duration: seconds)
-    }
-
-    func startCustom(minutes: Int, seconds: Int = 0) {
-        customMinutesInput = max(0, minutes)
-        customSecondsInput = max(0, min(59, seconds))
-        title = "타이머"
-        startFromCustomInput()
-    }
-
     func dismissCompleted() {
         acknowledgeCompletion()
-    }
-
-    func startConfigured() {
-        start()
     }
 
     func start(duration: TimeInterval? = nil) {
@@ -601,19 +549,6 @@ final class TimerService: ObservableObject {
         phase = .running
         persistState()
         scheduleTickerIfNeeded()
-    }
-
-    func togglePauseResume() {
-        switch phase {
-        case .running:
-            pause()
-        case .paused:
-            resume()
-        case .completed:
-            restart()
-        case .idle:
-            start(duration: totalDuration)
-        }
     }
 
     func cancel() {
@@ -705,7 +640,6 @@ final class TimerService: ObservableObject {
     private func fireCompletionIfNeeded() {
         guard completionFiredForRunID != runID else { return }
         completionFiredForRunID = runID
-        completionCount += 1
         soundEffectRunner()
     }
 

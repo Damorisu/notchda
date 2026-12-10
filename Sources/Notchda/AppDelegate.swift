@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: AppState
@@ -7,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItemController: StatusItemController?
     private var animationDemoTimer: Timer?
     private var animationDemoStep = 0
+    private var weatherToggle: AnyCancellable?
 
     override init() {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
@@ -42,7 +44,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runAnimationDemo()
         } else {
             model.clipboard.start()
-            model.weather.start()
+            weatherToggle = model.settings.$weatherEnabled
+                .removeDuplicates()
+                .sink { [weak self] enabled in
+                    guard let weather = self?.model.weather else { return }
+                    enabled ? weather.start() : weather.stop()
+                }
             model.calendar.start()
             if CommandLine.arguments.contains("--performance-check") {
                 PerformanceAudit.run(model: model)
