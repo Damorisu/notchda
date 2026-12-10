@@ -28,7 +28,7 @@ The app UI is in Korean.
 
 Requires macOS 14 Sonoma or later (Apple silicon or Intel).
 
-Download `Notchda.dmg` from [Releases](https://github.com/jiyongma-1/notchda/releases/latest), open it, and drag `Notchda.app` into `Applications`.
+Download `Notchda.dmg` from [Releases](https://github.com/Damorisu/notchda/releases/latest), open it, and drag `Notchda.app` into `Applications`.
 
 The app is not notarized. On first launch, right-click `Notchda.app` → **Open** → **Open**, or run:
 
