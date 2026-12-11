@@ -78,15 +78,15 @@ func render(size: CGFloat) -> Data? {
     NSGraphicsContext.saveGraphicsState()
     screen.addClip()
     let island = NSBezierPath()
-    island.move(to: point(274, 924))
-    island.line(to: point(750, 924))
-    island.curve(to: point(702, 876), controlPoint1: point(702, 924), controlPoint2: point(702, 924))
-    island.line(to: point(702, 752))
-    island.curve(to: point(642, 692), controlPoint1: point(702, 719), controlPoint2: point(675, 692))
-    island.line(to: point(382, 692))
-    island.curve(to: point(322, 752), controlPoint1: point(349, 692), controlPoint2: point(322, 719))
-    island.line(to: point(322, 876))
-    island.curve(to: point(274, 924), controlPoint1: point(322, 924), controlPoint2: point(322, 924))
+    island.move(to: point(162, 924))
+    island.line(to: point(862, 924))
+    island.curve(to: point(791, 799), controlPoint1: point(791, 924), controlPoint2: point(791, 924))
+    island.line(to: point(791, 477))
+    island.curve(to: point(703, 321), controlPoint1: point(791, 391), controlPoint2: point(752, 321))
+    island.line(to: point(321, 321))
+    island.curve(to: point(233, 477), controlPoint1: point(272, 321), controlPoint2: point(233, 391))
+    island.line(to: point(233, 799))
+    island.curve(to: point(162, 924), controlPoint1: point(233, 924), controlPoint2: point(233, 924))
     island.close()
     NSColor.black.setFill()
     island.fill()
@@ -94,19 +94,19 @@ func render(size: CGFloat) -> Data? {
     NSColor.white.setFill()
     if size <= 32 {
         // Snap the small waveform to whole pixels so its bars survive downsampling.
-        let heights: [CGFloat] = size == 16 ? [1, 3, 2] : [2, 4, 3, 2]
-        let spacing: CGFloat = size == 16 ? 1 : 2
+        let heights: [CGFloat] = size == 16 ? [3, 6, 4] : [5, 9, 7, 4]
+        let spacing: CGFloat = size == 16 ? 2 : 3
         let startX = floor((size - (CGFloat(heights.count - 1) * spacing + 1)) / 2)
         for (index, height) in heights.enumerated() {
             NSRect(x: startX + CGFloat(index) * spacing,
-                   y: floor(802 * scale - height / 2), width: 1, height: height).fill()
+                   y: floor(622 * scale - height / 2), width: 1, height: height).fill()
         }
     } else {
-        for (index, height) in [CGFloat(54), 100, 78, 42].enumerated() {
-            let bar = NSRect(x: (446 + CGFloat(index) * 36) * scale,
-                             y: (802 - height / 2) * scale,
-                             width: 24 * scale, height: height * scale)
-            NSBezierPath(roundedRect: bar, xRadius: 12 * scale, yRadius: 12 * scale).fill()
+        for (index, height) in [CGFloat(140), 260, 203, 109].enumerated() {
+            let bar = NSRect(x: (334 + CGFloat(index) * 96) * scale,
+                             y: (622 - height / 2) * scale,
+                             width: 64 * scale, height: height * scale)
+            NSBezierPath(roundedRect: bar, xRadius: 32 * scale, yRadius: 32 * scale).fill()
         }
     }
 
@@ -142,11 +142,11 @@ icns.appendBigEndian(UInt32(encodedChunks.count + 8))
 icns.append(encodedChunks)
 try icns.write(to: outputURL)
 
-// Optional preview keeps the full-resolution rendering beside its small silhouette.
+// Compare native-size silhouettes against the system Music icon.
 if let previewPath = ProcessInfo.processInfo.environment["ICON_PREVIEW_PATH"],
-   let large = render(size: 1024), let small = render(size: 32),
-   let largeImage = NSImage(data: large), let smallImage = NSImage(data: small),
-   let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1120, pixelsHigh: 1024,
+   let musicPath = ProcessInfo.processInfo.environment["ICON_REFERENCE_PATH"],
+   let music = NSImage(contentsOfFile: musicPath),
+   let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2200, pixelsHigh: 1240,
                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                  isPlanar: false, colorSpaceName: .deviceRGB,
                                  bytesPerRow: 0, bitsPerPixel: 0),
@@ -154,9 +154,15 @@ if let previewPath = ProcessInfo.processInfo.environment["ICON_PREVIEW_PATH"],
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = context
     NSColor(calibratedWhite: 0.22, alpha: 1).setFill()
-    NSRect(x: 0, y: 0, width: 1120, height: 1024).fill()
-    largeImage.draw(in: NSRect(x: 0, y: 0, width: 1024, height: 1024))
-    smallImage.draw(in: NSRect(x: 1056, y: 496, width: 32, height: 32))
+    NSRect(x: 0, y: 0, width: 2200, height: 1240).fill()
+    for (column, image) in [NSImage(data: render(size: 1024)!)!, music].enumerated() {
+        let x = CGFloat(column) * 1100
+        image.draw(in: NSRect(x: x, y: 200, width: 1024, height: 1024))
+        for (size, offset) in [(CGFloat(128), CGFloat(350)), (CGFloat(32), CGFloat(550))] {
+            let thumbnail = column == 0 ? NSImage(data: render(size: size)!)! : music
+            thumbnail.draw(in: NSRect(x: x + offset, y: 32, width: size, height: size))
+        }
+    }
     NSGraphicsContext.restoreGraphicsState()
     let url = URL(fileURLWithPath: previewPath)
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
