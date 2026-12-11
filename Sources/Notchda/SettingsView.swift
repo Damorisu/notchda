@@ -190,7 +190,7 @@ private struct SettingsView: View {
                         "로그인 시 자동 실행",
                         isOn: Binding(
                             get: { launchAtLogin.isEnabled },
-                            set: launchAtLogin.setEnabled
+                            set: { launchAtLogin.setEnabled($0) }
                         )
                     )
                     if let error = launchAtLogin.errorMessage {
