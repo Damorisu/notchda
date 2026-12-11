@@ -46,7 +46,10 @@ enum Diagnostics {
                 "left=\(String(describing: screen.auxiliaryTopLeftArea)) " +
                 "right=\(String(describing: screen.auxiliaryTopRightArea)) " +
                 "notch=\(geometry.physicalNotchWidth)x\(geometry.physicalNotchHeight) " +
-                "scale=\(screen.backingScaleFactor)"
+                "scale=\(screen.backingScaleFactor) " +
+                "captureX=\(Int(screen.frame.minX)) " +
+                "captureY=\(Int((NSScreen.screens.first?.frame.maxY ?? screen.frame.maxY) - screen.frame.maxY)) " +
+                "screenWidth=\(Int(screen.frame.width))"
             )
         }
         return 0

@@ -1,6 +1,14 @@
 import AppKit
 import Darwin
 
+if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+   (index + 1 >= CommandLine.arguments.count
+    || !ReadmeDemoScene.allCases.map(\.rawValue).contains(CommandLine.arguments[index + 1])
+    || index + 2 != CommandLine.arguments.count) {
+    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf>\n", stderr)
+    Darwin.exit(2)
+}
+
 if CommandLine.arguments.contains("--screen-info") {
     Darwin.exit(Diagnostics.printScreenInfo())
 } else if CommandLine.arguments.contains("--spaces-check") {

@@ -148,6 +148,7 @@ struct IslandRootView: View {
             .opacity(isHardwareOnly ? 0 : 1)
         }
         .contentShape(Rectangle())
+        .allowsHitTesting(!model.isReadmeDemo)
         .onHover(perform: model.hoverChanged)
         .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
         .contextMenu {

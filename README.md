@@ -119,4 +119,35 @@ swift test           # Swift Testing (needs Xcode 26+)
 
 The panel is placed in an app-owned Space through SkyLight private API loaded at runtime, so it does not duplicate during desktop switches. It does not touch other apps' windows and falls back to plain AppKit placement if the API is missing. After a macOS update, re-run `--spaces-check` and try a real Spaces switch.
 
-아이콘 크기별 미리보기: `ICON_PREVIEW_PATH=/tmp/notchda-icon.png swift scripts/render-icon.swift /tmp/Notchda.icns` (1024 px 및 32 px).
+아이콘 크기별 비교 미리보기: `ICON_REFERENCE_PATH=/tmp/music.png ICON_PREVIEW_PATH=/tmp/notchda-icon.png swift scripts/render-icon.swift /tmp/Notchda.icns` (1024·128·32 px; `/tmp/music.png`는 Music 아이콘 PNG).
+
+
+## README demo recording
+
+`Notchda --readme-demo <scene>` plays one deterministic scene and exits. It uses
+synthetic media, in-memory preferences, shelf and clips, and a mock hardware backend.
+It ignores pointer hover and holds the opening frame for one second. No live
+media, hardware, clipboard history or user files are changed.
+
+| Scene | Seconds | Sequence |
+| --- | ---: | --- |
+| `media` | 10 | Collapsed → expanded → ambient playback → two track changes |
+| `volume` | 8 | Media with rising/falling volume and the right-ear HUD |
+| `tabs` | 7 | Home → media → shelf, using the swipe transition animation |
+| `controls` | 9 | Home volume and brightness sweep between 15% and 95% |
+| `shelf` | 7 | Synthetic file drop opens shelf → test clips |
+
+From a graphical login session, build the app and run:
+
+```bash
+./scripts/build-app.sh
+./scripts/record-readme-gifs.sh                  # all scenes → docs/images/*.gif
+./scripts/record-readme-gifs.sh media controls   # selected scenes
+./scripts/record-readme-gifs.sh --dry-run        # validate arguments without GUI
+```
+
+The recorder requires Screen Recording permission and `/opt/homebrew/bin/ffmpeg`
+as a development tool. It calculates the notch crop from `--screen-info`, captures
+MOV with `screencapture`, and exports 720px, 20fps looping GIFs with a dithered palette.
+It reports files above the 5 MB target. `--app EXECUTABLE` and `--output DIR` override
+paths; `--screen-width POINTS` sets the display width for dry runs.

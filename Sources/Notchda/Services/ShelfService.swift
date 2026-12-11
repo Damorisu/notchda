@@ -9,8 +9,10 @@ struct ShelfItem: Identifiable, Equatable {
     let sizeFormatted: String
     let isDirectory: Bool
     let dateAdded: Date
+    var isPreview = false
 
     var icon: NSImage {
+        if isPreview { return NSImage(systemSymbolName: "doc", accessibilityDescription: nil) ?? NSImage() }
         let icon = NSWorkspace.shared.icon(forFile: url.path)
         icon.size = NSSize(width: 48, height: 48)
         return icon
@@ -33,11 +35,24 @@ final class ShelfService {
         return formatter
     }()
 
-    init() {
-        loadPersistedItems()
+    private let inMemoryOnly: Bool
+
+    init(inMemoryOnly: Bool = false) {
+        self.inMemoryOnly = inMemoryOnly
+        if !inMemoryOnly { loadPersistedItems() }
+    }
+
+    func setPreviewItems() {
+        guard inMemoryOnly else { return }
+        items = (1...3).map { index in
+            ShelfItem(id: UUID(), url: URL(fileURLWithPath: "/preview/Test File \(index).txt"),
+                      name: "Test File \(index).txt", sizeFormatted: "12 KB",
+                      isDirectory: false, dateAdded: Date(), isPreview: true)
+        }
     }
 
     func addURLs(_ urls: [URL]) {
+        guard !inMemoryOnly else { return }
         var addedAny = false
         var existingPaths = Set(items.map { $0.url.standardizedFileURL.path })
 
@@ -94,16 +109,19 @@ final class ShelfService {
     }
 
     func openFile(url: URL) {
+        guard !inMemoryOnly else { return }
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         NSWorkspace.shared.open(url)
     }
 
     func revealInFinder(url: URL) {
+        guard !inMemoryOnly else { return }
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
     private func persistItems() {
+        guard !inMemoryOnly else { return }
         let paths = items.map { $0.url.path }
         UserDefaults.standard.set(paths, forKey: storageKey)
     }

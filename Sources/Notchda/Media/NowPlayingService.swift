@@ -192,7 +192,9 @@ final class NowPlayingService {
     func setAnimationPreviewTrack(
         _ index: Int,
         artworkAvailable: Bool = true,
-        contentKind: MediaContentKind = .music
+        contentKind: MediaContentKind = .music,
+        playing: Bool = true,
+        immediately: Bool = false
     ) {
         let samples: [(String, String, MediaAccent, String, String)] = [
             (
@@ -238,11 +240,11 @@ final class NowPlayingService {
             contentKind: contentKind,
             rawMediaType: contentKind == .music ? "kMRMediaRemoteMediaTypeMusic" : "kMRMediaRemoteNowPlayingInfoTypeVideo",
             rawIsMusicApp: contentKind == .music,
-            isPlaying: true,
+            isPlaying: playing,
             duration: 180,
             elapsedTime: 30 + TimeInterval(normalizedIndex * 24),
             timestamp: Date(),
-            playbackRate: 1,
+            playbackRate: playing ? 1 : 0,
             artworkData: nil,
             artwork: artworkAvailable
                 ? Self.previewArtwork(accent: sample.2, variant: normalizedIndex)
@@ -252,7 +254,11 @@ final class NowPlayingService {
         )
         rawTrack = previewTrack
         activeItemIdentifier = previewTrack.logicalIdentifier
-        presentationCoordinator.receive(previewTrack)
+        if immediately {
+            presentationCoordinator.reset(to: previewTrack)
+        } else {
+            presentationCoordinator.receive(previewTrack)
+        }
     }
 
     func setAnimationPreviewTransientAbsence() {

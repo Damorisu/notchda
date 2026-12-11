@@ -11,8 +11,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
-        let nowPlaying = NowPlayingService(autoStart: !animationDemo)
-        model = AppState(nowPlaying: nowPlaying)
+        if CommandLine.arguments.contains("--readme-demo") {
+            model = ReadmeDemo.makeModel()
+        } else {
+            let nowPlaying = NowPlayingService(autoStart: !animationDemo)
+            model = AppState(nowPlaying: nowPlaying)
+        }
         if CommandLine.arguments.contains("--performance-check") {
             model.acceptsPointerHover = false
         }
@@ -39,7 +43,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItemController = statusItemController
         panelController.show()
 
-        if CommandLine.arguments.contains("--animation-demo") {
+        if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+           let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
+            ReadmeDemo.run(scene: scene, model: model)
+        } else if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false
             runAnimationDemo()
         } else {

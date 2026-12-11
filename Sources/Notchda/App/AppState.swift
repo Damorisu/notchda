@@ -33,6 +33,7 @@ private struct TrackRevisions: Equatable {
 
 @Observable
 final class AppState {
+    var isReadmeDemo = false
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
     var activeTab: IslandExpandedTab = .home

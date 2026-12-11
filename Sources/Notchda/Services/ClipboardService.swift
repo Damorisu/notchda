@@ -151,6 +151,7 @@ final class ClipboardService {
 
     private let settings: AppSettings
     private let store: ClipboardEncryptedStore
+    private let inMemoryOnly: Bool
     private let pasteboard: NSPasteboard
     private let nowProvider: () -> Date
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -166,12 +167,14 @@ final class ClipboardService {
         pasteboard: NSPasteboard = .general,
         store: ClipboardEncryptedStore? = nil,
         nowProvider: @escaping () -> Date = { Date() },
-        observeSystemEvents: Bool = true
+        observeSystemEvents: Bool = true,
+        inMemoryOnly: Bool = false
     ) {
+        self.inMemoryOnly = inMemoryOnly
         self.settings = settings
         self.pasteboard = pasteboard
         self.nowProvider = nowProvider
-        self.lastObservedChangeCount = pasteboard.changeCount
+        self.lastObservedChangeCount = inMemoryOnly ? 0 : pasteboard.changeCount
 
         if let store {
             self.store = store
@@ -187,12 +190,12 @@ final class ClipboardService {
             )
         }
 
-        if let loaded = try? self.store.load() {
+        if !inMemoryOnly, let loaded = try? self.store.load() {
             self.items = loaded
             pruneExpiredAndExcessItems(persistIfChanged: true)
         }
 
-        if observeSystemEvents {
+        if observeSystemEvents && !inMemoryOnly {
             setupScreenLockObservers()
         }
     }
@@ -241,6 +244,7 @@ final class ClipboardService {
     }
 
     func start() {
+        guard !inMemoryOnly else { return }
         hasStarted = true
         updatePollingTimer()
     }
@@ -350,6 +354,7 @@ final class ClipboardService {
     }
 
     func copyItemToClipboard(_ item: ClipboardHistoryItem) {
+        guard !inMemoryOnly else { return }
         pasteboard.clearContents()
         pasteboard.setString(item.content, forType: .string)
         lastSelfWrittenChangeCount = pasteboard.changeCount
@@ -423,7 +428,7 @@ final class ClipboardService {
         if includePinned {
             items.removeAll()
             selectedItemID = nil
-            store.removeFile()
+            if !inMemoryOnly { store.removeFile() }
         } else {
             items.removeAll { !$0.isPinned }
             selectedItemID = visibleItems.first?.id
@@ -544,6 +549,7 @@ final class ClipboardService {
     }
 
     private func persistItems() {
+        guard !inMemoryOnly else { return }
         try? store.save(items)
     }
 
