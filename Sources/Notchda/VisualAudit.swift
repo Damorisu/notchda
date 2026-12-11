@@ -216,7 +216,7 @@ enum VisualAudit {
 
         // Populate deterministic shelf items
         let readmeURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("AGENTS.md")
+            .appendingPathComponent("README.md")
         let packageURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appendingPathComponent("Package.swift")
         model.shelf.addURLs([readmeURL, packageURL])
