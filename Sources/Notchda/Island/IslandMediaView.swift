@@ -371,9 +371,7 @@ struct MediaView: View {
         .padding(.bottom, IslandDesignTokens.contentInset)
         .background {
             MediaAmbientBackground(
-                outgoing: artworkTransition.outgoingTrack,
                 incoming: artworkTransition.displayedTrack ?? media.track,
-                progress: artworkTransition.progress,
                 playing: media.isPlaying,
                 enabled: !settings.reduceMotion && !systemReduceMotion
                     && model.presentation.usesExpandedLayout
