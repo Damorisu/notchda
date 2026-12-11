@@ -180,8 +180,8 @@ nonisolated struct NotchOklabPalette: Equatable, Sendable {
 
         // Rich, clearly visible primary silk ribbon (`colorB`)
         let primary = seedPrimary.withAdjustedPolar(
-            minLuminance: 0.25,
-            maxLuminance: 0.32,
+            minLuminance: 0.36,
+            maxLuminance: 0.45,
             minChroma: 0.075,
             maxChroma: 0.145,
             luminanceScale: 0.76,
@@ -192,8 +192,8 @@ nonisolated struct NotchOklabPalette: Equatable, Sendable {
 
         // Secondary flowing ribbon (`colorC`) with analogous hue rotation
         let secondary = seedSecondary.withAdjustedPolar(
-            minLuminance: 0.24,
-            maxLuminance: 0.31,
+            minLuminance: 0.31,
+            maxLuminance: 0.41,
             minChroma: 0.068,
             maxChroma: 0.135,
             luminanceScale: 0.68,
@@ -204,8 +204,8 @@ nonisolated struct NotchOklabPalette: Equatable, Sendable {
 
         // Tertiary highlight fold (`colorD`) with contrasting hue shift
         let tertiary = seedTertiary.withAdjustedPolar(
-            minLuminance: 0.26,
-            maxLuminance: 0.33,
+            minLuminance: 0.38,
+            maxLuminance: 0.46,
             minChroma: 0.072,
             maxChroma: 0.140,
             luminanceScale: 0.80,
