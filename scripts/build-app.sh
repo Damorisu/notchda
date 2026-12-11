@@ -46,7 +46,7 @@ fi
 /bin/cp "${PROJECT_DIR}/Vendor/MediaRemoteAdapter/LICENSE" \
     "${CONTENTS_DIR}/Resources/MediaRemoteAdapter/LICENSE"
 
-if [[ ! -f "${PROJECT_DIR}/.build/AppIcon.icns" ]]; then
+if [[ ! -f "${PROJECT_DIR}/.build/AppIcon.icns" || "${PROJECT_DIR}/scripts/render-icon.swift" -nt "${PROJECT_DIR}/.build/AppIcon.icns" ]]; then
     env CLANG_MODULE_CACHE_PATH="${MODULE_CACHE}" \
         /usr/bin/swift -module-cache-path "${MODULE_CACHE}" \
         "${PROJECT_DIR}/scripts/render-icon.swift" "${PROJECT_DIR}/.build/AppIcon.icns"
