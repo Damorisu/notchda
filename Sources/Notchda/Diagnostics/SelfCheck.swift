@@ -4,6 +4,12 @@ enum SelfCheck {
     static func run() -> Int32 {
         var failures: [String] = []
 
+        for scene in ReadmeDemoScene.allCases {
+            let events = ReadmeDemo.timeline(scene: scene)
+            expect(events.first?.time == 0, "README scene must start immediately", failures: &failures)
+            expect(events.allSatisfy { $0.time >= 0 && $0.time < scene.duration }, "README events must fit recording duration", failures: &failures)
+            expect(zip(events, events.dropFirst()).allSatisfy { $0.time <= $1.time }, "README timeline must be ordered", failures: &failures)
+        }
         checkGeometry(failures: &failures)
         checkNowPlayingParsing(failures: &failures)
         checkMediaClassificationAndCollapsedPolicy(failures: &failures)

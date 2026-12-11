@@ -82,49 +82,75 @@ enum ReadmeDemo {
             clipboard.ingestClipboardCandidate(rawText: "테스트 클립 \(index)")
         }
         hardware.start()
+        model.setAnimationPreviewExpanded(true)
         return model
     }
 
-    static func run(scene: ReadmeDemoScene, model: AppState) {
-        model.activeTab = [.tabs, .controls, .shelf].contains(scene) ? .home : .media
-        model.setAnimationPreviewExpanded(scene != .media && scene != .shelf)
-        // Every scene holds its initial frame for one second.
+    struct Event {
+        let time: TimeInterval
+        let label: String
+        let apply: (AppState) -> Void
+    }
+
+    static func timeline(scene: ReadmeDemoScene) -> [Event] {
+        var events: [Event] = [Event(time: 0, label: "expanded, pinned; clean 800x360 backdrop") { model in
+            model.activeTab = [.tabs, .controls, .shelf].contains(scene) ? .home : .media
+            model.setAnimationPreviewExpanded(true)
+        }]
+        func add(_ time: TimeInterval, _ label: String, _ apply: @escaping (AppState) -> Void) {
+            events.append(Event(time: time, label: label, apply: apply))
+        }
         switch scene {
         case .media:
-            runAfter(1) { model.nowPlaying.setAnimationPreviewTrack(0, immediately: true) }
-            runAfter(2) { model.setAnimationPreviewExpanded(true) }
-            runAfter(4.5) { model.nowPlaying.setAnimationPreviewTrack(1) }
-            runAfter(7) { model.nowPlaying.setAnimationPreviewTrack(2) }
+            add(1, "play track 0") { $0.nowPlaying.setAnimationPreviewTrack(0, immediately: true) }
+            add(4.5, "track 1") { $0.nowPlaying.setAnimationPreviewTrack(1) }
+            add(7, "track 2") { $0.nowPlaying.setAnimationPreviewTrack(2) }
         case .volume:
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                for step in 0..<40 {
-                    model.stepVolumeFromScroll(by: step < 20 ? 1 : -1)
-                    try? await Task.sleep(for: .seconds(0.14))
+            for step in 0..<57 {
+                let direction = (step / 10).isMultiple(of: 2) ? 1 : -1
+                add(Double(step) * 0.14, "right-ear volume HUD \(direction > 0 ? "up" : "down")") {
+                    $0.stepVolumeFromScroll(by: direction)
                 }
             }
         case .tabs:
-            runAfter(2) { withAnimation(IslandDesignTokens.spring) { model.activeTab = .media } }
-            runAfter(4) { withAnimation(IslandDesignTokens.spring) { model.activeTab = .shelf } }
+            for (index, tab) in [IslandExpandedTab.media, .shelf, .home].enumerated() {
+                add(Double(index + 1) * 1.2, "tab \(tab)") { model in
+                    withAnimation(IslandDesignTokens.spring) { model.activeTab = tab }
+                }
+            }
         case .controls:
-            model.hardware.setAudioVolume(0.15)
-            model.hardware.setDisplayBrightness(0.15)
-            Task {
-                try? await Task.sleep(for: .seconds(1))
-                for frame in 0...210 {
-                    let level = 0.15 + 0.4 * (1 - cos(Double(frame) / 210 * .pi * 4))
-                    model.hardware.setAudioVolume(level)
-                    model.hardware.setDisplayBrightness(level)
-                    try? await Task.sleep(for: .seconds(1.0 / 30))
+            for frame in 0...240 {
+                let level = 0.15 + 0.4 * (1 - cos(Double(frame) / 240 * .pi * 4))
+                add(Double(frame) / 30, "volume + brightness \(String(format: "%.2f", level))") {
+                    $0.hardware.setAudioVolume(level)
+                    $0.hardware.setDisplayBrightness(level)
                 }
             }
         case .shelf:
-            runAfter(1) {
-                model.shelf.setPreviewItems()
-                model.expandForDrop()
-                model.setAnimationPreviewExpanded(true)
+            add(0, "files: empty drop shelf") { $0.expandForDrop() }
+            add(1, "drop three fixture files") { $0.shelf.setPreviewItems() }
+            add(3, "clipboard; select first item + preview") {
+                $0.shelfSubMode = .clipboard
+                $0.clipboard.selectedItemID = $0.clipboard.visibleItems.first?.id
             }
-            runAfter(4) { withAnimation(IslandDesignTokens.spring) { model.shelfSubMode = .clipboard } }
+            add(4.2, "select second clip + preview") { $0.clipboard.selectedItemID = $0.clipboard.visibleItems.dropFirst().first?.id }
+            add(5.4, "select third clip + preview") { $0.clipboard.selectedItemID = $0.clipboard.visibleItems.dropFirst(2).first?.id }
+        }
+        return events
+    }
+
+    static func printTimeline(scene: ReadmeDemoScene) {
+        print("\(scene.rawValue): \(scene.duration)s; expanded throughout; backdrop above menu bar, below panel")
+        for event in timeline(scene: scene) {
+            print(String(format: "%.2fs %@", event.time, event.label))
+        }
+        print(String(format: "%.2fs end", scene.duration))
+    }
+
+    static func run(scene: ReadmeDemoScene, model: AppState) {
+        for event in timeline(scene: scene) {
+            if event.time == 0 { event.apply(model) }
+            else { runAfter(event.time) { event.apply(model) } }
         }
         runAfter(scene.duration) { NSApp.terminate(nil) }
     }

@@ -686,6 +686,10 @@ final class NotchPanelController: NSObject {
     }
 
     private func targetScreen() -> NSScreen? {
+        if model.isReadmeDemo {
+            return NSScreen.screens.first { NotchGeometry.read(from: $0).hasPhysicalNotch }
+                ?? NSScreen.screens.first
+        }
         switch model.settings.screenPolicy {
         case .notchedDisplay:
             return NSScreen.screens.first { NotchGeometry.read(from: $0).hasPhysicalNotch }

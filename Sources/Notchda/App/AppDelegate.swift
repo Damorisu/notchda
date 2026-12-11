@@ -2,6 +2,7 @@ import AppKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let model: AppState
+    private var readmeBackdrop: ReadmeDemoBackdrop?
     private var panelController: NotchPanelController?
     private var settingsWindow: SettingsWindowController?
     private var statusItemController: StatusItemController?
@@ -45,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
+            readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
             ReadmeDemo.run(scene: scene, model: model)
         } else if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false

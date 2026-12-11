@@ -166,7 +166,7 @@ enum VisualAudit {
         calendar.start()
 
         var auditDesktopActive = false
-        let model = AppState(
+        var model = AppState(
             settings: settings,
             nowPlaying: nowPlaying,
             calendar: calendar,
@@ -410,6 +410,22 @@ enum VisualAudit {
             videoURL: videoURL,
             telemetryURL: telemetryURL
         )
+
+        // Render the actual README event states with isolated demo fixtures.
+        canvasContainer.showsMenuBar = false
+        hostWindow.setContentSize(NSSize(width: 800, height: 360))
+        for scene in [ReadmeDemoScene.volume, .tabs, .shelf] {
+            model = ReadmeDemo.makeModel()
+            model.geometry = geometry
+            for (index, event) in ReadmeDemo.timeline(scene: scene).enumerated() {
+                event.apply(model)
+                if scene == .volume && index % 10 != 1 { continue }
+                renderCurrentState(
+                    fileName: String(format: "readme_%@_%05.2f.png", scene.rawValue, event.time),
+                    settleSeconds: 0.20
+                )
+            }
+        }
 
         hostWindow.close()
         try? FileManager.default.removeItem(at: clipboardDir)
@@ -661,6 +677,8 @@ private final class AuditCanvasContainerView: NSView {
         didSet { if geometry != oldValue { needsDisplay = true } }
     }
 
+    var showsMenuBar = true
+
     override var isFlipped: Bool { true }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -669,8 +687,10 @@ private final class AuditCanvasContainerView: NSView {
         NSGradient(starting: topColor, ending: bottomColor)?.draw(in: bounds, angle: 90)
 
         let menuBarHeight = geometry.hasPhysicalNotch ? geometry.physicalNotchHeight : 24
-        NSColor.white.withAlphaComponent(0.06).setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: menuBarHeight).fill()
+        if showsMenuBar {
+            NSColor.white.withAlphaComponent(0.06).setFill()
+            NSRect(x: 0, y: 0, width: bounds.width, height: menuBarHeight).fill()
+        }
 
         // The physical camera stays fixed when a Space moves the app's window snapshot.
         guard geometry.hasPhysicalNotch else { return }

@@ -332,6 +332,7 @@ final class AppState {
     }
 
     func collapse() {
+        guard !isReadmeDemo else { return }
         collapseTask?.cancel()
         animatePresentation(.collapsed)
     }
@@ -375,7 +376,7 @@ final class AppState {
     }
 
     private func scheduleCollapse() {
-        guard !timer.isUserInteracting else { return }
+        guard !isReadmeDemo, !timer.isUserInteracting else { return }
         collapseTask = runAfter(settings.autoCollapseDelay) { [weak self] in
             guard let self,
                   !self.isHovering,
@@ -389,6 +390,7 @@ final class AppState {
     }
 
     private func animatePresentation(_ next: IslandPresentation) {
+        guard !isReadmeDemo || next == .expanded else { return }
         presentation = next
     }
 

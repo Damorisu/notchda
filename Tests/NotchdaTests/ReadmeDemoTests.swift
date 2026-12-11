@@ -52,4 +52,51 @@ struct ReadmeDemoTests {
     }
 
 
+    @Test func testScenesFitRecordingDurations() {
+        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7]
+        for scene in ReadmeDemoScene.allCases {
+            let events = ReadmeDemo.timeline(scene: scene)
+            #expect(scene.duration == durations[scene])
+            #expect(events.first?.time == 0)
+            #expect(events.allSatisfy { $0.time >= 0 && $0.time < scene.duration })
+            #expect(zip(events, events.dropFirst()).allSatisfy { $0.time <= $1.time })
+        }
+    }
+
+    @Test func testVolumeHUDRefreshesThroughoutRecording() {
+        let events = ReadmeDemo.timeline(scene: .volume).filter { $0.label.contains("volume HUD") }
+        #expect(events.first?.time == 0)
+        #expect((events.last?.time ?? 0) > 7.8)
+        #expect(zip(events, events.dropFirst()).allSatisfy { $1.time - $0.time < 0.15 })
+        #expect(events.filter { $0.label.hasSuffix("up") }.count > 20)
+        #expect(events.filter { $0.label.hasSuffix("down") }.count > 20)
+    }
+
+    @Test func testTabsReturnHomeAtOnePointTwoSecondIntervals() {
+        let events = ReadmeDemo.timeline(scene: .tabs).dropFirst()
+        #expect(zip(events, [1.2, 2.4, 3.6]).allSatisfy { abs($0.time - $1) < 0.001 })
+        #expect(events.map(\.label) == ["tab media", "tab shelf", "tab home"])
+    }
+
+    @Test func testShelfSelectsClipsAfterDroppingFiles() {
+        let events = ReadmeDemo.timeline(scene: .shelf)
+        #expect(events.map(\.time) == [0, 0, 1, 3, 4.2, 5.4])
+        #expect(events.suffix(3).allSatisfy { $0.label.contains("preview") })
+    }
+    @Test func testPinnedScenesKeepFinalTabAndPreviewWithoutHover() {
+        for scene in ReadmeDemoScene.allCases {
+            let model = ReadmeDemo.makeModel()
+            for event in ReadmeDemo.timeline(scene: scene) { event.apply(model) }
+            model.hoverChanged(false)
+            model.collapse()
+            model.toggleExpanded()
+            #expect(model.presentation == .expanded)
+            if scene == .tabs { #expect(model.activeTab == .home) }
+            if scene == .shelf {
+                #expect(model.activeTab == .shelf)
+                #expect(model.shelfSubMode == .clipboard)
+                #expect(model.clipboard.selectedItem?.content == "테스트 클립 1")
+            }
+        }
+    }
 }
