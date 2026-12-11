@@ -5,18 +5,20 @@ SCRIPT_NAME="${0:t}"
 PROJECT_DIR="${0:A:h:h}"
 APP="${PROJECT_DIR}/build/Notchda.app/Contents/MacOS/Notchda"
 OUTPUT="${PROJECT_DIR}/docs/images"
-FFMPEG=/opt/homebrew/bin/ffmpeg
+CONVERTER="${PROJECT_DIR}/scripts/make-gif.swift"
+RECORDINGS=""
 DRY_RUN=0
 SCREEN_WIDTH=1512
 SCENES=()
 usage() {
-    echo "usage: $SCRIPT_NAME [--app EXECUTABLE] [--output DIR] [--dry-run] [--screen-width POINTS] [media volume tabs controls shelf]"
+    echo "usage: $SCRIPT_NAME [--app EXECUTABLE] [--output DIR] [--recordings DIR] [--dry-run] [--screen-width POINTS] [media volume tabs controls shelf]"
 }
 while (( $# )); do
     case "$1" in
-        --app|--output|--screen-width)
+        --app|--output|--screen-width|--recordings)
             (( $# >= 2 )) || { usage >&2; exit 2; }
             case "$1" in
+                --recordings) RECORDINGS="$2" ;;
                 --app) APP="$2" ;;
                 --output) OUTPUT="$2" ;;
                 --screen-width) SCREEN_WIDTH="$2" ;;
@@ -33,8 +35,11 @@ done
 ORIGIN_X=0
 ORIGIN_Y=0
 if (( ! DRY_RUN )); then
+    [[ -f "$CONVERTER" ]] || { echo "GIF converter missing: $CONVERTER" >&2; exit 1; }
+    /bin/mkdir -p "$OUTPUT"
+fi
+if (( ! DRY_RUN )) && [[ -z "$RECORDINGS" ]]; then
     [[ -x "$APP" ]] || { echo "App executable missing: $APP" >&2; exit 1; }
-    [[ -x "$FFMPEG" ]] || { echo "ffmpeg missing: $FFMPEG" >&2; exit 1; }
     # Match the built-in-notch screen policy, falling back to the first display.
     INFO="$("$APP" --screen-info)"
     LINE="$(echo "$INFO" | /usr/bin/awk '/notch=[1-9]/ { print; found=1; exit } END { if (!found) exit 1 }')" || LINE="${${(f)INFO}[1]}"
@@ -54,6 +59,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 if (( ! DRY_RUN )); then WORK="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/notchda-record.XXXXXX")"; fi
+if (( ! DRY_RUN )); then /usr/bin/swiftc -module-cache-path "${WORK}/module-cache" "$CONVERTER" -o "${WORK}/make-gif"; fi
 for SCENE in "${SCENES[@]}"; do
     case "$SCENE" in
         media) SECONDS_LONG=10 ;;
@@ -63,15 +69,18 @@ for SCENE in "${SCENES[@]}"; do
     esac
     echo "${SCENE}: ${SECONDS_LONG}s, crop=${RECT}, output=${OUTPUT}/${SCENE}.gif"
     if (( DRY_RUN )); then continue; fi
-    "$APP" --readme-demo "$SCENE" >"${WORK}/${SCENE}.log" 2>&1 &
-    APP_PID=$!
-    # The scene's first second is static; capture starts immediately after launch.
-    /usr/sbin/screencapture -x -R"$RECT" -V"$SECONDS_LONG" "${WORK}/${SCENE}.mov"
-    wait "$APP_PID"
-    APP_PID=''
-    "$FFMPEG" -hide_banner -loglevel error -y -i "${WORK}/${SCENE}.mov" \
-        -filter_complex '[0:v]fps=20,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle' \
-        -loop 0 "${OUTPUT}/${SCENE}.gif"
+    if [[ -n "$RECORDINGS" ]]; then
+        INPUT="${RECORDINGS}/${SCENE}.mov"
+    else
+        "$APP" --readme-demo "$SCENE" >"${WORK}/${SCENE}.log" 2>&1 &
+        APP_PID=$!
+        # The scene's first second is static; capture starts immediately after launch.
+        /usr/sbin/screencapture -x -R"$RECT" -V"$SECONDS_LONG" "${WORK}/${SCENE}.mov"
+        wait "$APP_PID"
+        APP_PID=''
+        INPUT="${WORK}/${SCENE}.mov"
+    fi
+    "${WORK}/make-gif" "$INPUT" "${OUTPUT}/${SCENE}.gif" 720 15
     BYTES="$(/usr/bin/stat -f %z "${OUTPUT}/${SCENE}.gif")"
     if (( BYTES > 5 * 1024 * 1024 )); then
         echo "${SCENE}.gif exceeds the 5 MB target (${BYTES} bytes)" >&2

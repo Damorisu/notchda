@@ -146,8 +146,20 @@ From a graphical login session, build the app and run:
 ./scripts/record-readme-gifs.sh --dry-run        # validate arguments without GUI
 ```
 
-The recorder requires Screen Recording permission and `/opt/homebrew/bin/ffmpeg`
-as a development tool. It calculates the notch crop from `--screen-info`, captures
-MOV with `screencapture`, and exports 720px, 20fps looping GIFs with a dithered palette.
-It reports files above the 5 MB target. `--app EXECUTABLE` and `--output DIR` override
-paths; `--screen-width POINTS` sets the display width for dry runs.
+The recorder requires Screen Recording permission and the Xcode command line tools.
+It calculates the notch crop from `--screen-info`, captures MOV with `screencapture`,
+and uses AVFoundation and ImageIO to export 720px, 15fps looping GIFs. The opening
+one-second hold is preserved. Files above the 5 MB target are reported.
+
+To convert existing recordings without capturing the screen:
+
+```bash
+./scripts/record-readme-gifs.sh --recordings /path/to/movs
+```
+
+`--app EXECUTABLE` and `--output DIR` override paths; `--screen-width POINTS` sets
+the display width for dry runs. The converter also accepts custom width and fps:
+
+```bash
+swift scripts/make-gif.swift input.mov output.gif 640 12
+```
