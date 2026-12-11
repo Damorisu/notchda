@@ -17,6 +17,7 @@ enum ControlSliderAxis {
 
 /// A filled surface: the whole control is the drag target, rather than a tiny thumb.
 struct ControlCenterSlider: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let title: String
     let symbol: String
@@ -69,9 +70,11 @@ struct ControlCenterSlider: View {
                 .contentShape(Capsule())
                 .gesture(dragGesture(in: proxy.size), including: state.isSupported ? .all : .none)
                 .background {
-                    ScrollWheelStepView { steps in
-                        guard state.isSupported else { return }
-                        onStep(steps)
+                    if !auditImageRendering {
+                        ScrollWheelStepView { steps in
+                            guard state.isSupported else { return }
+                            onStep(steps)
+                        }
                     }
                 }
                 .onTapGesture {
@@ -113,13 +116,20 @@ struct ControlCenterSlider: View {
         return ZStack {
             shape.fill(isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
 
-            Rectangle()
-                .fill(IslandDesignTokens.selectedFill)
-                .frame(width: fillSize.width, height: fillSize.height)
-                .frame(width: size.width, height: size.height, alignment: fillAlignment)
-                .opacity(state.isSupported ? 1 : 0)
+            surfaceContent(tint: state.isSupported ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText)
 
-            surfaceContent(tint: state.isSupported ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
+            // 마스크로 아이콘 색을 채움 경계에서 반전한다. 오프스크린 `cacheDisplay` 캡처는 마스크를 그리지 않는다.
+            ZStack {
+                IslandDesignTokens.primaryText
+                surfaceContent(tint: Color.black.opacity(0.84))
+            }
+            .frame(width: size.width, height: size.height)
+            .mask(alignment: fillAlignment) {
+                Rectangle()
+                    .fill(Color.white)
+                    .frame(width: fillSize.width, height: fillSize.height)
+            }
+            .opacity(state.isSupported ? 1 : 0)
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)

@@ -257,10 +257,9 @@ enum VisualAudit {
             canvasContainer.layoutSubtreeIfNeeded()
             canvasContainer.displayIfNeeded()
 
-            guard let rep = canvasContainer.bitmapImageRepForCachingDisplay(in: canvasContainer.bounds) else {
+            guard let rep = canvasContainer.renderBitmap() else {
                 return
             }
-            canvasContainer.cacheDisplay(in: canvasContainer.bounds, to: rep)
             if let pngData = rep.representation(using: .png, properties: [:]) {
                 try? pngData.write(to: outputURL.appendingPathComponent(fileName))
             }
@@ -271,6 +270,10 @@ enum VisualAudit {
         model.activeTab = .home
         timer.cancel()
         renderCurrentState(fileName: "01_home.png", settleSeconds: 0.20)
+        hardwareBackend.audio.volume = 0.5
+        hardwareBackend.display.brightness = 0.5
+        hardware.refreshFromSystem()
+        renderCurrentState(fileName: "01b_home_fill_boundary.png", settleSeconds: 0.20)
 
         // 2. Expanded Home - Timer center editing
         timer.beginTimeTextEditing()
@@ -539,8 +542,7 @@ enum VisualAudit {
             if let input = writerInput,
                let pixelAdaptor = adaptor,
                input.isReadyForMoreMediaData,
-               let rep = canvasContainer.bitmapImageRepForCachingDisplay(in: canvasContainer.bounds) {
-                canvasContainer.cacheDisplay(in: canvasContainer.bounds, to: rep)
+               let rep = canvasContainer.renderBitmap() {
                 if let cgImage = rep.cgImage,
                    let pixelBuffer = makePixelBuffer(from: cgImage, width: width, height: height) {
                     let presentationTime = CMTime(value: CMTimeValue(frameIdx), timescale: CMTimeScale(fps))
@@ -707,6 +709,39 @@ private final class AuditCanvasContainerView: NSView {
         }
     }
 
+    /// Render SwiftUI directly so masks survive both still and video audits.
+    func renderBitmap() -> NSBitmapImageRep? {
+        guard let hostingView else { return nil }
+        let size = bounds.size
+        let panelFrame = hostingView.frame
+        let menuHeight = geometry.hasPhysicalNotch ? geometry.physicalNotchHeight : 24
+        let content = ZStack(alignment: .topLeading) {
+            LinearGradient(
+                colors: [Color(red: 0.11, green: 0.13, blue: 0.18), Color(red: 0.06, green: 0.07, blue: 0.10)],
+                startPoint: .top, endPoint: .bottom
+            )
+            if showsMenuBar {
+                Color.white.opacity(0.06).frame(height: menuHeight)
+            }
+            if geometry.hasPhysicalNotch {
+                IslandShape(hasPhysicalNotch: true, expansion: 0)
+                    .fill(.black)
+                    .frame(width: geometry.physicalNotchWidth, height: geometry.physicalNotchHeight)
+                    .offset(x: (size.width - geometry.physicalNotchWidth) / 2)
+            }
+            hostingView.rootView
+                .frame(width: panelFrame.width, height: panelFrame.height)
+                .offset(x: panelFrame.minX, y: panelFrame.minY)
+        }
+        .frame(width: size.width, height: size.height)
+        .environment(\.colorScheme, .dark)
+        .environment(\.auditImageRendering, true)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = window?.backingScaleFactor ?? 2
+        guard let image = renderer.cgImage else { return nil }
+        return NSBitmapImageRep(cgImage: image)
+    }
+
     func updateHostedView(
         rootView: IslandRootView,
         panelSize: NSSize,
@@ -724,5 +759,42 @@ private final class AuditCanvasContainerView: NSView {
             addSubview(hv)
             hostingView = hv
         }
+    }
+}
+
+private struct AuditImageRenderingKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var auditImageRendering: Bool {
+        get { self[AuditImageRenderingKey.self] }
+        set { self[AuditImageRenderingKey.self] = newValue }
+    }
+}
+
+/// AppKit surfaces are rasterized separately; SwiftUI retains its mask display list.
+struct AuditNativeSnapshot<Content: View>: View {
+    let content: Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let image = snapshot(size: proxy.size) {
+                Image(nsImage: image).resizable()
+            }
+        }
+    }
+
+    private func snapshot(size: CGSize) -> NSImage? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let host = NSHostingView(rootView: content)
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let image = NSImage(size: size)
+        image.addRepresentation(rep)
+        return image
     }
 }

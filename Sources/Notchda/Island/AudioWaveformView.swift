@@ -24,7 +24,7 @@ enum WaveformMotion {
 
 /// The compositor interpolates these small cached layers. SwiftUI no longer
 /// rebuilds a Canvas, its shadow, and the surrounding display list every frame.
-struct AudioWaveformView: NSViewRepresentable {
+private struct NativeAudioWaveformView: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let isPlaying: Bool
     var isVisible = true
@@ -194,6 +194,24 @@ final class WaveformLayerView: NSView {
             animation.calculationMode = .cubic
             animation.repeatCount = .infinity
             bar.add(animation, forKey: Self.animationKey)
+        }
+    }
+}
+
+struct AudioWaveformView: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
+    let isPlaying: Bool
+    var isVisible = true
+    var barCount = 7
+    var tint: Color = .white
+    var glowRadius: CGFloat = 1.8
+    var reduceMotion = false
+    var body: some View {
+        let native = NativeAudioWaveformView(isPlaying: isPlaying, isVisible: isVisible, barCount: barCount, tint: tint, glowRadius: glowRadius, reduceMotion: reduceMotion)
+        if auditImageRendering {
+            AuditNativeSnapshot(content: native)
+        } else {
+            native
         }
     }
 }

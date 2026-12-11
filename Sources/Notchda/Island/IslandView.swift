@@ -161,19 +161,33 @@ struct IslandRootView: View {
         .contentShape(Rectangle())
         .allowsHitTesting(!model.isReadmeDemo)
         .onHover(perform: model.hoverChanged)
-        .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
-        .contextMenu {
-            Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
-                model.toggleExpanded()
-            }
-            Divider()
-            Button("설정…") {
-                model.openSettings()
-            }
-        }
+        .modifier(IslandNativeInteractions(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
         .environment(\.colorScheme, .dark)
+    }
+
+    private struct IslandNativeInteractions: ViewModifier {
+        @Environment(\.auditImageRendering) private var auditImageRendering
+        let model: AppState
+
+        func body(content: Content) -> some View {
+            if auditImageRendering {
+                content
+            } else {
+                content
+                    .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
+                    .contextMenu {
+                        Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
+                            model.toggleExpanded()
+                        }
+                        Divider()
+                        Button("설정…") {
+                            model.openSettings()
+            }
+        }
+            }
+        }
     }
 
     private struct IslandDropDelegate: DropDelegate {

@@ -942,7 +942,7 @@ final class NotchShaderHostNSView: NSView {
     }
 }
 
-struct NotchMetalShaderRepresentable: NSViewRepresentable {
+private struct NativeNotchMetalShaderRepresentable: NSViewRepresentable {
     let accent: MediaAccent
     let artwork: NSImage?
     let cacheKey: String
@@ -975,5 +975,24 @@ struct NotchMetalShaderRepresentable: NSViewRepresentable {
             isVisible: isVisible,
             reduceMotion: reduceMotion
         )
+    }
+}
+
+struct NotchMetalShaderRepresentable: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
+    let accent: MediaAccent
+    let artwork: NSImage?
+    let cacheKey: String
+    let notchHeight: CGFloat
+    let isPlaying: Bool
+    let isVisible: Bool
+    let reduceMotion: Bool
+    var body: some View {
+        let native = NativeNotchMetalShaderRepresentable(accent: accent, artwork: artwork, cacheKey: cacheKey, notchHeight: notchHeight, isPlaying: isPlaying, isVisible: isVisible, reduceMotion: reduceMotion)
+        if auditImageRendering {
+            AuditNativeSnapshot(content: native)
+        } else {
+            native
+        }
     }
 }
