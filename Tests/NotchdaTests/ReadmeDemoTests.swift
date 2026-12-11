@@ -68,8 +68,27 @@ struct ReadmeDemoTests {
         #expect(events.first?.time == 0)
         #expect((events.last?.time ?? 0) > 7.8)
         #expect(zip(events, events.dropFirst()).allSatisfy { $1.time - $0.time < 0.15 })
-        #expect(events.filter { $0.label.hasSuffix("up") }.count > 20)
-        #expect(events.filter { $0.label.hasSuffix("down") }.count > 20)
+        let model = ReadmeDemo.makeModel(scene: .volume)
+        let endpoints: [Double: Double] = [0: 0.2, 2.5: 0.9, 5: 0.2, 7.9: 0.2]
+        for event in events {
+            event.apply(model)
+            if let expected = endpoints[event.time] {
+                #expect(abs(Double(model.hardware.audioState.volume) - expected) < 0.001)
+            }
+            #expect(model.isVolumeHUDVisible)
+        }
+    }
+
+    @Test func testMediaStartsCollapsedAndPinsAfterExpansion() {
+        let model = ReadmeDemo.makeModel(scene: .media)
+        #expect(model.presentation == .collapsed)
+        let events = ReadmeDemo.timeline(scene: .media)
+        #expect(events.map(\.time) == [0, 1.5, 4.5, 7])
+        events[0].apply(model)
+        #expect(model.presentation == .collapsed)
+        events[1].apply(model)
+        model.collapse()
+        #expect(model.presentation == .expanded)
     }
 
     @Test func testTabsReturnHomeAtOnePointTwoSecondIntervals() {

@@ -364,7 +364,7 @@ final class AppState {
         showVolumeHUD()
     }
 
-    private func showVolumeHUD() {
+    func showVolumeHUD() {
         volumeHUDTask?.cancel()
         if !isVolumeHUDVisible { isVolumeHUDVisible = true }
         setHardwareInteractionActive(true)
@@ -390,7 +390,7 @@ final class AppState {
     }
 
     private func animatePresentation(_ next: IslandPresentation) {
-        guard !isReadmeDemo || next == .expanded else { return }
+        guard !isReadmeDemo || next == .expanded || presentation != .expanded else { return }
         presentation = next
     }
 

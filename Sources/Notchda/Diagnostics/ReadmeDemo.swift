@@ -48,7 +48,7 @@ nonisolated final class ReadmeDemoDefaults: UserDefaults {
 }
 
 enum ReadmeDemo {
-    static func makeModel() -> AppState {
+    static func makeModel(scene: ReadmeDemoScene = .media) -> AppState {
         let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.reduceMotion = false
@@ -77,12 +77,12 @@ enum ReadmeDemo {
         )
         model.isReadmeDemo = true
         model.acceptsPointerHover = false
-        model.nowPlaying.setAnimationPreviewTrack(0, playing: false, immediately: true)
+        model.nowPlaying.setAnimationPreviewTrack(0, playing: scene == .media, immediately: true)
         for index in 1...3 {
             clipboard.ingestClipboardCandidate(rawText: "테스트 클립 \(index)")
         }
         hardware.start()
-        model.setAnimationPreviewExpanded(true)
+        model.setAnimationPreviewExpanded(scene != .media)
         return model
     }
 
@@ -93,23 +93,28 @@ enum ReadmeDemo {
     }
 
     static func timeline(scene: ReadmeDemoScene) -> [Event] {
-        var events: [Event] = [Event(time: 0, label: "expanded, pinned; clean 800x360 backdrop") { model in
+        var events: [Event] = [Event(time: 0, label: scene == .media ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
             model.activeTab = [.tabs, .controls, .shelf].contains(scene) ? .home : .media
-            model.setAnimationPreviewExpanded(true)
+            model.setAnimationPreviewExpanded(scene != .media)
         }]
         func add(_ time: TimeInterval, _ label: String, _ apply: @escaping (AppState) -> Void) {
             events.append(Event(time: time, label: label, apply: apply))
         }
         switch scene {
         case .media:
-            add(1, "play track 0") { $0.nowPlaying.setAnimationPreviewTrack(0, immediately: true) }
+            add(1.5, "expand, then pin; playing gradient") { $0.setAnimationPreviewExpanded(true) }
             add(4.5, "track 1") { $0.nowPlaying.setAnimationPreviewTrack(1) }
             add(7, "track 2") { $0.nowPlaying.setAnimationPreviewTrack(2) }
         case .volume:
-            for step in 0..<57 {
-                let direction = (step / 10).isMultiple(of: 2) ? 1 : -1
-                add(Double(step) * 0.14, "right-ear volume HUD \(direction > 0 ? "up" : "down")") {
-                    $0.stepVolumeFromScroll(by: direction)
+            // Refresh the HUD while sweeping up for 2.5s, down for 2.5s,
+            // then holding the low endpoint through the end of the recording.
+            for frame in 0..<80 {
+                let time = Double(frame) / 10
+                let level = time <= 2.5 ? 0.2 + 0.7 * time / 2.5
+                    : time <= 5 ? 0.9 - 0.7 * (time - 2.5) / 2.5 : 0.2
+                add(time, "right-ear volume HUD \(Int((level * 100).rounded()))%") {
+                    $0.hardware.setAudioVolume(level)
+                    $0.showVolumeHUD()
                 }
             }
         case .tabs:
@@ -140,7 +145,8 @@ enum ReadmeDemo {
     }
 
     static func printTimeline(scene: ReadmeDemoScene) {
-        print("\(scene.rawValue): \(scene.duration)s; expanded throughout; backdrop above menu bar, below panel")
+        let presentation = scene == .media ? "collapsed until 1.50s; pinned after expansion" : "expanded throughout"
+        print("\(scene.rawValue): \(scene.duration)s; \(presentation); backdrop above menu bar, below panel")
         for event in timeline(scene: scene) {
             print(String(format: "%.2fs %@", event.time, event.label))
         }

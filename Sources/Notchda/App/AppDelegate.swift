@@ -12,8 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
-        if CommandLine.arguments.contains("--readme-demo") {
-            model = ReadmeDemo.makeModel()
+        if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+           let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
+            model = ReadmeDemo.makeModel(scene: scene)
         } else {
             let nowPlaying = NowPlayingService(autoStart: !animationDemo)
             model = AppState(nowPlaying: nowPlaying)
