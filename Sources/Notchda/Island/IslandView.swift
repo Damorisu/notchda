@@ -95,6 +95,17 @@ struct IslandRootView: View {
                 // surface never adopts a future intrinsic width or height.
                 Color.black
 
+                if model.activeTab == .media && expansion > 0.001 {
+                    MediaAmbientBackground(
+                        incoming: model.nowPlaying.track,
+                        playing: model.nowPlaying.isPlaying,
+                        enabled: !model.settings.reduceMotion,
+                        visible: model.presentation.usesExpandedLayout,
+                        headerHeight: model.geometry.headerHeight
+                    )
+                    .opacity(contentProgress)
+                }
+
                 CollapsedView(
                     geometry: model.geometry,
                     media: model.nowPlaying,

@@ -53,8 +53,8 @@ enum NotchShaderField {
             return 0.0
         }
 
-        // Fast, silky 28pt transition ramp out of the top notch blackout into full flowing gradient visibility
-        let rampDistance = min(28.0, max(14.0, Double(safeTotal - blackoutCeiling) * 0.22))
+        // Fade smoothly below the black header over 22 points.
+        let rampDistance = 22.0
         let rampProgress = min(max(Double(yFromTop - blackoutCeiling) / rampDistance, 0.0), 1.0)
         let smoothIn = rampProgress * rampProgress * (3.0 - 2.0 * rampProgress)
 
@@ -149,7 +149,9 @@ enum NotchShaderField {
         let textReadabilityVeil = 1.0 - 0.26 * (textZoneDx * textZoneDy)
 
         let linearRGB = blendedLab.toLinearRGB()
-        let gain = (0.86 + 0.22 * artworkHalo) * foldLight * textReadabilityVeil * maskAlpha
+        let edgeDistance = pow((normalizedX - 0.5) * 2, 2) + pow((normalizedY - 0.5) * 2, 2)
+        let vignette = 1 - 0.48 * min(edgeDistance / 2, 1)
+        let gain = vignette * (0.86 + 0.22 * artworkHalo) * foldLight * textReadabilityVeil * maskAlpha
 
         // Triangular interleaved gradient noise dither (+/- 0.75/255)
         let ign = fract(52.9829189 * fract(0.06711056 * normalizedX * 476.0 + 0.00583715 * Double(yFromTop)))
@@ -423,7 +425,7 @@ final class NotchMetalFlowingGradientRenderer {
             return float4(0.0, 0.0, 0.0, 1.0);
         }
 
-        float rampDistance = clamp((totalHeight - blackoutCeiling) * 0.22, 14.0, 28.0);
+        float rampDistance = 22.0;
         float rampProgress = clamp((yFromTop - blackoutCeiling) / rampDistance, 0.0, 1.0);
         float smoothIn = rampProgress * rampProgress * (3.0 - 2.0 * rampProgress);
         float depthProgress = clamp((yFromTop - blackoutCeiling) / max(1.0, totalHeight - blackoutCeiling), 0.0, 1.0);
@@ -489,7 +491,9 @@ final class NotchMetalFlowingGradientRenderer {
         float textReadabilityVeil = 1.0 - 0.26 * (textZoneDx * textZoneDy);
 
         float3 linearRGB = oklabToLinearSRGB(lab);
-        float gain = (0.86 + 0.22 * artworkHalo) * foldLight * textReadabilityVeil * maskAlpha;
+        float2 edgePosition = (uv - 0.5) * 2.0;
+        float vignette = 1.0 - 0.48 * min(dot(edgePosition, edgePosition) / 2.0, 1.0);
+        float gain = vignette * (0.86 + 0.22 * artworkHalo) * foldLight * textReadabilityVeil * maskAlpha;
 
         float2 fragCoord = uv * u.resolution;
         float ign = fract(52.9829189 * fract(dot(fragCoord, float2(0.06711056, 0.00583715))));

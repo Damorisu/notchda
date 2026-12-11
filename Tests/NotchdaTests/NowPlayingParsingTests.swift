@@ -309,11 +309,9 @@ import Testing
             if let track { commits.append(track) }
         }
         coordinator.receive(titleFragment)
-        try await Task.sleep(for: .seconds(0.012))
         coordinator.receive(artistFragment)
-        try await Task.sleep(for: .seconds(0.012))
         coordinator.receive(complete)
-        try await Task.sleep(for: .seconds(0.156))
+        #expect(await eventually { !commits.isEmpty })
         #expect(commits.count == 1)
         #expect(commits.first?.transitionIdentifier == complete.transitionIdentifier)
     }
@@ -405,22 +403,21 @@ import Testing
 
         let coordinator = MediaPresentationCoordinator(
             quietInterval: 0.02,
-            maximumInterval: 0.20,
+            maximumInterval: 10,
             absenceInterval: 0.08
         )
         var committed = false
-        let startedAt = Date()
-        var elapsed: TimeInterval?
 
         coordinator.reset(to: old)
         coordinator.onCommit = { track in
             guard track?.logicalIdentifier == nextWithoutOwnArtwork.logicalIdentifier else { return }
-            elapsed = Date().timeIntervalSince(startedAt)
             committed = true
         }
         coordinator.receive(nextWithoutOwnArtwork)
         #expect(await eventually { committed })
-        #expect(elapsed ?? 1 < 0.12)
+        // No artwork update is sent: the quiet commit must publish the inherited
+        // snapshot without waiting for artwork or the 10-second maximum window.
+        #expect(coordinator.committedTrack?.transitionIdentifier == nextWithoutOwnArtwork.transitionIdentifier)
     }
 
     @Test func testPresentationCoordinatorRapidChangesCommitLatestOnly() async throws {

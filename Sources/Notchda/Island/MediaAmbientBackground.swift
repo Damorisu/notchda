@@ -23,23 +23,20 @@ struct MediaAmbientBackground: View {
     let incoming: NowPlayingTrack?
     let playing: Bool
     let enabled: Bool
+    let visible: Bool
+    let headerHeight: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     var body: some View {
         NotchShaderBackgroundView(
             accent: incoming?.accent ?? .fallback(for: ""),
             artwork: incoming?.artwork,
             cacheKey: incoming?.artworkIdentifier ?? incoming?.transitionIdentifier ?? "idle",
-            notchHeight: 0,
+            notchHeight: max(0, headerHeight - 10),
             isPlaying: playing,
-            isVisible: true,
-            reduceMotion: !enabled
+            isVisible: visible,
+            reduceMotion: !enabled || systemReduceMotion
         )
-        .mask {
-            Rectangle().fill(.white)
-                .padding(12)
-                .blur(radius: 12)
-                .padding(12)
-        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

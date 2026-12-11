@@ -369,14 +369,6 @@ struct MediaView: View {
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
-        .background {
-            MediaAmbientBackground(
-                incoming: artworkTransition.displayedTrack ?? media.track,
-                playing: media.isPlaying,
-                enabled: !settings.reduceMotion && !systemReduceMotion
-                    && model.presentation.usesExpandedLayout
-            )
-        }
         .onChange(of: media.trackRevision, initial: true) { _, _ in
             let track = media.track
             trackTransition.receive(
