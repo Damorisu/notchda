@@ -4,25 +4,44 @@ A native macOS app that turns the MacBook notch into a quiet, pure-black island 
 
 The app UI is in Korean.
 
-<img src="docs/images/media.png" alt="Media tab with album art, transport controls, and progress">
+<img src="docs/images/media.gif" width="720" alt="Collapsed artwork wings expand into media, then tracks and album colors change">
 
-| Home | Shelf |
-| :---: | :---: |
-| <img src="docs/images/home.png" width="420" alt="Home tab"> | <img src="docs/images/clipboard.png" width="420" alt="Clipboard history"> |
-| Weather, week calendar, timer presets, volume and brightness | Clipboard history with search, pinning, and the Files · Clipboard switch in the left ear |
-
-| Collapsed |
-| :---: |
-| <img src="docs/images/collapsed.png" width="420" alt="Collapsed notch while music plays"> |
-| While music plays: album art on the left wing, live waveform on the right |
+Album art and its ambient gradient blend smoothly as tracks change. The notch-ear header and shell outside the media body stay pure black.
 
 ## Features
 
-- **Media**: Album art, title, transport controls, and a seekable progress bar for whatever is playing (Apple Music, Spotify, YouTube Music, browsers). Click the artwork or its app badge to jump to the app. Podcasts and video add 15-second skips; music keeps only previous / play / next.
-- **Collapsed wings**: The notch stays its real size when idle. Music opens a small artwork wing and waveform; a running timer shows a countdown, turning urgent in the last ten seconds.
-- **Home**: Current weather, a week calendar with the selected day's events, a dial timer (drag, tap to type `5:00`, `10m`, `45s`), 5, 10 and 25 minute presets, and volume, display, and keyboard brightness sliders.
-- **Shelf**: Drag files onto the notch to park them, then drag them out to any app. Switch Files · Clipboard from the left ear; clipboard keeps a local, encrypted clipboard history with search, pinning, and `⌥↩` to paste back into the previous app.
-- **Fits the hardware**: The shell is pure black, follows the physical notch outline with soft shoulders, and animates with a critically damped spring. The header lives in the notch ears: one status on the left and three tab symbols on the right. Macs without a notch get a 30 pt header band.
+### Media
+
+Apple Music, Spotify and YouTube Music have dedicated source badges and music wings. Click the artwork or badge to open the source app; use the transport controls and seekable progress bar to stay in the island.
+
+| Source | Controls |
+| --- | --- |
+| Apple Music · Spotify · YouTube Music (including Chrome PWA and tabs) | Music badges, collapsed artwork and waveform, previous / play / next |
+| YouTube in Chrome · Safari · Arc and other browsers | Playback and 15-second skips; collapsed visibility is configurable per app |
+| Podcasts, including Apple Podcasts | Playback and 15-second skips |
+| Other Now Playing apps | App icon and controls based on the reported content type |
+
+<img src="docs/images/volume.gif" width="720" alt="Media volume changes while a speaker and level bar appear in the right notch ear">
+
+Swipe vertically with two fingers over media to change volume. A temporary HUD replaces the tabs in the right ear.
+
+### Notch ears and tabs
+
+<img src="docs/images/tabs.gif" width="720" alt="Home, media and shelf switch with a horizontal swipe transition">
+
+Swipe horizontally with two fingers to switch tabs. The right ear holds three tab symbols; the left shows weather, an active timer, or the Files · Clipboard switch. Idle stays at the physical notch size; playback adds artwork and waveform wings. Displays without a notch use a 30 pt header band.
+
+### Home
+
+<img src="docs/images/controls.gif" width="720" alt="Volume and brightness sliders sweep from low to high, with white icons turning black as the fill rises">
+
+Volume and brightness icons smoothly change from white to black as the fill passes them. Home also has keyboard brightness, weather, a week calendar and a dial timer with 5, 10 and 25 minute presets. Drag the dial or type `5:00`, `10m` or `45s`; a running timer appears as a countdown when collapsed.
+
+### Shelf
+
+<img src="docs/images/shelf.gif" width="720" alt="A file drop opens the shelf, followed by clipboard history in the same surface">
+
+Drop files onto the notch to park them, then drag them into another app. Switch Files · Clipboard in the left ear. Local encrypted clipboard history supports search, pinning and `⌥↩` to paste into the previous app.
 
 ## Install
 
@@ -118,8 +137,6 @@ swift test           # Swift Testing (needs Xcode 26+)
 ```
 
 The panel is placed in an app-owned Space through SkyLight private API loaded at runtime, so it does not duplicate during desktop switches. It does not touch other apps' windows and falls back to plain AppKit placement if the API is missing. After a macOS update, re-run `--spaces-check` and try a real Spaces switch.
-
-
 
 ## README demo recording
 
