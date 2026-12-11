@@ -120,4 +120,3 @@ nonisolated final class KeyboardBacklightAdapter {
         return fn(client, sel, keyboardID).boolValue
     }
 }
-

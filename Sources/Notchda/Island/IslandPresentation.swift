@@ -9,4 +9,3 @@ nonisolated enum IslandPresentation: Equatable {
         self == .expanded
     }
 }
-

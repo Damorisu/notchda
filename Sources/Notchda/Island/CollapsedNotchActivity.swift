@@ -72,4 +72,3 @@ nonisolated struct CollapsedNotchActivity: Equatable {
         }
     }
 }
-

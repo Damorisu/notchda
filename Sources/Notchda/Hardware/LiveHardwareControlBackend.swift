@@ -52,4 +52,3 @@ final class LiveHardwareControlBackend: HardwareControlBackend {
         audioAdapter.setMuted(muted)
     }
 }
-

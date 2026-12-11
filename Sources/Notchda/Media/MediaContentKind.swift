@@ -45,4 +45,3 @@ nonisolated enum MediaSourceOrnamentPolicy: String, Codable, Equatable, CaseIter
         }
     }
 }
-

@@ -171,4 +171,3 @@ nonisolated struct NowPlayingTrack: @unchecked Sendable {
         )
     }
 }
-

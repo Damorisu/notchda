@@ -14,4 +14,3 @@ enum ScreenPolicy: String, CaseIterable, Identifiable {
         }
     }
 }
-

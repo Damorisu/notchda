@@ -148,4 +148,3 @@ final class ShelfService {
         self.items = loaded
     }
 }
-

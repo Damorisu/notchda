@@ -135,4 +135,3 @@ protocol HardwareControlBackend: AnyObject {
     func setAudioVolume(_ value: Float) -> Bool
     func setAudioMuted(_ muted: Bool) -> Bool
 }
-

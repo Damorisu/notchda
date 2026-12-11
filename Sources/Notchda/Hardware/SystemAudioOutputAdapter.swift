@@ -508,4 +508,3 @@ nonisolated final class SystemAudioOutputAdapter: @unchecked Sendable {
         return (nil, false)
     }
 }
-

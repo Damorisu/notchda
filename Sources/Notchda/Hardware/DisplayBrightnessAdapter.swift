@@ -201,4 +201,3 @@ nonisolated final class DisplayBrightnessAdapter {
         }
     }
 }
-
