@@ -96,14 +96,14 @@ Models are `@Observable`. AppKit owns the panel frame and is the only animation 
 
 | Path | Role |
 | --- | --- |
-| `Sources/Notchda/IslandView.swift` | Root view, shell shape, design tokens |
-| `Sources/Notchda/IslandHeaderView.swift` | Notch-ear header and volume HUD |
-| `Sources/Notchda/MediaRemoteStream.swift` | MediaRemote process and stream parsing |
-| `Sources/Notchda/MainActorTasks.swift` | Task timers, notification and Observation helpers |
-| `Sources/Notchda/Island{Collapsed,Home,Media,Shelf}View.swift` | One file per island surface |
-| `Sources/Notchda/NotchPanelController.swift` | Panel lifecycle, hover and key handling, spring animator |
-| `Sources/Notchda/*Service.swift` | Media, calendar, weather, timer, clipboard, shelf, and hardware services |
-| `Sources/Notchda/SelfCheck.swift`, `VisualAudit.swift`, `PerformanceAudit.swift` | Built-in checks behind the diagnostic flags |
+| `Sources/Notchda/App/` | Application lifecycle, settings and menu bar |
+| `Sources/Notchda/Panel/` | Panel lifecycle, geometry and spring animation |
+| `Sources/Notchda/Island/` | Root shell, design tokens, header and surface views |
+| `Sources/Notchda/Media/` | Playback, track models, parsing, artwork and presentation |
+| `Sources/Notchda/Services/` | Calendar, weather, timer, clipboard and shelf |
+| `Sources/Notchda/Hardware/` | Hardware controls, state models and system adapters |
+| `Sources/Notchda/Support/` | Observation helpers, file drops and desktop context |
+| `Sources/Notchda/Diagnostics/` | Domain-specific self-checks and visual/performance audits |
 | `Tests/NotchdaTests/` | Swift Testing suite (`swift test`) |
 | `Vendor/MediaRemoteAdapter/` | Pinned MediaRemote bridge with its BSD license and `UPSTREAM.md` |
 | `scripts/` | App, DMG, and adapter build scripts; `check.sh` builds and runs the self-check |
