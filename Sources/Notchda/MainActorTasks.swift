@@ -1,10 +1,6 @@
 import Foundation
 
-// Small structured-concurrency replacements for `DispatchWorkItem`, repeating
-// `Timer`s and block-based notification observers. Each returns a `Task` that
-// the owner cancels; `Task` is `Sendable`, so a nonisolated `deinit` may cancel it.
-
-/// Runs `action` on the main actor after `delay` unless cancelled first.
+// The owner cancels each returned Task; nonisolated deinit may also cancel it.
 @discardableResult
 func runAfter(_ delay: TimeInterval, _ action: @escaping @MainActor () -> Void) -> Task<Void, Never> {
     Task { @MainActor in
@@ -14,7 +10,6 @@ func runAfter(_ delay: TimeInterval, _ action: @escaping @MainActor () -> Void) 
     }
 }
 
-/// Runs `action` on the main actor every `interval` until cancelled.
 func runEvery(_ interval: TimeInterval, _ action: @escaping @MainActor () -> Void) -> Task<Void, Never> {
     Task { @MainActor in
         while !Task.isCancelled {
@@ -25,7 +20,6 @@ func runEvery(_ interval: TimeInterval, _ action: @escaping @MainActor () -> Voi
     }
 }
 
-/// Calls `action` on the main actor for every `name` posted on `center` until cancelled.
 func observeNotifications(
     _ name: Notification.Name,
     on center: NotificationCenter = .default,

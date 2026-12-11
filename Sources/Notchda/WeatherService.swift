@@ -132,7 +132,7 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         lastFetchTime = Date()
     }
 
-    nonisolated static func forecastURL(for coordinate: CLLocationCoordinate2D) -> URL? {
+    private static func forecastURL(for coordinate: CLLocationCoordinate2D) -> URL? {
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")
         components?.queryItems = [
             URLQueryItem(name: "latitude", value: String(coordinate.latitude)),
@@ -144,14 +144,14 @@ final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegat
         return components?.url
     }
 
-    struct ForecastReading: Equatable {
+    private struct ForecastReading {
         let temperature: Int
         let code: Int
         let high: Int
         let low: Int
     }
 
-    nonisolated static func decodeForecast(_ data: Data) -> ForecastReading? {
+    private static func decodeForecast(_ data: Data) -> ForecastReading? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let current = json["current"] as? [String: Any],
               let temperature = current["temperature_2m"] as? Double,

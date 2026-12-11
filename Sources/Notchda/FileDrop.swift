@@ -1,6 +1,6 @@
 import AppKit
 
-nonisolated extension NSItemProvider {
+private nonisolated extension NSItemProvider {
     /// The file URL this provider carries, if any.
     func loadFileURL() async -> URL? {
         await withCheckedContinuation { continuation in

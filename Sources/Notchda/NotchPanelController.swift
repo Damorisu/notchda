@@ -288,20 +288,17 @@ final class NotchPanelController: NSObject {
                 lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2 && lhs.3 == rhs.3
             }
             .sink { [weak self] presentation, geometry, activity, activeTab in
-                let applyUpdate = { [weak self] in
-                    guard let self else { return }
-                    if presentation == .collapsed, self.panel.isKeyWindow {
-                        self.panel.makeFirstResponder(nil)
-                        self.panel.resignKey()
-                    }
-                    self.setPanelFrame(
-                        geometry.panelFrame(for: presentation, activity: activity, activeTab: activeTab),
-                        animated: true,
-                        targetExpanded: presentation.usesExpandedLayout
-                    )
-                    self.updateGlobalClickMonitor(presentation: presentation)
+                guard let self else { return }
+                if presentation == .collapsed, self.panel.isKeyWindow {
+                    self.panel.makeFirstResponder(nil)
+                    self.panel.resignKey()
                 }
-                applyUpdate()
+                self.setPanelFrame(
+                    geometry.panelFrame(for: presentation, activity: activity, activeTab: activeTab),
+                    animated: true,
+                    targetExpanded: presentation.usesExpandedLayout
+                )
+                self.updateGlobalClickMonitor(presentation: presentation)
             }
             .store(in: &cancellables)
 

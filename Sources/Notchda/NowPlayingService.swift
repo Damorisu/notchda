@@ -502,12 +502,6 @@ final class NowPlayingService: ObservableObject {
         case previous = 5
     }
 
-    nonisolated struct StreamParserState {
-        var lineBuffer = Data()
-        var payload: [String: Any] = [:]
-        var parsedTrack: NowPlayingTrack?
-    }
-
     nonisolated struct StreamEnvelope {
         let isDiff: Bool
         let payload: [String: Any]
@@ -737,7 +731,7 @@ final class NowPlayingService: ObservableObject {
         presentationCoordinator.receive(nil)
     }
 
-    private nonisolated static func previewArtwork(accent: MediaAccent, variant: Int) -> NSImage {
+    private static func previewArtwork(accent: MediaAccent, variant: Int) -> NSImage {
         let size = NSSize(width: 160, height: 160)
         let image = NSImage(size: size)
         image.lockFocus()
@@ -903,15 +897,14 @@ final class NowPlayingService: ObservableObject {
             for delay in [0.08, 0.18, 0.42, 0.90, 1.80] {
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }
-                let outcome = await MediaRemoteProcess.run(resources, ["get", "--micros"], captureOutput: true)
+                let outcome = await MediaRemoteProcess.run(resources, ["get", "--micros"])
                 guard let self, !Task.isCancelled,
                       let current = self.rawTrack, current.logicalIdentifier == target
                 else { return }
                 if outcome.status == 0,
                    let refreshed = (try? Self.decodeSnapshotData(outcome.output)) ?? nil,
                    refreshed.logicalIdentifier == target,
-                   refreshed.artwork != nil,
-                   !refreshed.artworkIsInherited {
+                   refreshed.artwork != nil {
                     let enriched = current.settingArtwork(from: refreshed)
                     self.rawTrack = enriched
                     self.activeItemIdentifier = enriched.logicalIdentifier

@@ -169,15 +169,15 @@ import Testing
         #expect(appleMusic.sourceName == "Apple Music")
         #expect(genericMusicApp.sourceName == "미디어 제어")
         #expect(MediaSourceIconResolver.preferredBundleIdentifiers(
-                sourceName: spotify.sourceName,
-                bundleIdentifier: spotify.bundleIdentifier,
-                parentBundleIdentifier: spotify.parentBundleIdentifier
-            ).first == "com.spotify.client")
+            sourceName: spotify.sourceName,
+            bundleIdentifier: spotify.bundleIdentifier,
+            parentBundleIdentifier: spotify.parentBundleIdentifier
+        ).first == "com.spotify.client")
         #expect(MediaSourceIconResolver.preferredBundleIdentifiers(
-                sourceName: appleMusic.sourceName,
-                bundleIdentifier: appleMusic.bundleIdentifier,
-                parentBundleIdentifier: appleMusic.parentBundleIdentifier
-            ).first == "com.apple.Music")
+            sourceName: appleMusic.sourceName,
+            bundleIdentifier: appleMusic.bundleIdentifier,
+            parentBundleIdentifier: appleMusic.parentBundleIdentifier
+        ).first == "com.apple.Music")
         #expect(MediaSourceIconResolver.icon(for: genericMusicApp) != nil)
     }
 
@@ -201,10 +201,10 @@ import Testing
         #expect(pwa.logicalIdentifier == browserParent.logicalIdentifier)
         #expect(browserParent.sourceName == "YouTube Music")
         #expect(MediaSourceIconResolver.preferredBundleIdentifiers(
-                sourceName: browserParent.sourceName,
-                bundleIdentifier: browserParent.bundleIdentifier,
-                parentBundleIdentifier: browserParent.parentBundleIdentifier
-            ).first == MediaSourceIconResolver.youTubeMusicBundleIdentifier)
+            sourceName: browserParent.sourceName,
+            bundleIdentifier: browserParent.bundleIdentifier,
+            parentBundleIdentifier: browserParent.parentBundleIdentifier
+        ).first == MediaSourceIconResolver.youTubeMusicBundleIdentifier)
         #expect(MediaSourceIconResolver.icon(for: browserParent) != nil)
     }
 
@@ -260,10 +260,10 @@ import Testing
 
         #expect(accent.blue > accent.red)
         #expect(accent.blue > accent.green)
-        #expect(!(ArtworkPresentationPolicy.shouldReplace(
+        #expect(!ArtworkPresentationPolicy.shouldReplace(
             current: artworkTrack,
             with: missingArtwork
-        )))
+        ))
 
         var cache = MediaArtworkMemoryCache(capacity: 8)
         _ = cache.resolve(artworkTrack)
@@ -408,9 +408,9 @@ import Testing
         }
         coordinator.receive(titleFragment)
         try await Task.sleep(for: .seconds(0.012))
-            coordinator.receive(artistFragment)
+        coordinator.receive(artistFragment)
         try await Task.sleep(for: .seconds(0.012))
-            coordinator.receive(complete)
+        coordinator.receive(complete)
         try await Task.sleep(for: .seconds(0.156))
         #expect(commits.count == 1)
         #expect(commits.first?.transitionIdentifier == complete.transitionIdentifier)
@@ -439,7 +439,7 @@ import Testing
         coordinator.receive(current)
         try await Task.sleep(for: .seconds(0.12))
         #expect(revisions.last == current.transitionIdentifier)
-        #expect(!(revisions.contains(next.transitionIdentifier)))
+        #expect(!revisions.contains(next.transitionIdentifier))
     }
 
     @Test func testPresentationCoordinatorIgnoresTransientEmptySession() async throws {
@@ -458,9 +458,9 @@ import Testing
         coordinator.onCommit = { committedTitles.append($0?.title) }
         coordinator.receive(nil)
         try await Task.sleep(for: .seconds(0.03))
-            coordinator.receive(current)
+        coordinator.receive(current)
         try await Task.sleep(for: .seconds(0.09))
-        #expect(!(committedTitles.contains(where: { $0 == nil })))
+        #expect(!committedTitles.contains(where: { $0 == nil }))
         #expect(coordinator.committedTrack?.logicalIdentifier == current.logicalIdentifier)
     }
 
@@ -474,15 +474,15 @@ import Testing
             maximumInterval: 0.05,
             absenceInterval: 0.07
         )
-        var clearedFulfilled = false
+        var cleared = false
 
         coordinator.reset(to: current)
         coordinator.onCommit = { track in
-            if track == nil { clearedFulfilled = true }
+            if track == nil { cleared = true }
         }
         coordinator.receive(nil)
         coordinator.receive(nil)
-        #expect(await eventually { clearedFulfilled })
+        #expect(await eventually { cleared })
         #expect(coordinator.committedTrack == nil)
     }
 
@@ -506,7 +506,7 @@ import Testing
             maximumInterval: 0.20,
             absenceInterval: 0.08
         )
-        var committedFulfilled = false
+        var committed = false
         let startedAt = Date()
         var elapsed: TimeInterval?
 
@@ -514,10 +514,10 @@ import Testing
         coordinator.onCommit = { track in
             guard track?.logicalIdentifier == nextWithoutOwnArtwork.logicalIdentifier else { return }
             elapsed = Date().timeIntervalSince(startedAt)
-            committedFulfilled = true
+            committed = true
         }
         coordinator.receive(nextWithoutOwnArtwork)
-        #expect(await eventually { committedFulfilled })
+        #expect(await eventually { committed })
         #expect(elapsed ?? 1 < 0.12)
     }
 
@@ -541,7 +541,7 @@ import Testing
         }
         coordinator.receive(tracks[1])
         try await Task.sleep(for: .seconds(0.012))
-            coordinator.receive(tracks[2])
+        coordinator.receive(tracks[2])
         try await Task.sleep(for: .seconds(0.098))
         #expect(committed == ["C"])
     }
@@ -569,7 +569,7 @@ import Testing
             "playing": true
         ]))
         #expect(spotifyPodcast.contentKind == .spokenAudio)
-        #expect(!(spotifyPodcast.showsCompactMusicOrnament()))
+        #expect(!spotifyPodcast.showsCompactMusicOrnament())
 
         let youtubeVideo = try #require(NowPlayingService.track(from: [
             "title": "Lecture 1",
@@ -579,7 +579,7 @@ import Testing
             "playing": true
         ]))
         #expect(youtubeVideo.contentKind == .video)
-        #expect(!(youtubeVideo.showsCompactMusicOrnament()))
+        #expect(!youtubeVideo.showsCompactMusicOrnament())
     }
 
     @Test func testMusicToNonMusicClearsCompactTrackWhileKeepingExpandedControl() throws {
@@ -722,15 +722,15 @@ import Testing
 
         // Clamping at minimum (5s) and maximum (3600s) prevents wrap-around
         #expect(TimerService.durationAfterDialAngleDelta(
-                currentDuration: 20,
-                previousAngleRadians: 1.0,
-                currentAngleRadians: 0.0
-            ) == TimerService.dialMinSeconds)
+            currentDuration: 20,
+            previousAngleRadians: 1.0,
+            currentAngleRadians: 0.0
+        ) == TimerService.dialMinSeconds)
         #expect(TimerService.durationAfterDialAngleDelta(
-                currentDuration: 3580,
-                previousAngleRadians: 0.0,
-                currentAngleRadians: 1.0
-            ) == TimerService.dialMaxSeconds)
+            currentDuration: 3580,
+            previousAngleRadians: 0.0,
+            currentAngleRadians: 1.0
+        ) == TimerService.dialMaxSeconds)
 
         // Inline center time input parsing & commit
         #expect(TimerService.parseTimeInput("05:45") == 345)
@@ -744,12 +744,12 @@ import Testing
         #expect(timer.isEditingTimeText)
         #expect(timer.isUserInteracting)
         timer.timeInputText = "invalid"
-        #expect(!(timer.commitTimeTextEditing()))
+        #expect(!timer.commitTimeTextEditing())
         #expect(timer.timeInputError != nil)
         timer.timeInputText = "03:30"
         #expect(timer.commitTimeTextEditing())
         #expect(!timer.isEditingTimeText)
-        #expect(abs(timer.totalDuration - (210)) <= 0.5)
+        #expect(abs(timer.totalDuration - 210) <= 0.5)
     }
 }
 
@@ -758,7 +758,7 @@ import Testing
         let frame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let folder = DesktopWindowSnapshot(ownerPID: 10, layer: 0, bounds: CGRect(x: 100, y: 100, width: 800, height: 600))
         #expect(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: []))
-        #expect(!(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: [folder])))
+        #expect(!DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: [folder]))
         let otherScreen = DesktopWindowSnapshot(ownerPID: 20, layer: 0, bounds: CGRect(x: 1800, y: 100, width: 800, height: 600))
         #expect(DesktopContextProbe.isDesktopActive(foregroundPID: 20, foregroundIsFinder: false, ownPID: 30, screenFrame: frame, windows: [otherScreen]))
     }
@@ -806,7 +806,7 @@ import Testing
         for width: CGFloat in [185, 255, 460] {
             let bounds = CGRect(x: 0, y: 0, width: width, height: 312)
             let mask = HardwareNotchExclusionMask(geometry: geometry).path(in: bounds)
-            #expect(!(mask.contains(CGPoint(x: width / 2, y: 12), eoFill: true)))
+            #expect(!mask.contains(CGPoint(x: width / 2, y: 12), eoFill: true))
             #expect(mask.contains(CGPoint(x: width / 2, y: 60), eoFill: true))
         }
         #expect(NotchGeometry.fallback.hardwareCutoutRect(in: CGRect(x: 0, y: 0, width: 460, height: 280)) == nil)
@@ -834,10 +834,10 @@ import Testing
 
 @Suite struct HardwareAndTabTransitionTests {
     @Test func testContinuousHardwarePolicyPreservesExternalFractions() {
-        #expect(abs(HardwareLevelPolicy.clamp(0.374) - (0.374)) <= 0.0001)
-        #expect(abs(HardwareLevelPolicy.clamp(0.376) - (0.376)) <= 0.0001)
-        #expect(abs(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: 1) - (0.385)) <= 0.0001)
-        #expect(abs(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: -1) - (0.365)) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.clamp(0.374) - 0.374) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.clamp(0.376) - 0.376) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: 1) - 0.385) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: -1) - 0.365) <= 0.0001)
     }
 
     @Test func testTopLevelTabsAndShellExpansionContinuityToHome() {
@@ -854,13 +854,13 @@ import Testing
         let shelfSize = geometry.size(for: .expanded, activity: .none, activeTab: .shelf)
         let homeSize = geometry.size(for: .expanded, activity: .none, activeTab: .home)
 
-        #expect(abs(IslandRootView.shellExpansion(for: collapsedSize, geometry: geometry, collapsedActivity: .none) - (0.0)) <= 0.0001)
-        #expect(abs(IslandRootView.shellExpansion(for: mediaSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
-        #expect(abs(IslandRootView.shellExpansion(for: shelfSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
-        #expect(abs(IslandRootView.shellExpansion(for: homeSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: collapsedSize, geometry: geometry, collapsedActivity: .none) - 0.0) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: mediaSize, geometry: geometry, collapsedActivity: .none) - 1.0) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: shelfSize, geometry: geometry, collapsedActivity: .none) - 1.0) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: homeSize, geometry: geometry, collapsedActivity: .none) - 1.0) <= 0.0001)
         // Intermediate height during .media -> .home spring transition must also stay at 1.0
         let midTransitionSize = NSSize(width: mediaSize.width, height: 248)
-        #expect(abs(IslandRootView.shellExpansion(for: midTransitionSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: midTransitionSize, geometry: geometry, collapsedActivity: .none) - 1.0) <= 0.0001)
     }
 
     @Test func testSelectedDayThreeOrMoreEventsPreservedForScrolling() {
@@ -921,8 +921,8 @@ import Testing
         let mid = animator.step(dt: 0.07)
         #expect(mid.width > collapsed.width)
         #expect(mid.width < expanded.width)
-        #expect(abs(mid.maxY - (collapsed.maxY)) <= 0.01)
-        #expect(abs(mid.midX - (collapsed.midX)) <= 0.01)
+        #expect(abs(mid.maxY - collapsed.maxY) <= 0.01)
+        #expect(abs(mid.midX - collapsed.midX) <= 0.01)
         animator.retarget(to: collapsed, targetExpanded: false)
         let reversed = animator.step(dt: 1.0 / 120.0)
         // Preserved outward velocity carries the first reversed step past `mid`
@@ -940,8 +940,8 @@ import Testing
         let mid = spring.step(dt: 0.05)
         let preVel = spring.widthSpring.velocity
         spring.retarget(to: collapsed, targetExpanded: false)
-        #expect(abs(spring.currentFrame.width - (mid.width)) <= 0.001)
-        #expect(abs(spring.widthSpring.velocity - (preVel)) <= 0.001)
+        #expect(abs(spring.currentFrame.width - mid.width) <= 0.001)
+        #expect(abs(spring.widthSpring.velocity - preVel) <= 0.001)
         let next = spring.step(dt: 1.0 / 120.0)
         #expect(next.width > mid.width)
         #expect(spring.widthSpring.velocity < preVel)
@@ -971,10 +971,10 @@ import Testing
         )
 
         #expect(service.ingestClipboardCandidate(rawText: "EncryptedToken-12345"))
-        #expect(!(service.ingestClipboardCandidate(
+        #expect(!service.ingestClipboardCandidate(
             rawText: "SecretPass",
             pasteboardTypeRawValues: ["org.nspasteboard.ConcealedType"]
-        )))
+        ))
 
         let rawDisk = try Data(contentsOf: fileURL)
         #expect(rawDisk.range(of: Data("EncryptedToken-12345".utf8)) == nil)

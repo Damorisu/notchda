@@ -42,12 +42,11 @@ nonisolated enum MediaRemoteProcess {
     /// `runBlocking` on a background queue, awaited without blocking the caller.
     static func run(
         _ resources: MediaRemoteResources,
-        _ arguments: [String],
-        captureOutput: Bool = false
+        _ arguments: [String]
     ) async -> Outcome {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: runBlocking(resources, arguments, captureOutput: captureOutput))
+                continuation.resume(returning: runBlocking(resources, arguments, captureOutput: true))
             }
         }
     }
@@ -62,7 +61,9 @@ nonisolated final class MediaRemoteStream: @unchecked Sendable {
     private let resources: MediaRemoteResources
     private let queue = DispatchQueue(label: "app.notchda.mediaremote.stream", qos: .utility)
     private let process = Process()
-    private var parser = NowPlayingService.StreamParserState()
+    private var lineBuffer = Data()
+    private var payload: [String: Any] = [:]
+    private var parsedTrack: NowPlayingTrack?
     private var artworkCache = MediaArtworkMemoryCache()
     private let onTrack: @MainActor (MediaRemoteStream, NowPlayingTrack?) -> Void
     private let onExit: @MainActor (MediaRemoteStream, Int32) -> Void
@@ -104,7 +105,9 @@ nonisolated final class MediaRemoteStream: @unchecked Sendable {
             errors.fileHandleForReading.readabilityHandler = nil
             let status = process.terminationStatus
             guard let self else { return }
-            DispatchQueue.main.async { self.onExit(self, status) }
+            self.queue.async {
+                DispatchQueue.main.async { self.onExit(self, status) }
+            }
         }
         do {
             try process.run()
@@ -120,17 +123,17 @@ nonisolated final class MediaRemoteStream: @unchecked Sendable {
     }
 
     private func consume(_ data: Data) {
-        parser.lineBuffer.append(data)
-        if parser.lineBuffer.count > Self.maximumLineBytes {
-            parser.lineBuffer.removeAll(keepingCapacity: false)
+        lineBuffer.append(data)
+        if lineBuffer.count > Self.maximumLineBytes {
+            lineBuffer.removeAll(keepingCapacity: false)
             return
         }
 
         var parsedAtLeastOneEnvelope = false
-        var searchStart = parser.lineBuffer.startIndex
-        while let newline = parser.lineBuffer[searchStart...].firstIndex(of: 0x0A) {
-            let line = Data(parser.lineBuffer[searchStart..<newline])
-            searchStart = parser.lineBuffer.index(after: newline)
+        var searchStart = lineBuffer.startIndex
+        while let newline = lineBuffer[searchStart...].firstIndex(of: 0x0A) {
+            let line = Data(lineBuffer[searchStart..<newline])
+            searchStart = lineBuffer.index(after: newline)
             guard !line.isEmpty,
                   let envelope = try? NowPlayingService.decodeEnvelope(line)
             else {
@@ -138,27 +141,27 @@ nonisolated final class MediaRemoteStream: @unchecked Sendable {
                 // stream. The next MediaRemote notification can still recover.
                 continue
             }
-            parser.payload = NowPlayingService.applying(envelope, to: parser.payload)
+            payload = NowPlayingService.applying(envelope, to: payload)
             // Chrome sometimes emits a full next-item snapshot before its
             // artwork field. Keep the last decoded image until the artwork
             // revision arrives.
             let canReuseArtwork = !envelope.payload.keys.contains("artworkData")
-            let parsed = parser.payload.isEmpty ? nil : NowPlayingService.track(
-                from: parser.payload,
-                previousSnapshot: parser.parsedTrack,
+            let parsed = payload.isEmpty ? nil : NowPlayingService.track(
+                from: payload,
+                previousSnapshot: parsedTrack,
                 reuseArtwork: canReuseArtwork
             )
-            parser.parsedTrack = parsed.map { artworkCache.resolve($0) }
+            parsedTrack = parsed.map { artworkCache.resolve($0) }
             parsedAtLeastOneEnvelope = true
         }
-        if searchStart > parser.lineBuffer.startIndex {
-            parser.lineBuffer.removeSubrange(..<searchStart)
+        if searchStart > lineBuffer.startIndex {
+            lineBuffer.removeSubrange(..<searchStart)
         }
 
         guard parsedAtLeastOneEnvelope else { return }
         // One pipe read can carry title, artwork and playback diffs together.
         // Publish only the final merged snapshot to avoid an old-art flash.
-        let latestTrack = parser.parsedTrack
+        let latestTrack = parsedTrack
         DispatchQueue.main.async { self.onTrack(self, latestTrack) }
     }
 }
