@@ -111,7 +111,7 @@ enum VisualAudit {
         let auditEvents: [CalendarEventItem] = [
             CalendarEventItem(
                 id: "ev-1",
-                title: "디자인 시스템 주간 리뷰",
+                title: "테스트 일정 1",
                 startDate: dayStart.addingTimeInterval(14 * 3600),
                 endDate: dayStart.addingTimeInterval(15 * 3600),
                 isAllDay: false,
@@ -121,7 +121,7 @@ enum VisualAudit {
             ),
             CalendarEventItem(
                 id: "ev-2",
-                title: "macOS 노치 모션 QA 점검",
+                title: "테스트 일정 2",
                 startDate: dayStart.addingTimeInterval(16.5 * 3600),
                 endDate: dayStart.addingTimeInterval(17.5 * 3600),
                 isAllDay: false,
@@ -130,7 +130,7 @@ enum VisualAudit {
             ),
             CalendarEventItem(
                 id: "ev-2b",
-                title: "릴리스 최종 체크리스트",
+                title: "테스트 일정 3",
                 startDate: dayStart.addingTimeInterval(18 * 3600),
                 endDate: dayStart.addingTimeInterval(19 * 3600),
                 isAllDay: false,
@@ -139,7 +139,7 @@ enum VisualAudit {
             ),
             CalendarEventItem(
                 id: "ev-3",
-                title: "스프린트 플래닝",
+                title: "테스트 일정 4",
                 startDate: prevDay.addingTimeInterval(10 * 3600),
                 endDate: prevDay.addingTimeInterval(11 * 3600),
                 isAllDay: false,
@@ -148,7 +148,7 @@ enum VisualAudit {
             ),
             CalendarEventItem(
                 id: "ev-4",
-                title: "릴리스 배포",
+                title: "테스트 일정 5",
                 startDate: nextDay.addingTimeInterval(15 * 3600),
                 endDate: nextDay.addingTimeInterval(16 * 3600),
                 isAllDay: false,
@@ -204,12 +204,12 @@ enum VisualAudit {
 
         // Populate deterministic clipboard items
         _ = clipboard.ingestClipboardCandidate(
-            rawText: "https://github.com/shader-effects-inc/shaders/tree/main/packages/core/src/shaders/FlowingGradient",
+            rawText: "테스트 클립 1",
             sourceBundleID: "com.apple.Safari",
             sourceAppName: "Safari"
         )
         _ = clipboard.ingestClipboardCandidate(
-            rawText: "swift build && ./.build/debug/Notchda --self-check",
+            rawText: "테스트 클립 2",
             sourceBundleID: "com.apple.Terminal",
             sourceAppName: "Terminal"
         )
@@ -298,8 +298,8 @@ enum VisualAudit {
         model.activeTab = .media
         let brightTrack = makeAuditTrack(
             id: "audit-bright",
-            title: "Solar Flare (Remastered)",
-            artist: "Aurora Ensemble",
+            title: "Test Track 01",
+            artist: "Test Artist",
             sourceName: "Apple Music",
             bundleID: "com.apple.Music",
             contentKind: .music,
@@ -322,8 +322,8 @@ enum VisualAudit {
         // 5. Expanded Media - Dark / vivid album cover
         let darkTrack = makeAuditTrack(
             id: "audit-dark",
-            title: "Midnight Drive",
-            artist: "Luna Harbor",
+            title: "Test Track 02",
+            artist: "Test Artist",
             sourceName: "YouTube Music",
             bundleID: MediaSourceIconResolver.youTubeMusicBundleIdentifier,
             contentKind: .music,
@@ -340,8 +340,8 @@ enum VisualAudit {
         // 6. Expanded Media - Non-music (video / lecture)
         let videoTrack = makeAuditTrack(
             id: "audit-video",
-            title: "WWDC26: Designing Fluid Interfaces on macOS",
-            artist: "Apple Developer",
+            title: "Test Track 03",
+            artist: "Test Artist",
             sourceName: "Safari",
             bundleID: "com.apple.Safari",
             contentKind: .video,
@@ -633,7 +633,7 @@ enum VisualAudit {
             artworkIdentifier: "\(id)-art",
             title: title,
             artist: artist,
-            album: "Notchda Visual Audit",
+            album: "Test Album",
             bundleIdentifier: bundleID,
             parentBundleIdentifier: "",
             sourceName: sourceName,

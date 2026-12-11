@@ -196,22 +196,22 @@ final class NowPlayingService {
     ) {
         let samples: [(String, String, MediaAccent, String, String)] = [
             (
-                "Midnight Drive",
-                "Luna Harbor",
+                "Test Track 01",
+                "Test Artist",
                 MediaAccent(red: 0.32, green: 0.54, blue: 0.96),
                 MediaSourceIconResolver.youTubeMusicBundleIdentifier,
                 "YouTube Music"
             ),
             (
-                "Afterglow",
-                "Paper Satellites",
+                "Test Track 02",
+                "Test Artist",
                 MediaAccent(red: 0.96, green: 0.42, blue: 0.22),
                 "com.spotify.client",
                 "Spotify"
             ),
             (
-                "Glass Garden",
-                "Mellow Current",
+                "Test Track 03",
+                "Test Artist",
                 MediaAccent(red: 0.30, green: 0.88, blue: 0.62),
                 "com.apple.Music",
                 "Apple Music"
@@ -231,7 +231,7 @@ final class NowPlayingService {
                 : nil,
             title: sample.0,
             artist: sample.1,
-            album: "UI Diagnostics",
+            album: "Test Album",
             bundleIdentifier: sample.3,
             parentBundleIdentifier: "",
             sourceName: sample.4,
