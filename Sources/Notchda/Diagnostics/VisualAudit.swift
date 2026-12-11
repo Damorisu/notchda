@@ -332,7 +332,10 @@ enum VisualAudit {
             coverSecondary: NSColor(calibratedRed: 0.28, green: 0.52, blue: 0.96, alpha: 1)
         )
         nowPlaying.applySnapshotForTesting(darkTrack)
-        renderCurrentState(fileName: "05_media_dark_cover.png", settleSeconds: 0.32)
+        renderCurrentState(fileName: "05a_media_transition_early.png", settleSeconds: 0.16)
+        renderCurrentState(fileName: "05b_media_transition_middle.png", settleSeconds: 0.24)
+        renderCurrentState(fileName: "05c_media_transition_late.png", settleSeconds: 0.24)
+        renderCurrentState(fileName: "05_media_dark_cover.png", settleSeconds: 0.30)
 
         // 6. Expanded Media - Non-music (video / lecture)
         let videoTrack = makeAuditTrack(

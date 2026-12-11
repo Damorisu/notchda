@@ -7,7 +7,7 @@ Notchda should read as part of the hardware: a pure black shape that grows out o
 - **One surface, one job.** Each tab shows the controls for its job and nothing that repeats another tab.
 - **Use the ears.** The strips left and right of the camera are the header. Nothing is stacked under the notch to hold tabs.
 - **Context first.** The island opens on what is happening: a dragged file opens the shelf, playback opens media, otherwise home.
-- **Black, not glass.** `#000000` everywhere. No decorative gradients, shaders, blur, or translucent material on the shell or cards. Artwork retains its image treatment; media transitions may briefly blur artwork and text.
+- **Black, not glass.** `#000000` on the shell, header and edges. Media alone may carry a subtle artwork-derived Oklab gradient inside the body, with white text contrast above 4.5:1. Artwork retains its image treatment; media transitions may briefly blur artwork and text.
 - **Color means state.** The track accent appears only on the scrubber and the waveform. Controls and text otherwise use white at fixed opacities, except calendar event/date colors, timer state colors and hardware error indicators. Artwork, source icons and collapsed artwork presentation retain their colors.
 
 ## Tokens
@@ -67,7 +67,7 @@ Heights are the body below the ears.
 | Volume pill in the media header | Replaced by scroll-to-change with the ear HUD |
 | Timer badge in the home header | The timer is already in the home body |
 | Segmented control in the shelf header | Second tab bar under the first; now a text toggle in the ear |
-| Media shader background | Broke the pure black continuity with the hardware notch |
+| Full-shell media shader | Replaced by a bounded body gradient; header and edges stay black. Flow pauses for stopped playback, Reduce Motion, occlusion and closed panels. Palette and artwork blend together over 0.8 seconds. |
 
 ## References
 

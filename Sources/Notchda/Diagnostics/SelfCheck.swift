@@ -13,6 +13,7 @@ enum SelfCheck {
         checkControlSurfaceInteraction(failures: &failures)
         checkDesktopContext(failures: &failures)
         checkStationaryPanelSpace(failures: &failures)
+        checkMediaAmbient(failures: &failures)
         checkWaveformMotion(failures: &failures)
         checkQuickSettingsAndAudioOutput(failures: &failures)
         checkClipboardHistoryAndEncryption(failures: &failures)

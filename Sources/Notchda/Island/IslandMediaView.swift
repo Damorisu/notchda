@@ -369,6 +369,16 @@ struct MediaView: View {
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
+        .background {
+            MediaAmbientBackground(
+                outgoing: artworkTransition.outgoingTrack,
+                incoming: artworkTransition.displayedTrack ?? media.track,
+                progress: artworkTransition.progress,
+                playing: media.isPlaying,
+                enabled: !settings.reduceMotion && !systemReduceMotion
+                    && model.presentation.usesExpandedLayout
+            )
+        }
         .onChange(of: media.trackRevision, initial: true) { _, _ in
             let track = media.track
             trackTransition.receive(
@@ -379,7 +389,7 @@ struct MediaView: View {
             artworkTransition.receive(
                 track,
                 animated: transitionAllowed,
-                duration: 0.22
+                duration: 0.8
             )
             receiveMetadata(track, animated: transitionAllowed)
         }
@@ -393,7 +403,7 @@ struct MediaView: View {
             artworkTransition.receive(
                 media.track,
                 animated: false,
-                duration: 0.22
+                duration: 0.8
             )
             receiveMetadata(media.track, animated: false)
         }
