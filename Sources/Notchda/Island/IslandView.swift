@@ -1,0 +1,492 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Values from docs/DESIGN.md. Views use these rather than literal sizes,
+/// radii and opacities.
+nonisolated enum IslandDesignTokens {
+    // Layout
+    /// Content inset from the shell body edge. Equal to the shell radius minus
+    /// the card radius, so corner cards stay concentric with the shell.
+    static let contentInset: CGFloat = shellBottomRadius - cardRadius
+    /// Content inset from the panel edge. The expanded shell body starts
+    /// `IslandShape.expandedShoulderInset` inside the panel.
+    static let horizontalInset: CGFloat = IslandShape.expandedShoulderInset + contentInset
+    static let bodyTopInset: CGFloat = 6
+    static let spacing: CGFloat = 8
+    static let earControlHeight: CGFloat = 22
+
+    // Radii
+    static let shellBottomRadius: CGFloat = 28
+    static let cardRadius: CGFloat = 14
+    static let innerRadius: CGFloat = 10
+
+    // Hairline
+    static let hairlineWidth: CGFloat = 0.5
+    static let hairline = Color.white.opacity(0.09)
+
+    // Text
+    static let primaryText = Color.white.opacity(0.95)
+    static let secondaryText = Color.white.opacity(0.60)
+    static let tertiaryText = Color.white.opacity(0.38)
+
+    // Fill
+    static let cardFill = Color.white.opacity(0.06)
+    static let controlFill = Color.white.opacity(0.10)
+    static let selectedFill = Color.white.opacity(0.18)
+
+    static let emphasizedBorder = Color.white.opacity(0.38)
+    static let subtleBorder = Color.white.opacity(0.18)
+    static let inactiveTrack = Color.white.opacity(0.18)
+
+    // State
+    /// A timer in its final ten seconds.
+    static let urgentTint = Color(red: 1.0, green: 0.62, blue: 0.22)
+
+    // Type
+    static let titleSize: CGFloat = 16
+    static let bodySize: CGFloat = 12
+    static let labelSize: CGFloat = 11
+    static let captionSize: CGFloat = 10
+
+    // Motion
+    static let spring = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    static let contentRise: CGFloat = 4
+    /// Content crossfade with a short rise.
+    @MainActor static var contentTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: contentRise)),
+            removal: .opacity
+        )
+    }
+}
+
+extension View {
+    /// Card surface: white 6% with a hairline, continuous corners.
+    func islandCard(
+        radius: CGFloat = IslandDesignTokens.cardRadius,
+        fill: Color = IslandDesignTokens.cardFill,
+        stroke: Color = IslandDesignTokens.hairline
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(shape.fill(fill))
+            .overlay(shape.strokeBorder(stroke, lineWidth: IslandDesignTokens.hairlineWidth))
+    }
+}
+
+struct IslandRootView: View {
+    let model: AppState
+
+    var body: some View {
+        GeometryReader { proxy in
+            let expansion = shellExpansion(for: proxy.size)
+            let ornamentReveal = compactOrnamentReveal(for: proxy.size)
+            let compactOpacity = 1 - smootherStep(unitClamp(expansion / 0.22))
+            let contentProgress = smootherStep(unitClamp((expansion - 0.06) / 0.78))
+            let compactShadowOpacity = 0.05 + 0.11 * ornamentReveal
+            let shadowOpacity = compactShadowOpacity + (0.24 - compactShadowOpacity) * expansion
+            let isHardwareOnly = model.geometry.hasPhysicalNotch
+                && model.collapsedActivity == .none
+                && !model.presentation.usesExpandedLayout
+                && expansion <= 0.001
+
+            ZStack(alignment: .top) {
+                // The NSPanel bounds are the only source of shell size. This
+                // surface never adopts a future intrinsic width or height.
+                Color.black
+
+                if model.activeTab == .media && expansion > 0.001 {
+                    MediaAmbientBackground(
+                        incoming: model.nowPlaying.track,
+                        playing: model.nowPlaying.isPlaying,
+                        enabled: !model.settings.reduceMotion,
+                        visible: model.presentation.usesExpandedLayout,
+                        headerHeight: model.geometry.headerHeight
+                    )
+                    .opacity(contentProgress)
+                }
+
+                CollapsedView(
+                    geometry: model.geometry,
+                    media: model.nowPlaying,
+                    timer: model.timer,
+                    activity: model.collapsedActivity,
+                    mediaRevealProgress: ornamentReveal,
+                    shellExpansion: expansion,
+                    settings: model.settings
+                )
+                .opacity(compactOpacity)
+                .allowsHitTesting(false)
+
+                if model.presentation.usesExpandedLayout || expansion > 0.001 {
+                    ExpandedIslandView(
+                        model: model,
+                        contentRevealProgress: contentProgress
+                    )
+                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                    .offset(y: IslandDesignTokens.contentRise * (1 - contentProgress))
+                    .opacity(contentProgress)
+                    .allowsHitTesting(contentProgress > 0.92)
+                    .accessibilityHidden(contentProgress < 0.92)
+                }
+
+                IslandShape(
+                    hasPhysicalNotch: model.geometry.hasPhysicalNotch,
+                    expansion: expansion
+                )
+                .stroke(
+                    Color.white.opacity(0.02 + 0.035 * expansion),
+                    lineWidth: 0.65
+                )
+                .allowsHitTesting(false)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+            .clipShape(IslandShape(
+                hasPhysicalNotch: model.geometry.hasPhysicalNotch,
+                expansion: expansion
+            ))
+            .shadow(
+                color: .black.opacity(shadowOpacity),
+                radius: 8 + 6 * expansion,
+                y: 3 + 4 * expansion
+            )
+            // The camera cutout belongs to the display, not to a Space's window snapshot.
+            // Keep that footprint transparent, including shadows, and paint nothing at idle.
+            .mask {
+                HardwareNotchExclusionMask(geometry: model.geometry)
+                    .fill(style: FillStyle(eoFill: true))
+            }
+            .opacity(isHardwareOnly ? 0 : 1)
+        }
+        .contentShape(Rectangle())
+        .allowsHitTesting(!model.isReadmeDemo)
+        .onHover(perform: model.hoverChanged)
+        .modifier(IslandNativeInteractions(model: model))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Notchda 다이나믹 아일랜드")
+        .environment(\.colorScheme, .dark)
+    }
+
+    private struct IslandNativeInteractions: ViewModifier {
+        @Environment(\.auditImageRendering) private var auditImageRendering
+        let model: AppState
+
+        func body(content: Content) -> some View {
+            if auditImageRendering {
+                content
+            } else {
+                content
+                    .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
+                    .contextMenu {
+                        Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
+                            model.toggleExpanded()
+                        }
+                        Divider()
+                        Button("설정…") {
+                            model.openSettings()
+            }
+        }
+            }
+        }
+    }
+
+    private struct IslandDropDelegate: DropDelegate {
+        let model: AppState
+
+        func dropEntered(info: DropInfo) {
+            model.expandForDrop()
+        }
+
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            DropProposal(operation: .copy)
+        }
+
+        func performDrop(info: DropInfo) -> Bool {
+            let providers = info.itemProviders(for: [.fileURL])
+            guard !providers.isEmpty else { return false }
+
+            Task {
+                let urls = await providers.loadFileURLs()
+                if !urls.isEmpty { model.handleDroppedURLs(urls) }
+            }
+            return true
+        }
+    }
+
+    static func shellExpansion(
+        for size: CGSize,
+        geometry: NotchGeometry,
+        collapsedActivity: CollapsedNotchActivity
+    ) -> CGFloat {
+        let collapsedHeight = geometry.size(for: .collapsed, activity: collapsedActivity).height
+        // Normalize shell expansion against the shortest expanded tab so
+        // switching between tabs never drops expansion or contentProgress
+        // below 1.0 or snaps the top notch shoulders.
+        let fullShellExpandedHeight = IslandExpandedTab.allCases.map {
+            geometry.size(for: .expanded, activity: collapsedActivity, activeTab: $0).height
+        }.min() ?? collapsedHeight
+        return min(max((size.height - collapsedHeight) / max(1, fullShellExpandedHeight - collapsedHeight), 0), 1)
+    }
+
+    private func shellExpansion(for size: CGSize) -> CGFloat {
+        Self.shellExpansion(
+            for: size,
+            geometry: model.geometry,
+            collapsedActivity: model.collapsedActivity
+        )
+    }
+
+    private func compactOrnamentReveal(for size: CGSize) -> CGFloat {
+        let idleWidth = model.geometry.size(for: .collapsed, activity: .none).width
+        let activeTargetActivity: CollapsedNotchActivity = model.collapsedActivity == .none ? .music : model.collapsedActivity
+        let activeWidth = model.geometry.size(for: .collapsed, activity: activeTargetActivity).width
+        return unitClamp((size.width - idleWidth) / max(1, activeWidth - idleWidth))
+    }
+
+    private func unitClamp(_ value: CGFloat) -> CGFloat {
+        min(max(value, 0), 1)
+    }
+
+    private func smootherStep(_ value: CGFloat) -> CGFloat {
+        let x = unitClamp(value)
+        return x * x * x * (x * (x * 6 - 15) + 10)
+    }
+}
+
+nonisolated struct HardwareNotchExclusionMask: Shape {
+    let geometry: NotchGeometry
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        if let hardwareRect = geometry.hardwareCutoutRect(in: rect) {
+            path.addPath(IslandShape(hasPhysicalNotch: true, expansion: 0).path(in: hardwareRect))
+        }
+        return path
+    }
+}
+
+nonisolated struct IslandShape: InsettableShape {
+    static let expandedShoulderInset: CGFloat = 16
+
+    let hasPhysicalNotch: Bool
+    /// Continuous value so the silhouette itself morphs with the panel frame.
+    /// A Bool here causes SwiftUI to snap the corner radius on hover.
+    var expansion: CGFloat
+    var insetAmount: CGFloat = 0
+
+    var animatableData: CGFloat {
+        get { expansion }
+        set { expansion = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let rect = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let compactShoulderInset: CGFloat = hasPhysicalNotch ? 8 : 12
+        let expandedShoulderInset = Self.expandedShoulderInset
+        let shoulderInset = compactShoulderInset
+            + (expandedShoulderInset - compactShoulderInset) * expansion
+        let compactShoulderDepth: CGFloat = hasPhysicalNotch ? 10 : 14
+        let expandedShoulderDepth: CGFloat = 20
+        let shoulderDepth = compactShoulderDepth
+            + (expandedShoulderDepth - compactShoulderDepth) * expansion
+        let collapsedRadius: CGFloat = hasPhysicalNotch ? 12 : 19
+        let bottomRadius = collapsedRadius
+            + (IslandDesignTokens.shellBottomRadius - collapsedRadius) * expansion
+        let curve: CGFloat = 0.552_284_75
+        let bodyMinX = rect.minX + shoulderInset
+        let bodyMaxX = rect.maxX - shoulderInset
+        var path = Path()
+
+        // The top span is wider than the body. Each shoulder then folds
+        // inward through a quintic Bezier whose first two and last two control
+        // vectors are collinear. That gives the straight top edge and the
+        // vertical side a visually G2-continuous, subtle concave fillet.
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        for step in 1...28 {
+            let point = shoulderPoint(
+                t: CGFloat(step) / 28,
+                inset: shoulderInset,
+                depth: shoulderDepth
+            )
+            path.addLine(to: CGPoint(
+                x: rect.maxX - point.x,
+                y: rect.minY + point.y
+            ))
+        }
+
+        path.addLine(to: CGPoint(x: bodyMaxX, y: rect.maxY - bottomRadius))
+        path.addCurve(
+            to: CGPoint(x: bodyMaxX - bottomRadius, y: rect.maxY),
+            control1: CGPoint(x: bodyMaxX, y: rect.maxY - bottomRadius + bottomRadius * curve),
+            control2: CGPoint(x: bodyMaxX - bottomRadius + bottomRadius * curve, y: rect.maxY)
+        )
+        path.addLine(to: CGPoint(x: bodyMinX + bottomRadius, y: rect.maxY))
+        path.addCurve(
+            to: CGPoint(x: bodyMinX, y: rect.maxY - bottomRadius),
+            control1: CGPoint(x: bodyMinX + bottomRadius - bottomRadius * curve, y: rect.maxY),
+            control2: CGPoint(x: bodyMinX, y: rect.maxY - bottomRadius + bottomRadius * curve)
+        )
+        path.addLine(to: CGPoint(x: bodyMinX, y: rect.minY + shoulderDepth))
+        for step in stride(from: 27, through: 0, by: -1) {
+            let point = shoulderPoint(
+                t: CGFloat(step) / 28,
+                inset: shoulderInset,
+                depth: shoulderDepth
+            )
+            path.addLine(to: CGPoint(
+                x: rect.minX + point.x,
+                y: rect.minY + point.y
+            ))
+        }
+        path.closeSubpath()
+        return path
+    }
+
+    /// Quintic Bezier with horizontal P0-P1-P2 and vertical P3-P4-P5.
+    /// This makes curvature approach zero where the shoulder meets either
+    /// straight edge instead of producing a generic rounded-rectangle corner.
+    private func shoulderPoint(t: CGFloat, inset: CGFloat, depth: CGFloat) -> CGPoint {
+        let t2 = t * t
+        let t3 = t2 * t
+        let t4 = t3 * t
+        let t5 = t4 * t
+        let u = 1 - t
+        let u2 = u * u
+        let u3 = u2 * u
+        let u4 = u3 * u
+        let u5 = u4 * u
+        let weights = (
+            u5,
+            5 * u4 * t,
+            10 * u3 * t2,
+            10 * u2 * t3,
+            5 * u * t4,
+            t5
+        )
+
+        let x = inset * (
+            0.30 * weights.1
+                + 0.68 * weights.2
+                + weights.3
+                + weights.4
+                + weights.5
+        )
+        let y = depth * (
+            0.32 * weights.3
+                + 0.70 * weights.4
+                + weights.5
+        )
+        return CGPoint(x: x, y: y)
+    }
+
+    func inset(by amount: CGFloat) -> IslandShape {
+        var copy = self
+        copy.insetAmount += amount
+        return copy
+    }
+}
+
+struct ExpandedIslandView: View {
+    let model: AppState
+    let contentRevealProgress: CGFloat
+
+    var body: some View {
+        VStack(spacing: 0) {
+            IslandHeaderView(model: model)
+
+            ZStack(alignment: .top) {
+                switch model.activeTab {
+                case .home:
+                    HomeTabCardView(model: model)
+                        .frame(height: NotchGeometry.contentHeight(for: .home), alignment: .top)
+                        .transition(IslandDesignTokens.contentTransition)
+                case .media:
+                    MediaView(
+                        model: model,
+                        contentRevealProgress: contentRevealProgress
+                    )
+                    .frame(height: NotchGeometry.contentHeight(for: .media), alignment: .top)
+                    .transition(IslandDesignTokens.contentTransition)
+                case .shelf:
+                    ShelfTabView(
+                        model: model,
+                        shelf: model.shelf,
+                        clipboard: model.clipboard,
+                        settings: model.settings,
+                        onDropURLs: model.handleDroppedURLs
+                    )
+                    .frame(height: NotchGeometry.contentHeight(for: .shelf), alignment: .top)
+                    .transition(IslandDesignTokens.contentTransition)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .frame(maxWidth: .infinity, alignment: .top)
+    }
+}
+
+extension Int {
+    var clockText: String {
+        let safe = Swift.max(0, self)
+        let hours = safe / 3600
+        let minutes = (safe % 3600) / 60
+        let seconds = safe % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, seconds)
+        }
+        return String(format: "%02d:%02d", minutes, seconds)
+    }
+}
+
+/// Shows the pointing-hand cursor while hovered and always balances the
+/// cursor stack, including when the view disappears mid-hover.
+struct PointingHandCursorModifier: ViewModifier {
+    @State private var isPushed = false
+
+    func body(content: Content) -> some View {
+        content
+            .onHover { hovering in
+                if hovering, !isPushed {
+                    NSCursor.pointingHand.push()
+                    isPushed = true
+                } else if !hovering {
+                    popIfNeeded()
+                }
+            }
+            .onDisappear(perform: popIfNeeded)
+    }
+
+    private func popIfNeeded() {
+        guard isPushed else { return }
+        NSCursor.pop()
+        isPushed = false
+    }
+}
+
+extension View {
+    func pointingHandCursor() -> some View {
+        modifier(PointingHandCursorModifier())
+    }
+}
+
+struct IslandCapsuleButton: View {
+    let title: String
+    let prominent: Bool
+    let height: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
+                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(Capsule().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}

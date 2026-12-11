@@ -4,25 +4,44 @@ A native macOS app that turns the MacBook notch into a quiet, pure-black island 
 
 The app UI is in Korean.
 
-<img src="docs/images/media.png" alt="Media tab with album art, transport controls, and progress">
+<img src="docs/images/media.gif" width="720" alt="Collapsed artwork wings expand into media, then tracks and album colors change">
 
-| Home | Shelf |
-| :---: | :---: |
-| <img src="docs/images/home.png" width="420" alt="Home tab"> | <img src="docs/images/clipboard.png" width="420" alt="Clipboard history"> |
-| Weather, week calendar, timer dial, volume and brightness | Clipboard history with search, pinning, and paste back |
-
-| Collapsed |
-| :---: |
-| <img src="docs/images/collapsed.png" width="420" alt="Collapsed notch while music plays"> |
-| While music plays: album art on the left wing, live waveform on the right |
+Album art and its ambient gradient blend smoothly as tracks change. The notch-ear header and shell outside the media body stay pure black.
 
 ## Features
 
-- **Media**: Album art, title, transport controls, and a seekable progress bar for whatever is playing (Apple Music, Spotify, YouTube Music, browsers). Click the art or the source pill to jump to the app. Podcasts and video add 15-second skips; music keeps only previous / play / next.
-- **Collapsed wings**: The notch stays its real size when idle. Music opens a small artwork wing and waveform; a running timer shows a countdown, turning urgent in the last ten seconds.
-- **Home**: Current weather, a week calendar with the selected day's events, a dial timer (drag, tap to type `5:00`, `10m`, `45s`), and volume, display, and keyboard brightness sliders.
-- **Shelf**: Drag files onto the notch to park them, then drag them out to any app. A second tab keeps a local, encrypted clipboard history with search, pinning, and `⌥↩` to paste back into the previous app.
-- **Fits the hardware**: The shell is pure black, follows the physical notch outline with soft shoulders, and animates with a critically damped spring. Macs without a notch get a floating capsule.
+### Media
+
+Apple Music, Spotify and YouTube Music have dedicated source badges and music wings. Click the artwork or badge to open the source app; use the transport controls and seekable progress bar to stay in the island.
+
+| Source | Controls |
+| --- | --- |
+| Apple Music · Spotify · YouTube Music (including Chrome PWA and tabs) | Music badges, collapsed artwork and waveform, previous / play / next |
+| YouTube in Chrome · Safari · Arc and other browsers | Playback and 15-second skips; collapsed visibility is configurable per app |
+| Podcasts, including Apple Podcasts | Playback and 15-second skips |
+| Other Now Playing apps | App icon and controls based on the reported content type |
+
+<img src="docs/images/volume.gif" width="720" alt="Media volume changes while a speaker and level bar appear in the right notch ear">
+
+Swipe vertically with two fingers over media to change volume. A temporary HUD replaces the tabs in the right ear.
+
+### Notch ears and tabs
+
+<img src="docs/images/tabs.gif" width="720" alt="Home, media and shelf switch with a horizontal swipe transition">
+
+Swipe horizontally with two fingers to switch tabs. The right ear holds three tab symbols; the left shows weather, an active timer, or the Files · Clipboard switch. Idle stays at the physical notch size; playback adds artwork and waveform wings. Displays without a notch use a 30 pt header band.
+
+### Home
+
+<img src="docs/images/controls.gif" width="720" alt="Volume and brightness sliders sweep from low to high, with white icons turning black as the fill rises">
+
+Volume and brightness icons smoothly change from white to black as the fill passes them. Home also has keyboard brightness, weather, a week calendar and a dial timer with 5, 10 and 25 minute presets. Drag the dial or type `5:00`, `10m` or `45s`; a running timer appears as a countdown when collapsed.
+
+### Shelf
+
+<img src="docs/images/shelf.gif" width="720" alt="A file drop opens the shelf, followed by clipboard history in the same surface">
+
+Drop files onto the notch to park them, then drag them into another app. Switch Files · Clipboard in the left ear. Local encrypted clipboard history supports search, pinning and `⌥↩` to paste into the previous app.
 
 ## Install
 
@@ -38,6 +57,8 @@ xattr -cr /Applications/Notchda.app
 
 ### Build from source
 
+Requires Xcode 26 or later (Swift 6.2).
+
 ```bash
 ./scripts/build-app.sh      # build, package, and sign build/Notchda.app
 open build/Notchda.app
@@ -47,7 +68,7 @@ open build/Notchda.app
 
 ## Usage
 
-Hover the notch to open it, move away to close it. Right-click the island for settings. macOS asks for Calendar and Location (weather) access at launch, and for Accessibility the first time you paste back from the clipboard. Weather can be turned off in settings.
+Hover the notch to open it, move away to close it. A two-finger horizontal swipe switches tabs; vertical scrolling on media changes volume with a HUD in the right ear. Right-click the island for settings. macOS asks for Calendar and Location (weather) access at launch, and for Accessibility the first time you paste back from the clipboard. Weather can be turned off in settings.
 
 | Key | Scope | Action |
 | --- | --- | --- |
@@ -88,26 +109,73 @@ flowchart TD
     PC --> UI
 ```
 
-AppKit owns the panel frame and is the only animation clock for the shell size; SwiftUI reads the current bounds, so content never jumps ahead of the frame.
+Models are `@Observable`. AppKit owns the panel frame and is the only animation clock for the shell size; SwiftUI reads the current bounds, so content never jumps ahead of the frame.
 
 ## Layout
 
 | Path | Role |
 | --- | --- |
-| `Sources/Notchda/IslandView.swift` | Root view, shell shape, header, tab switcher |
-| `Sources/Notchda/Island{Collapsed,Home,Media,Shelf}View.swift` | One file per island surface |
-| `Sources/Notchda/NotchPanelController.swift` | Panel lifecycle, hover and key handling, spring animator |
-| `Sources/Notchda/*Service.swift` | Media, calendar, weather, timer, clipboard, shelf, and hardware services |
-| `Sources/Notchda/SelfCheck.swift`, `VisualAudit.swift`, `PerformanceAudit.swift` | Built-in checks behind the diagnostic flags |
-| `Tests/NotchdaTests/` | XCTest suite (`swift test`) |
+| `Sources/Notchda/App/` | Application lifecycle, settings and menu bar |
+| `Sources/Notchda/Panel/` | Panel lifecycle, geometry and spring animation |
+| `Sources/Notchda/Island/` | Root shell, design tokens, header and surface views |
+| `Sources/Notchda/Media/` | Playback, track models, parsing, artwork and presentation |
+| `Sources/Notchda/Services/` | Calendar, weather, timer, clipboard and shelf |
+| `Sources/Notchda/Hardware/` | Hardware controls, state models and system adapters |
+| `Sources/Notchda/Support/` | Observation helpers, file drops and desktop context |
+| `Sources/Notchda/Diagnostics/` | Domain-specific self-checks and visual/performance audits |
+| `Tests/NotchdaTests/` | Swift Testing suite (`swift test`) |
 | `Vendor/MediaRemoteAdapter/` | Pinned MediaRemote bridge with its BSD license and `UPSTREAM.md` |
 | `scripts/` | App, DMG, and adapter build scripts; `check.sh` builds and runs the self-check |
 
 ## Development
 
+See [docs/DESIGN.md](docs/DESIGN.md) for the design rationale.
+
 ```bash
 ./scripts/check.sh   # debug build + self-check
-swift test           # XCTest (needs an Xcode toolchain)
+swift test           # Swift Testing (needs Xcode 26+)
 ```
 
 The panel is placed in an app-owned Space through SkyLight private API loaded at runtime, so it does not duplicate during desktop switches. It does not touch other apps' windows and falls back to plain AppKit placement if the API is missing. After a macOS update, re-run `--spaces-check` and try a real Spaces switch.
+
+## README demo recording
+
+`Notchda --readme-demo <scene>` plays one deterministic scene and exits. It uses
+synthetic media, in-memory preferences, shelf and clips, and a mock hardware backend.
+It ignores pointer hover and holds the opening frame for one second. No live
+media, hardware, clipboard history or user files are changed.
+
+| Scene | Seconds | Sequence |
+| --- | ---: | --- |
+| `media` | 10 | Collapsed → expanded → ambient playback → two track changes |
+| `volume` | 8 | Media with rising/falling volume and the right-ear HUD |
+| `tabs` | 7 | Home → media → shelf, using the swipe transition animation |
+| `controls` | 9 | Home volume and brightness sweep between 15% and 95% |
+| `shelf` | 7 | Synthetic file drop opens shelf → test clips |
+
+From a graphical login session, build the app and run:
+
+```bash
+./scripts/build-app.sh
+./scripts/record-readme-gifs.sh                  # all scenes → docs/images/*.gif
+./scripts/record-readme-gifs.sh media controls   # selected scenes
+./scripts/record-readme-gifs.sh --dry-run        # validate arguments without GUI
+```
+
+The recorder requires Screen Recording permission and the Xcode command line tools.
+It calculates the notch crop from `--screen-info`, captures MOV with `screencapture`,
+and uses AVFoundation and ImageIO to export 720px, 15fps looping GIFs. The opening
+one-second hold is preserved. Files above the 5 MB target are reported.
+
+To convert existing recordings without capturing the screen:
+
+```bash
+./scripts/record-readme-gifs.sh --recordings /path/to/movs
+```
+
+`--app EXECUTABLE` and `--output DIR` override paths; `--screen-width POINTS` sets
+the display width for dry runs. The converter also accepts custom width and fps:
+
+```bash
+swift scripts/make-gif.swift input.mov output.gif 640 12
+```

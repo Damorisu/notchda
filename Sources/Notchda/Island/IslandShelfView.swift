@@ -1,0 +1,506 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ShelfTabView: View {
+    let model: AppState
+    let shelf: ShelfService
+    let clipboard: ClipboardService
+    let settings: AppSettings
+    let onDropURLs: ([URL]) -> Void
+    @State private var isDropTargeted = false
+
+    private static let columnCount = 4
+    private static let footerHeight: CGFloat = 16
+    private static let gridHeight: CGFloat = NotchGeometry.contentHeight(for: .shelf)
+        - IslandDesignTokens.bodyTopInset
+        - IslandDesignTokens.contentInset
+        - footerHeight
+        - IslandDesignTokens.spacing
+
+    /// One row of tall tiles fills the grid; from five tiles on, two rows
+    /// fill it exactly and more files scroll.
+    private static func tileHeight(itemCount: Int) -> CGFloat {
+        let tileCount = itemCount + 1
+        return tileCount <= columnCount
+            ? gridHeight
+            : (gridHeight - IslandDesignTokens.spacing) / 2
+    }
+
+    var body: some View {
+        Group {
+            switch model.shelfSubMode {
+            case .files:
+                if shelf.items.isEmpty {
+                    emptyDropZone
+                } else {
+                    filesGrid
+                }
+            case .clipboard:
+                ClipboardShelfView(
+                    model: model,
+                    clipboard: clipboard,
+                    settings: settings
+                )
+            }
+        }
+        .transition(IslandDesignTokens.contentTransition)
+        .padding(.horizontal, IslandDesignTokens.horizontalInset)
+        .padding(.top, IslandDesignTokens.bodyTopInset)
+        .padding(.bottom, IslandDesignTokens.contentInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+            if model.shelfSubMode != .files {
+                model.shelfSubMode = .files
+            }
+            extractURLs(from: providers)
+            return true
+        }
+    }
+
+    private var emptyDropZone: some View {
+        VStack(spacing: 8) {
+            Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "arrow.down.doc")
+                .font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
+                .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
+
+            Text(isDropTargeted ? "놓아서 보관" : "파일을 여기에 놓기")
+                .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
+                .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(dropTileBackground)
+    }
+
+    /// Four columns; the drop tile ends the grid and spans the free columns
+    /// of the last row.
+    private var filesGrid: some View {
+        let items = shelf.items
+        let tileHeight = Self.tileHeight(itemCount: items.count)
+        let rows = stride(from: 0, to: items.count, by: Self.columnCount).map {
+            Array(items[$0..<min($0 + Self.columnCount, items.count)])
+        }
+        let lastRowIsFull = rows.last?.count == Self.columnCount
+        return VStack(spacing: IslandDesignTokens.spacing) {
+            ScrollView(.vertical, showsIndicators: false) {
+                Grid(horizontalSpacing: IslandDesignTokens.spacing, verticalSpacing: IslandDesignTokens.spacing) {
+                    ForEach(rows.indices, id: \.self) { index in
+                        GridRow {
+                            ForEach(rows[index]) { item in
+                                fileTile(item, iconSize: tileHeight > 120 ? 48 : 32)
+                                    .frame(height: tileHeight)
+                            }
+                            if index == rows.count - 1, !lastRowIsFull {
+                                addMoreDropTile
+                                    .frame(height: tileHeight)
+                                    .gridCellColumns(Self.columnCount - rows[index].count)
+                            }
+                        }
+                    }
+                    if lastRowIsFull {
+                        GridRow {
+                            addMoreDropTile
+                                .frame(height: tileHeight)
+                                .gridCellColumns(Self.columnCount)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+
+            HStack {
+                Spacer(minLength: 0)
+                Button {
+                    withAnimation(.easeOut(duration: 0.16)) {
+                        shelf.clearAll()
+                    }
+                } label: {
+                    Text("비우기")
+                        .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
+                        .foregroundStyle(IslandDesignTokens.secondaryText)
+                        .frame(height: Self.footerHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("보관한 파일 모두 비우기")
+            }
+            .frame(height: Self.footerHeight)
+        }
+    }
+
+    private func fileTile(_ item: ShelfItem, iconSize: CGFloat) -> some View {
+        ShelfItemCardView(
+            item: item,
+            onRemove: {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    shelf.removeItem(id: item.id)
+                }
+            },
+            onOpen: { shelf.openFile(url: item.url) },
+            onReveal: { shelf.revealInFinder(url: item.url) },
+            iconSize: iconSize
+        )
+    }
+
+    private var addMoreDropTile: some View {
+        Image(systemName: "plus")
+            .font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
+            .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(dropTileBackground)
+            .help("파일을 끌어다 놓기")
+    }
+
+    private var dropTileBackground: some View {
+        let shape = RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous)
+        return shape
+            .fill(isDropTargeted ? IslandDesignTokens.cardFill : Color.clear)
+            .overlay(
+                shape.strokeBorder(
+                    isDropTargeted ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.subtleBorder,
+                    style: StrokeStyle(lineWidth: 1, dash: [4, 4])
+                )
+            )
+    }
+
+    private func extractURLs(from providers: [NSItemProvider]) {
+        Task {
+            let urls = await providers.loadFileURLs()
+            if !urls.isEmpty { onDropURLs(urls) }
+        }
+    }
+}
+
+struct ClipboardShelfView: View {
+    let model: AppState
+    @Bindable var clipboard: ClipboardService
+    let settings: AppSettings
+
+    private static let searchHeight: CGFloat = 26
+    private static let listWidth: CGFloat = 212
+
+    var body: some View {
+        if !settings.clipboardHistoryEnabled {
+            disabledState
+        } else if clipboard.isScreenLocked {
+            messageState(symbol: "lock.fill", text: "화면이 잠겨 있어 숨겼습니다")
+        } else {
+            VStack(spacing: IslandDesignTokens.spacing) {
+                searchCapsule
+
+                let items = clipboard.filteredItems
+                if items.isEmpty {
+                    messageState(
+                        symbol: clipboard.searchQuery.isEmpty ? "doc.on.clipboard" : "magnifyingglass",
+                        text: clipboard.searchQuery.isEmpty ? "복사 기록 없음" : "일치하는 항목 없음"
+                    )
+                } else {
+                    HStack(alignment: .top, spacing: IslandDesignTokens.spacing) {
+                        historyList(items)
+                            .frame(width: Self.listWidth)
+
+                        if let activeItem = clipboard.selectedItem ?? items.first {
+                            preview(activeItem)
+                        }
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+            }
+        }
+    }
+
+    private var searchCapsule: some View {
+        let isPaused = settings.clipboardHistoryPaused
+        return HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
+                .foregroundStyle(IslandDesignTokens.tertiaryText)
+
+            TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
+                .foregroundStyle(IslandDesignTokens.tertiaryText))
+                .textFieldStyle(.plain)
+                .font(.system(size: IslandDesignTokens.bodySize))
+                .foregroundStyle(IslandDesignTokens.primaryText)
+
+            if !clipboard.searchQuery.isEmpty {
+                capsuleIcon("xmark.circle.fill", help: "검색어 지우기") {
+                    clipboard.searchQuery = ""
+                }
+            }
+
+            capsuleIcon(
+                isPaused ? "play.fill" : "pause.fill",
+                help: isPaused ? "기록 재개" : "기록 일시정지",
+                isActive: isPaused
+            ) {
+                clipboard.togglePause()
+            }
+
+            capsuleIcon("trash", help: "비우기 (고정 항목은 남김)") {
+                clipboard.clearAll(includePinned: false)
+            }
+            .disabled(clipboard.items.allSatisfy(\.isPinned))
+        }
+        .padding(.leading, 11)
+        .padding(.trailing, 9)
+        .frame(height: Self.searchHeight)
+        .background(Capsule().fill(IslandDesignTokens.cardFill))
+        .overlay(Capsule().strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth))
+    }
+
+    private func capsuleIcon(
+        _ symbol: String,
+        help: String,
+        isActive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: IslandDesignTokens.captionSize, weight: .semibold))
+                .foregroundStyle(isActive ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
+                .frame(width: 18, height: 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func historyList(_ items: [ClipboardHistoryItem]) -> some View {
+        let selectedID = clipboard.selectedItem?.id ?? items.first?.id
+        return ScrollViewReader { scroller in
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 4) {
+                    ForEach(items) { item in
+                        ClipboardRowView(
+                            item: item,
+                            isSelected: selectedID == item.id,
+                            onSelect: { clipboard.selectedItemID = item.id },
+                            onCopy: {
+                                clipboard.selectedItemID = item.id
+                                model.copyClipboardItem(item)
+                            },
+                            onTogglePin: { clipboard.togglePin(id: item.id) },
+                            onDelete: { clipboard.deleteItem(id: item.id) }
+                        )
+                        .id(item.id)
+                    }
+                }
+            }
+            .onChange(of: clipboard.selectedItemID) { _, id in
+                guard let id else { return }
+                scroller.scrollTo(id)
+            }
+        }
+    }
+
+    private func preview(_ item: ClipboardHistoryItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(item.previewText)
+                .font(.system(
+                    size: IslandDesignTokens.labelSize,
+                    design: item.kind == .link ? .monospaced : .default
+                ))
+                .foregroundStyle(IslandDesignTokens.primaryText)
+                .lineLimit(5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            HStack(spacing: 4) {
+                if let appName = item.sourceAppName {
+                    Text(appName)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 2)
+                Text("\(item.characterCount)자")
+                    .monospacedDigit()
+            }
+            .font(.system(size: IslandDesignTokens.captionSize))
+            .foregroundStyle(IslandDesignTokens.tertiaryText)
+
+            HStack(spacing: 6) {
+                previewButton("복사", prominent: true) {
+                    model.copyClipboardItem(item)
+                }
+                previewButton("붙여넣기", prominent: false) {
+                    model.pasteClipboardItem(item)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .islandCard()
+    }
+
+    private func previewButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
+        IslandCapsuleButton(title: title, prominent: prominent, height: 24, action: action)
+    }
+
+    private var disabledState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 7) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                Text("복사 기록 꺼짐")
+                    .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+            }
+            .foregroundStyle(IslandDesignTokens.primaryText)
+
+            Text("복사한 텍스트와 링크를 암호화해 이 Mac에만 보관합니다. 암호 항목과 제외한 앱은 건너뜁니다.")
+                .font(.system(size: IslandDesignTokens.labelSize))
+                .foregroundStyle(IslandDesignTokens.secondaryText)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button {
+                clipboard.enableHistory()
+            } label: {
+                Text("켜기")
+                    .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 14)
+                    .frame(height: 24)
+                    .background(Capsule().fill(IslandDesignTokens.primaryText))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .islandCard()
+    }
+
+    private func messageState(symbol: String, text: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
+                .foregroundStyle(IslandDesignTokens.tertiaryText)
+            Text(text)
+                .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
+                .foregroundStyle(IslandDesignTokens.secondaryText)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct ClipboardRowView: View {
+    let item: ClipboardHistoryItem
+    let isSelected: Bool
+    let onSelect: () -> Void
+    let onCopy: () -> Void
+    let onTogglePin: () -> Void
+    let onDelete: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: item.kind.symbolName)
+                .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
+                .foregroundStyle(isSelected ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText)
+                .frame(width: 12)
+
+            Text(item.displayTitle)
+                .font(.system(size: IslandDesignTokens.labelSize, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
+                .lineLimit(1)
+
+            Spacer(minLength: 2)
+
+            if isHovered || isSelected || item.isPinned {
+                rowIcon(item.isPinned ? "pin.fill" : "pin", help: item.isPinned ? "고정 해제" : "고정", action: onTogglePin)
+                    .foregroundStyle(item.isPinned ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
+            }
+            if isHovered || isSelected {
+                rowIcon("trash", help: "삭제", action: onDelete)
+                    .foregroundStyle(IslandDesignTokens.tertiaryText)
+            }
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 26)
+        .background(
+            RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
+                .fill(isSelected ? IslandDesignTokens.controlFill : Color.clear)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        // The double tap must be declared first or the single tap swallows it.
+        .onTapGesture(count: 2, perform: onCopy)
+        .onTapGesture(perform: onSelect)
+    }
+
+    private func rowIcon(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
+                .frame(width: 14, height: 14)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+struct ShelfItemCardView: View {
+    let item: ShelfItem
+    let onRemove: () -> Void
+    let onOpen: () -> Void
+    let onReveal: () -> Void
+    var iconSize: CGFloat = 32
+
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Image(nsImage: item.icon)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: iconSize, height: iconSize)
+                .padding(.bottom, iconSize > 32 ? 6 : 3)
+
+            Text(item.name)
+                .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
+                .foregroundStyle(IslandDesignTokens.primaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            Text(item.sizeFormatted)
+                .font(.system(size: IslandDesignTokens.captionSize))
+                .monospacedDigit()
+                .foregroundStyle(IslandDesignTokens.tertiaryText)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .islandCard(
+            fill: isHovered ? IslandDesignTokens.controlFill : IslandDesignTokens.cardFill,
+            stroke: isHovered ? IslandDesignTokens.subtleBorder : IslandDesignTokens.hairline
+        )
+        .overlay(alignment: .topTrailing) {
+            if isHovered {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
+                        .foregroundStyle(IslandDesignTokens.secondaryText)
+                }
+                .buttonStyle(.plain)
+                .padding(5)
+                .help("제거")
+                .transition(.opacity)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous))
+        .onHover { isHovered = $0 }
+        .pointingHandCursor()
+        .onDrag {
+            NSItemProvider(object: item.url as NSURL)
+        }
+        .onTapGesture(count: 2, perform: onOpen)
+        .contextMenu {
+            Button("열기") { onOpen() }
+            Button("Finder에서 보기") { onReveal() }
+            Divider()
+            Button("보관함에서 제거") { onRemove() }
+        }
+        .help("\(item.name) (\(item.sizeFormatted))\n드래그해서 다른 앱으로 옮기기")
+    }
+}
