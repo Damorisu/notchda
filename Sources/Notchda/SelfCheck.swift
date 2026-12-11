@@ -93,7 +93,24 @@ enum SelfCheck {
         expect(fourteenInch.physicalNotchWidth == 192, "14-inch notch fallback width", failures: &failures)
         expect(fourteenInch.physicalNotchHeight == 34, "14-inch notch fallback height", failures: &failures)
 
-        expect(sixteenInch.contentTopInset(for: .expanded) == 32, "expanded content safe inset", failures: &failures)
+        expect(sixteenInch.headerHeight == 32, "header band matches the notch height", failures: &failures)
+        expect(floating.headerHeight == 30, "header band is 30 pt without a notch", failures: &failures)
+        for display in [sixteenInch, fourteenInch, floating] {
+            let panelWidth = NotchGeometry.expandedWidth
+            let ears = display.earRects(panelWidth: panelWidth, sideInset: IslandDesignTokens.horizontalInset)
+            let bounds = CGRect(x: 0, y: 0, width: panelWidth, height: display.size(for: .expanded).height)
+            let cutout = display.hardwareCutoutRect(in: bounds) ?? .null
+            expect(
+                !ears.left.intersects(cutout) && !ears.right.intersects(cutout),
+                "header ears never reach the camera cutout",
+                failures: &failures
+            )
+            expect(
+                ears.left.width >= EarMetrics.capsuleWidth && ears.right.width >= EarMetrics.capsuleWidth,
+                "header ears fit the tab capsule",
+                failures: &failures
+            )
+        }
         let expandedBounds = CGRect(origin: .zero, size: sixteenInch.size(for: .expanded))
         let hardwareMask = HardwareNotchExclusionMask(geometry: sixteenInch).path(in: expandedBounds)
         expect(
@@ -108,18 +125,23 @@ enum SelfCheck {
         )
         expect(floating.hardwareCutoutRect(in: expandedBounds) == nil, "external display has no camera hole", failures: &failures)
         expect(
-            sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 290,
+            sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 238,
             "expanded home tab height",
             failures: &failures
         )
         expect(
-            sixteenInch.size(for: .expanded, activeTab: .media).height == 32 + 190,
-            "expanded media tab tailored compact height",
+            sixteenInch.size(for: .expanded, activeTab: .media).height == 32 + 156,
+            "expanded media tab height",
             failures: &failures
         )
         expect(
-            sixteenInch.size(for: .expanded, activeTab: .shelf).height == 32 + 236,
+            sixteenInch.size(for: .expanded, activeTab: .shelf).height == 32 + 214,
             "expanded shelf tab height",
+            failures: &failures
+        )
+        expect(
+            floating.size(for: .expanded, activeTab: .media).height == 30 + 156,
+            "notchless expanded height is the header band plus the body",
             failures: &failures
         )
     }
@@ -1415,7 +1437,39 @@ enum SelfCheck {
             failures: &failures
         )
 
-        // 2. Shell expansion stays 1.0 across all expanded tab heights (.media 222pt, .shelf 268pt, .home 312pt)
+        // Tab order drives the header capsule and two-finger swipes.
+        expect(
+            IslandExpandedTab.home.adjacent(1) == .media
+                && IslandExpandedTab.media.adjacent(1) == .shelf
+                && IslandExpandedTab.shelf.adjacent(-1) == .media
+                && IslandExpandedTab.home.adjacent(-1) == nil
+                && IslandExpandedTab.shelf.adjacent(1) == nil,
+            "tab adjacency follows 홈 / 미디어 / 보관함 without wrapping",
+            failures: &failures
+        )
+        var swipe = TabSwipeTracker()
+        let firstStep = swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: -20, deltaY: 0).flatMap(IslandExpandedTab.home.adjacent)
+        let secondStep = swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: -24, deltaY: 1).flatMap(IslandExpandedTab.home.adjacent)
+        let extraStep = swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: -80, deltaY: 0).flatMap(IslandExpandedTab.media.adjacent)
+        expect(
+            firstStep == nil && secondStep == .media && extraStep == nil,
+            "a leftward swipe past 40 pt selects the next tab once per gesture",
+            failures: &failures
+        )
+        _ = swipe.consume(phase: .ended, momentumPhase: [], fingerDeltaX: 0, deltaY: 0).flatMap(IslandExpandedTab.media.adjacent)
+        expect(
+            swipe.consume(phase: [], momentumPhase: .changed, fingerDeltaX: 90, deltaY: 0).flatMap(IslandExpandedTab.media.adjacent) == nil,
+            "swipe momentum never switches tabs",
+            failures: &failures
+        )
+        _ = swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: 6, deltaY: 30).flatMap(IslandExpandedTab.media.adjacent)
+        expect(
+            swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: 50, deltaY: 10).flatMap(IslandExpandedTab.media.adjacent) == nil,
+            "vertical-dominant scrolls never switch tabs",
+            failures: &failures
+        )
+
+        // 2. Shell expansion stays 1.0 across all expanded tab heights (.media 188pt, .shelf 246pt, .home 270pt)
         // so switching from .media or .shelf to .home never drops expansion below 1.0 or snaps shoulders/opacity
         let geometry = NotchGeometry(
             screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
@@ -1449,7 +1503,7 @@ enum SelfCheck {
             failures: &failures
         )
 
-        // Mid-transition height between .media (222pt) and .home (312pt) also keeps shellExpansion == 1.0
+        // Mid-transition height between .media (188pt) and .home (270pt) also keeps shellExpansion == 1.0
         let midTabSwitchSize = NSSize(width: mediaExpandedSize.width, height: 250)
         expect(
             IslandRootView.shellExpansion(for: midTabSwitchSize, geometry: geometry, collapsedActivity: .none) == 1.0,

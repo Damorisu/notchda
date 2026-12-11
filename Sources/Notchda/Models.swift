@@ -71,7 +71,7 @@ nonisolated enum MediaSourceOrnamentPolicy: String, Codable, Equatable, CaseIter
 
 enum ShelfSubMode: String, CaseIterable, Identifiable {
     case files = "파일"
-    case clipboard = "복사 기록"
+    case clipboard = "클립"
 
     var id: String { rawValue }
 }
@@ -155,18 +155,20 @@ nonisolated struct NotchGeometry: Equatable {
     let physicalNotchHeight: CGFloat
 
     static let expandedWidth: CGFloat = 480
-    static let expandedContentHeight: CGFloat = 290
-    static let expandedMediaContentHeight: CGFloat = 190
-    static let expandedShelfContentHeight: CGFloat = 236
+    /// Header band height on displays without a camera housing.
+    static let notchlessHeaderHeight: CGFloat = 30
+    /// Clear space kept between an ear's content and the camera cutout.
+    static let earCutoutClearance: CGFloat = 10
 
+    /// Height of the tab body below the header ears.
     static func contentHeight(for tab: IslandExpandedTab) -> CGFloat {
         switch tab {
         case .home:
-            return expandedContentHeight
+            return 238
         case .media:
-            return expandedMediaContentHeight
+            return 156
         case .shelf:
-            return expandedShelfContentHeight
+            return 214
         }
     }
 
@@ -263,19 +265,29 @@ nonisolated struct NotchGeometry: Equatable {
             }
             return NSSize(width: baseFloatingWidth + floatingOverhang, height: 38)
         case .expanded:
-            let tabContentHeight = Self.contentHeight(for: activeTab)
             return NSSize(
                 width: Self.expandedWidth,
-                height: hasPhysicalNotch
-                    ? physicalNotchHeight + tabContentHeight
-                    : tabContentHeight + 32
+                height: headerHeight + Self.contentHeight(for: activeTab)
             )
         }
     }
 
-    func contentTopInset(for presentation: IslandPresentation) -> CGFloat {
-        guard hasPhysicalNotch, presentation != .collapsed else { return 0 }
-        return physicalNotchHeight
+    /// The expanded header band: the strip beside the camera, or a fixed
+    /// band when the display has no notch.
+    var headerHeight: CGFloat {
+        hasPhysicalNotch ? physicalNotchHeight : Self.notchlessHeaderHeight
+    }
+
+    /// Left and right header ears for a panel `panelWidth` wide. Both stay
+    /// `sideInset` from the panel edges and clear of the camera cutout.
+    func earRects(panelWidth: CGFloat, sideInset: CGFloat) -> (left: CGRect, right: CGRect) {
+        let cutoutWidth = hasPhysicalNotch ? physicalNotchWidth : 0
+        let centerGap = cutoutWidth + 2 * Self.earCutoutClearance
+        let earWidth = max(0, (panelWidth - centerGap) / 2 - sideInset)
+        return (
+            CGRect(x: sideInset, y: 0, width: earWidth, height: headerHeight),
+            CGRect(x: panelWidth - sideInset - earWidth, y: 0, width: earWidth, height: headerHeight)
+        )
     }
 
     func hardwareCutoutRect(in bounds: CGRect) -> CGRect? {

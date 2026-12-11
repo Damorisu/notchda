@@ -2,19 +2,76 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-enum IslandDesignTokens {
+/// Values from docs/DESIGN.md. Views use these rather than literal sizes,
+/// radii and opacities.
+nonisolated enum IslandDesignTokens {
+    // Layout
+    /// Content inset from the shell body edge. Equal to the shell radius minus
+    /// the card radius, so corner cards stay concentric with the shell.
+    static let contentInset: CGFloat = shellBottomRadius - cardRadius
     /// Content inset from the panel edge. The expanded shell body starts
-    /// `IslandShape.expandedShoulderInset` inside the panel, so the visible
-    /// margin is the remainder.
-    static let horizontalInset: CGFloat = IslandShape.expandedShoulderInset + 14
-    static let headerBarHeight: CGFloat = 26
-    static let circularDialSize: CGFloat = 88
+    /// `IslandShape.expandedShoulderInset` inside the panel.
+    static let horizontalInset: CGFloat = IslandShape.expandedShoulderInset + contentInset
+    static let bodyTopInset: CGFloat = 6
+    static let spacing: CGFloat = 8
+    static let earControlHeight: CGFloat = 22
 
-    static let cardCornerRadius: CGFloat = 14
-    static let subcardCornerRadius: CGFloat = 10
+    // Radii
+    static let shellBottomRadius: CGFloat = 28
+    static let cardRadius: CGFloat = 14
+    static let innerRadius: CGFloat = 10
 
-    static let cardFillOpacity: Double = 0.055
-    static let cardStrokeOpacity: Double = 0.085
+    // Hairline
+    static let hairlineWidth: CGFloat = 0.5
+    static let hairline = Color.white.opacity(0.09)
+
+    // Text
+    static let primaryText = Color.white.opacity(0.95)
+    static let secondaryText = Color.white.opacity(0.60)
+    static let tertiaryText = Color.white.opacity(0.38)
+
+    // Fill
+    static let cardFill = Color.white.opacity(0.06)
+    static let controlFill = Color.white.opacity(0.10)
+    static let selectedFill = Color.white.opacity(0.18)
+
+    static let emphasizedBorder = Color.white.opacity(0.38)
+    static let subtleBorder = Color.white.opacity(0.18)
+    static let inactiveTrack = Color.white.opacity(0.18)
+
+    // State
+    /// A timer in its final ten seconds.
+    static let urgentTint = Color(red: 1.0, green: 0.62, blue: 0.22)
+
+    // Type
+    static let titleSize: CGFloat = 16
+    static let bodySize: CGFloat = 12
+    static let labelSize: CGFloat = 11
+    static let captionSize: CGFloat = 10
+
+    // Motion
+    static let spring = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    static let contentRise: CGFloat = 4
+    /// Content crossfade with a short rise.
+    @MainActor static var contentTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: contentRise)),
+            removal: .opacity
+        )
+    }
+}
+
+extension View {
+    /// Card surface: white 6% with a hairline, continuous corners.
+    func islandCard(
+        radius: CGFloat = IslandDesignTokens.cardRadius,
+        fill: Color = IslandDesignTokens.cardFill,
+        stroke: Color = IslandDesignTokens.hairline
+    ) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background(shape.fill(fill))
+            .overlay(shape.strokeBorder(stroke, lineWidth: IslandDesignTokens.hairlineWidth))
+    }
 }
 
 struct IslandRootView: View {
@@ -55,14 +112,8 @@ struct IslandRootView: View {
                         model: model,
                         contentRevealProgress: contentProgress
                     )
-                    .frame(
-                        width: proxy.size.width,
-                        height: NotchGeometry.contentHeight(for: model.activeTab),
-                        alignment: .top
-                    )
-                    .padding(.top, model.geometry.physicalNotchHeight)
                     .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
-                    .offset(y: -6 * (1 - contentProgress))
+                    .offset(y: IslandDesignTokens.contentRise * (1 - contentProgress))
                     .opacity(contentProgress)
                     .allowsHitTesting(contentProgress > 0.92)
                     .accessibilityHidden(contentProgress < 0.92)
@@ -141,14 +192,12 @@ struct IslandRootView: View {
         collapsedActivity: CollapsedNotchActivity
     ) -> CGFloat {
         let collapsedHeight = geometry.size(for: .collapsed, activity: collapsedActivity).height
-        // Normalize shell expansion against the minimum expanded tab height (.media)
-        // so switching between expanded tabs (.media, .shelf, .home) never drops
-        // expansion or contentProgress below 1.0 or snaps the top notch shoulders.
-        let fullShellExpandedHeight = geometry.size(
-            for: .expanded,
-            activity: collapsedActivity,
-            activeTab: .media
-        ).height
+        // Normalize shell expansion against the shortest expanded tab so
+        // switching between tabs never drops expansion or contentProgress
+        // below 1.0 or snaps the top notch shoulders.
+        let fullShellExpandedHeight = IslandExpandedTab.allCases.map {
+            geometry.size(for: .expanded, activity: collapsedActivity, activeTab: $0).height
+        }.min() ?? collapsedHeight
         return min(max((size.height - collapsedHeight) / max(1, fullShellExpandedHeight - collapsedHeight), 0), 1)
     }
 
@@ -214,7 +263,8 @@ nonisolated struct IslandShape: InsettableShape {
         let shoulderDepth = compactShoulderDepth
             + (expandedShoulderDepth - compactShoulderDepth) * expansion
         let collapsedRadius: CGFloat = hasPhysicalNotch ? 12 : 19
-        let bottomRadius = collapsedRadius + (28 - collapsedRadius) * expansion
+        let bottomRadius = collapsedRadius
+            + (IslandDesignTokens.shellBottomRadius - collapsedRadius) * expansion
         let curve: CGFloat = 0.552_284_75
         let bodyMinX = rect.minX + shoulderInset
         let bodyMaxX = rect.maxX - shoulderInset
@@ -310,308 +360,37 @@ nonisolated struct IslandShape: InsettableShape {
     }
 }
 
-struct IslandTabSwitcher: View {
-    @Binding var selectedTab: IslandExpandedTab
-    var namespace: Namespace.ID
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(IslandExpandedTab.allCases) { tab in
-                let isSelected = selectedTab == tab
-                Button {
-                    guard selectedTab != tab else { return }
-                    withAnimation(.interactiveSpring(response: 0.22, dampingFraction: 0.84)) {
-                        selectedTab = tab
-                    }
-                } label: {
-                    Text(tab.rawValue)
-                        .font(.system(size: 10.2, weight: isSelected ? .semibold : .medium))
-                        .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.56))
-                        .padding(.horizontal, 8)
-                        .frame(height: 20)
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(Color.white.opacity(0.20))
-                                    .matchedGeometryEffect(id: "activeTabCapsule", in: namespace)
-                            }
-                        }
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(2)
-        .frame(height: 24)
-        .background(
-            Capsule().fill(Color.white.opacity(0.075))
-        )
-        .overlay(
-            Capsule().stroke(Color.white.opacity(0.11), lineWidth: 0.6)
-        )
-    }
-}
-
-/// Unified top bar below the physical notch safe zone so tab controls and contextual header actions never overlap.
-struct IslandExpandedHeaderBar: View {
-    @Bindable var model: AppState
-    let weather: WeatherService
-    let timer: TimerService
-    let nowPlaying: NowPlayingService
-    let hardware: HardwareControlService
-    let shelf: ShelfService
-    let clipboard: ClipboardService
-    let settings: AppSettings
-    var tabNamespace: Namespace.ID
-
-    var body: some View {
-        HStack(spacing: 8) {
-            contextualLeadingAccessory
-
-            Spacer(minLength: 6)
-
-            IslandTabSwitcher(
-                selectedTab: $model.activeTab,
-                namespace: tabNamespace
-            )
-        }
-        .frame(height: IslandDesignTokens.headerBarHeight)
-        .padding(.horizontal, IslandDesignTokens.horizontalInset)
-    }
-
-    @ViewBuilder
-    private var contextualLeadingAccessory: some View {
-        switch model.activeTab {
-        case .home:
-            HStack(spacing: 6) {
-                if settings.weatherEnabled {
-                    WeatherHeaderPillView(
-                        weather: weather,
-                        onOpen: model.openWeatherApp
-                    )
-                }
-
-                if timer.isActive {
-                    Button {
-                        timer.beginTimeTextEditing()
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: timer.phase == .completed ? "bell.badge.fill" : "timer")
-                                .font(.system(size: 9.8, weight: .semibold))
-                                .foregroundStyle(Color(red: 0.45, green: 0.84, blue: 1.0))
-                            Text(timer.compactBadgeText)
-                                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(Color.white.opacity(0.92))
-                        }
-                        .padding(.horizontal, 7)
-                        .frame(height: 22)
-                        .background(Capsule().fill(Color.white.opacity(0.08)))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-
-        case .media:
-            HStack(spacing: 6) {
-                if let track = nowPlaying.track {
-                    Button {
-                        model.openSourceApp()
-                    } label: {
-                        HStack(spacing: 5.5) {
-                            if let sourceIcon = MediaSourceIconResolver.icon(for: track) {
-                                Image(nsImage: sourceIcon)
-                                    .resizable()
-                                    .interpolation(.high)
-                                    .aspectRatio(contentMode: .fit)
-                                    .frame(width: 13, height: 13)
-                                    .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
-                            } else {
-                                Image(systemName: "play.circle.fill")
-                                    .font(.system(size: 10.5, weight: .semibold))
-                                    .foregroundStyle(track.accent.color)
-                            }
-
-                            Text(track.sourceName)
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.white.opacity(0.92))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-
-                            AudioWaveformView(
-                                isPlaying: track.isPlaying,
-                                isVisible: true,
-                                barCount: 4,
-                                tint: track.accent.color,
-                                glowRadius: 1.8,
-                                reduceMotion: model.settings.reduceMotion
-                            )
-                            .frame(width: 16, height: 10)
-
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 7.8, weight: .bold))
-                                .foregroundStyle(Color.white.opacity(0.54))
-                        }
-                        .padding(.horizontal, 8.5)
-                        .frame(height: 22)
-                        .background(
-                            Capsule()
-                                .fill(Color.white.opacity(0.09))
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(Color.white.opacity(0.11), lineWidth: 0.5)
-                                )
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .help("\(track.sourceName) 열기")
-                }
-
-                MediaHeaderVolumePillView(
-                    hardware: hardware,
-                    tint: nowPlaying.track?.accent.color ?? Color.white.opacity(0.90),
-                    onInteractionChanged: model.setHardwareInteractionActive
-                )
-                .fixedSize(horizontal: true, vertical: false)
-            }
-
-        case .shelf:
-            HStack(spacing: 6) {
-                HStack(spacing: 2) {
-                    ForEach(ShelfSubMode.allCases) { mode in
-                        let isSelected = model.shelfSubMode == mode
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.15)) {
-                                model.shelfSubMode = mode
-                            }
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: mode == .files ? "tray.fill" : "doc.on.clipboard")
-                                    .font(.system(size: 9.5, weight: .semibold))
-                                Text(mode.rawValue)
-                                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
-                            }
-                            .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.55))
-                            .padding(.horizontal, 8)
-                            .frame(height: 20)
-                            .background(
-                                Capsule().fill(isSelected ? Color.white.opacity(0.18) : Color.clear)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(2)
-                .frame(height: 24)
-                .background(Capsule().fill(Color.white.opacity(0.07)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.09), lineWidth: 0.5))
-
-                if model.shelfSubMode == .files {
-                    if !shelf.items.isEmpty {
-                        Text("\(shelf.items.count)")
-                            .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.white.opacity(0.88))
-                            .padding(.horizontal, 5.5)
-                            .padding(.vertical, 1.5)
-                            .background(Capsule().fill(Color.white.opacity(0.12)))
-
-                        Button("비우기") {
-                            withAnimation(.easeOut(duration: 0.16)) {
-                                shelf.clearAll()
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 9.8, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.55))
-                    }
-                } else if settings.clipboardHistoryEnabled && !clipboard.isScreenLocked {
-                    Text("\(clipboard.items.count)")
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.white.opacity(0.88))
-                        .padding(.horizontal, 5.5)
-                        .padding(.vertical, 1.5)
-                        .background(Capsule().fill(Color.white.opacity(0.12)))
-
-                    Button(settings.clipboardHistoryPaused ? "재개" : "일시중지") {
-                        clipboard.togglePause()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 9.8, weight: .medium))
-                    .foregroundStyle(
-                        settings.clipboardHistoryPaused
-                            ? Color.orange
-                            : Color.white.opacity(0.62)
-                    )
-
-                    if !clipboard.items.isEmpty {
-                        Button("비우기") {
-                            clipboard.clearAll(includePinned: false)
-                        }
-                        .buttonStyle(.plain)
-                        .help("고정한 항목은 남깁니다")
-                        .font(.system(size: 9.8, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.52))
-                    }
-                }
-            }
-        }
-    }
-}
-
 struct ExpandedIslandView: View {
     let model: AppState
     let contentRevealProgress: CGFloat
-    @Namespace private var tabPillNamespace
-
-    private func tabBodyHeight(for tab: IslandExpandedTab) -> CGFloat {
-        max(120, NotchGeometry.contentHeight(for: tab) - 38)
-    }
 
     var body: some View {
-        VStack(spacing: 6) {
-            IslandExpandedHeaderBar(
-                model: model,
-                weather: model.weather,
-                timer: model.timer,
-                nowPlaying: model.nowPlaying,
-                hardware: model.hardware,
-                shelf: model.shelf,
-                clipboard: model.clipboard,
-                settings: model.settings,
-                tabNamespace: tabPillNamespace
-            )
-            .opacity(contentRevealProgress)
-            .padding(.top, 6)
+        VStack(spacing: 0) {
+            IslandHeaderView(model: model)
 
             ZStack(alignment: .top) {
                 switch model.activeTab {
                 case .home:
-                    HomeTabCardView(
-                        model: model,
-                        contentRevealProgress: contentRevealProgress
-                    )
-                    .frame(height: tabBodyHeight(for: .home), alignment: .top)
-                    .transition(.opacity)
+                    HomeTabCardView(model: model)
+                        .frame(height: NotchGeometry.contentHeight(for: .home), alignment: .top)
+                        .transition(IslandDesignTokens.contentTransition)
                 case .media:
                     MediaView(
                         model: model,
                         contentRevealProgress: contentRevealProgress
                     )
-                    .frame(height: tabBodyHeight(for: .media), alignment: .top)
-                    .transition(.opacity)
+                    .frame(height: NotchGeometry.contentHeight(for: .media), alignment: .top)
+                    .transition(IslandDesignTokens.contentTransition)
                 case .shelf:
                     ShelfTabView(
                         model: model,
                         shelf: model.shelf,
                         clipboard: model.clipboard,
                         settings: model.settings,
-                        contentRevealProgress: contentRevealProgress,
                         onDropURLs: model.handleDroppedURLs
                     )
-                    .frame(height: tabBodyHeight(for: .shelf), alignment: .top)
-                    .transition(.opacity)
+                    .frame(height: NotchGeometry.contentHeight(for: .shelf), alignment: .top)
+                    .transition(IslandDesignTokens.contentTransition)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .top)
@@ -661,5 +440,26 @@ struct PointingHandCursorModifier: ViewModifier {
 extension View {
     func pointingHandCursor() -> some View {
         modifier(PointingHandCursorModifier())
+    }
+}
+
+struct IslandCapsuleButton: View {
+    let title: String
+    let prominent: Bool
+    let height: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
+                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(Capsule().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }

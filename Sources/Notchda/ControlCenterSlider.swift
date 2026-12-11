@@ -66,7 +66,7 @@ struct ControlCenterSlider: View {
     private var surface: some View {
         GeometryReader { proxy in
             visualSurface(in: proxy.size)
-                .contentShape(RoundedRectangle(cornerRadius: isVertical ? 25 : 16, style: .continuous))
+                .contentShape(Capsule())
                 .gesture(dragGesture(in: proxy.size), including: state.isSupported ? .all : .none)
                 .background {
                     ScrollWheelStepView { steps in
@@ -108,16 +108,16 @@ struct ControlCenterSlider: View {
             height: isVertical ? size.height * shownFraction : size.height
         )
         let fillAlignment: Alignment = isVertical ? .bottom : .leading
-        let shape = RoundedRectangle(cornerRadius: isVertical ? 25 : 16, style: .continuous)
+        let shape = Capsule()
 
         return ZStack {
-            shape.fill(Color.white.opacity(isHovered || isDragging ? 0.16 : 0.105))
+            shape.fill(isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
 
-            surfaceContent(tint: Color.white.opacity(state.isSupported ? 0.83 : 0.35))
+            surfaceContent(tint: state.isSupported ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText)
 
             // Contrast follows the actual filled region as it passes over the centered icon.
             ZStack {
-                Color.white.opacity(0.94)
+                IslandDesignTokens.primaryText
                 surfaceContent(tint: Color.black.opacity(0.84))
             }
             .frame(width: size.width, height: size.height)
@@ -132,16 +132,16 @@ struct ControlCenterSlider: View {
         .clipShape(shape)
         .overlay {
             shape.strokeBorder(
-                Color.white.opacity(isKeyboardFocused ? 0.42 : (isHovered ? 0.15 : 0.055)),
-                lineWidth: isKeyboardFocused ? 1.2 : 0.6
+                isKeyboardFocused ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.hairline,
+                lineWidth: isKeyboardFocused ? 1 : IslandDesignTokens.hairlineWidth
             )
         }
-        .overlay(alignment: .topTrailing) {
+        .overlay(alignment: isVertical ? .top : .trailing) {
             if state.lastWriteFailed {
                 Image(systemName: "exclamationmark.circle.fill")
-                    .font(.system(size: 10))
+                    .font(.system(size: IslandDesignTokens.captionSize))
                     .foregroundStyle(Color.orange)
-                    .padding(8)
+                    .padding(isVertical ? 10 : 8)
             }
         }
         .animation(isDragging ? nil : motion, value: shownFraction)
@@ -163,10 +163,9 @@ struct ControlCenterSlider: View {
 
     private func surfaceContent(tint: Color) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: isVertical ? 24 : 18, weight: .medium))
+            .font(.system(size: isVertical ? 20 : 13, weight: .medium))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(tint)
-            .frame(width: 30, height: 30)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 

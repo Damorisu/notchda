@@ -1,361 +1,219 @@
 import AppKit
 import SwiftUI
 
-struct WeatherHeaderPillView: View {
-    let weather: WeatherService
-    let onOpen: () -> Void
-
-    var body: some View {
-        let snapshot = weather.snapshot
-        Button(action: onOpen) {
-            HStack(spacing: 5) {
-                Image(systemName: snapshot.conditionSymbol)
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(snapshot.conditionTint)
-
-                Text(snapshot.isAvailable ? "\(snapshot.temperature)°" : "--°")
-                    .font(.system(size: 11.5, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.white)
-
-                if snapshot.isAvailable {
-                    Text(snapshot.conditionText)
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.86))
-                        .lineLimit(1)
-
-                    if !snapshot.locationName.isEmpty {
-                        Text("· \(snapshot.locationName)")
-                            .font(.system(size: 9.8, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.58))
-                            .lineLimit(1)
-                    }
-
-                    Text("↑\(snapshot.highTemperature)° ↓\(snapshot.lowTemperature)°")
-                        .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.white.opacity(0.48))
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, 9)
-            .frame(height: 24)
-            .background(
-                Capsule()
-                    .fill(Color.white.opacity(0.06))
-                    .overlay(
-                        Capsule().stroke(Color.white.opacity(0.09), lineWidth: 0.6)
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-        .pointingHandCursor()
-        .help("날씨 앱 열기")
-        .accessibilityLabel(snapshot.isAvailable
-            ? "\(snapshot.locationName) 날씨 \(snapshot.temperature)도 \(snapshot.conditionText)"
-            : "날씨 정보 없음")
-    }
-}
-
 struct CalendarSpotlightView: View {
     let calendar: CalendarService
     let onOpen: () -> Void
 
+    private static let eventRowHeight: CGFloat = 20
+    private static let visibleEventRows: CGFloat = 2
+    private static let todayRed = Color(red: 1.0, green: 0.42, blue: 0.40)
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // 1. Header with week range & prev / today / next navigation (full width inside card)
-            HStack(spacing: 4) {
-                Button(action: onOpen) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "calendar")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color(red: 1.0, green: 0.36, blue: 0.36))
-                        Text(calendar.weekHeaderTitle)
-                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.94))
-                            .lineLimit(1)
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            weekStrip
+            events
+                .frame(
+                    height: Self.eventRowHeight * Self.visibleEventRows + 4,
+                    alignment: .top
+                )
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .islandCard()
+    }
+
+    private var header: some View {
+        HStack(spacing: 4) {
+            Button(action: onOpen) {
+                Text(calendar.weekHeaderTitle)
+                    .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
+                    .foregroundStyle(IslandDesignTokens.primaryText)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .help("캘린더 열기")
+
+            Spacer(minLength: 4)
+
+            navButton(symbol: "chevron.left", help: "이전 주") { calendar.moveWeek(by: -1) }
+
+            Button {
+                calendar.jumpToToday()
+            } label: {
+                Text("오늘")
+                    .font(.system(size: IslandDesignTokens.captionSize, weight: .semibold))
+                    .foregroundStyle(
+                        calendar.isCurrentWeekDisplayed ? IslandDesignTokens.secondaryText : Color.black
+                    )
+                    .padding(.horizontal, 7)
+                    .frame(height: 18)
+                    .background(
+                        Capsule().fill(
+                            calendar.isCurrentWeekDisplayed
+                                ? IslandDesignTokens.controlFill
+                                : IslandDesignTokens.primaryText
+                        )
+                    )
+            }
+            .buttonStyle(.plain)
+            .help("오늘로 이동")
+
+            navButton(symbol: "chevron.right", help: "다음 주") { calendar.moveWeek(by: 1) }
+        }
+        .frame(height: 18)
+    }
+
+    private func navButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: IslandDesignTokens.captionSize - 1, weight: .bold))
+                .foregroundStyle(IslandDesignTokens.secondaryText)
+                .frame(width: 18, height: 18)
+                .background(Circle().fill(IslandDesignTokens.controlFill))
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    /// Always visible, even when Calendar access is denied.
+    private var weekStrip: some View {
+        HStack(spacing: 2) {
+            ForEach(calendar.weekDays) { day in
+                Button {
+                    withAnimation(IslandDesignTokens.spring) {
+                        calendar.selectDate(day.date)
                     }
+                } label: {
+                    VStack(spacing: 1) {
+                        Text(day.weekdaySymbol)
+                            .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
+                            .foregroundStyle(
+                                day.isSelected ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText
+                            )
+
+                        Text("\(day.dayNumber)")
+                            .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(dayNumberColor(for: day))
+
+                        Circle()
+                            .fill(eventDotColor(for: day))
+                            .frame(width: 3.5, height: 3.5)
+                            .opacity(day.hasEvents ? 1 : 0)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .background {
+                        if day.isSelected {
+                            RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
+                                .fill(IslandDesignTokens.selectedFill)
+                        }
+                    }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help("캘린더 앱 열기")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var events: some View {
+        if calendar.authorizationDenied {
+            messageRow(symbol: "lock", text: "캘린더 권한 필요")
+        } else if calendar.selectedDateEvents.isEmpty {
+            messageRow(symbol: "checkmark", text: "일정 없음")
+        } else {
+            let dayEvents = calendar.selectedDateEvents
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(dayEvents) { event in
+                        eventRow(event)
+                    }
+                }
+            }
+        }
+    }
+
+    private func messageRow(symbol: String, text: String) -> some View {
+        Button(action: onOpen) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.system(size: IslandDesignTokens.captionSize, weight: .semibold))
+                Text(text)
+                    .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(IslandDesignTokens.tertiaryText)
+            .padding(.horizontal, 8)
+            .frame(height: Self.eventRowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func eventRow(_ event: CalendarEventItem) -> some View {
+        Button(action: onOpen) {
+            HStack(spacing: 6) {
+                Capsule()
+                    .fill(Color(nsColor: event.calendarColor))
+                    .frame(width: 3, height: 11)
+
+                Text(event.title)
+                    .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
+                    .foregroundStyle(IslandDesignTokens.primaryText)
+                    .lineLimit(1)
 
                 Spacer(minLength: 4)
 
-                HStack(spacing: 3) {
-                    Button {
-                        calendar.moveWeek(by: -1)
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.78))
-                            .frame(width: 18, height: 17)
-                            .background(Capsule().fill(Color.white.opacity(0.09)))
-                    }
-                    .buttonStyle(.plain)
-                    .help("이전 주")
-
-                    Button {
-                        calendar.jumpToToday()
-                    } label: {
-                        Text("오늘")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(
-                                calendar.isCurrentWeekDisplayed
-                                    ? Color.white.opacity(0.75)
-                                    : Color.black
-                            )
-                            .padding(.horizontal, 6)
-                            .frame(height: 17)
-                            .background(
-                                Capsule().fill(
-                                    calendar.isCurrentWeekDisplayed
-                                        ? Color.white.opacity(0.09)
-                                        : Color.white.opacity(0.92)
-                                )
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .help("오늘로 이동")
-
-                    Button {
-                        calendar.moveWeek(by: 1)
-                    } label: {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 8.5, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.78))
-                            .frame(width: 18, height: 17)
-                            .background(Capsule().fill(Color.white.opacity(0.09)))
-                    }
-                    .buttonStyle(.plain)
-                    .help("다음 주")
-                }
-            }
-            .frame(height: 18)
-
-            // 2. 7-day horizontal weekly strip (always visible even if Calendar permission is denied)
-            HStack(spacing: 3) {
-                ForEach(calendar.weekDays) { day in
-                    Button {
-                        withAnimation(.easeOut(duration: 0.14)) {
-                            calendar.selectDate(day.date)
-                        }
-                    } label: {
-                        VStack(spacing: 1.5) {
-                            Text(day.weekdaySymbol)
-                                .font(.system(size: 8.5, weight: day.isToday || day.isSelected ? .bold : .medium))
-                                .foregroundStyle(weekdayColor(for: day))
-
-                            Text("\(day.dayNumber)")
-                                .font(.system(size: 10.5, weight: day.isSelected || day.isToday ? .bold : .semibold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(dayNumberColor(for: day))
-
-                            Circle()
-                                .fill(eventDotColor(for: day))
-                                .frame(width: 3.8, height: 3.8)
-                                .opacity(day.hasEvents ? 1.0 : 0.0)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 3)
-                        .background(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(dayBackgroundColor(for: day))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(dayBorderColor(for: day), lineWidth: 0.7)
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .frame(height: 38)
-
-            // 3. Selected date events or permission prompt
-            if calendar.authorizationDenied {
-                Button(action: onOpen) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.circle")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.white.opacity(0.58))
-                        Text("캘린더 권한 필요 · 설정 열기")
-                            .font(.system(size: 9.8, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.80))
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                            .fill(Color.white.opacity(0.05))
-                    )
-                }
-                .buttonStyle(.plain)
-            } else if calendar.selectedDateEvents.isEmpty {
-                Button(action: onOpen) {
-                    HStack(spacing: 5) {
-                        Image(systemName: "checkmark.circle")
-                            .font(.system(size: 10))
-                            .foregroundStyle(Color.white.opacity(0.42))
-                        Text("선택한 날짜에 예정된 일정 없음")
-                            .font(.system(size: 9.8, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.65))
-                            .lineLimit(1)
-                        Spacer(minLength: 2)
-                    }
-                    .padding(.horizontal, 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                            .fill(Color.white.opacity(0.04))
-                    )
-                }
-                .buttonStyle(.plain)
-            } else {
-                let dayEvents = calendar.selectedDateEvents
-                ScrollView(.vertical, showsIndicators: dayEvents.count >= 3) {
-                    VStack(alignment: .leading, spacing: 2.5) {
-                        ForEach(dayEvents) { event in
-                            eventRowView(event: event, totalCount: dayEvents.count)
-                        }
-                    }
-                    .padding(.trailing, dayEvents.count >= 3 ? 4 : 0)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6.5)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(
-            RoundedRectangle(cornerRadius: IslandDesignTokens.cardCornerRadius, style: .continuous)
-                .fill(Color.white.opacity(IslandDesignTokens.cardFillOpacity))
-                .overlay(
-                    RoundedRectangle(cornerRadius: IslandDesignTokens.cardCornerRadius, style: .continuous)
-                        .stroke(Color.white.opacity(IslandDesignTokens.cardStrokeOpacity), lineWidth: 0.6)
-                )
-        )
-    }
-
-    private func eventRowView(event: CalendarEventItem, totalCount: Int) -> some View {
-        let rowHeight: CGFloat = {
-            if totalCount == 1 { return 42 }
-            if totalCount == 2 { return 23 }
-            return 19.5
-        }()
-        return Button(action: onOpen) {
-            HStack(spacing: 5) {
-                Capsule()
-                    .fill(Color(nsColor: event.calendarColor))
-                    .frame(width: 2.8, height: 12)
-
-                if event.isAllDay {
-                    Text("종일")
-                        .font(.system(size: 8.2, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.88))
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 0.5)
-                        .background(Capsule().fill(Color.white.opacity(0.14)))
-                }
-
-                Text(event.title)
-                    .font(.system(size: 9.8, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.94))
-                    .lineLimit(1)
-
-                Spacer(minLength: 3)
-
                 Text(calendar.formattedTimeRange(for: event, on: calendar.selectedDate))
-                    .font(.system(size: 8.8, weight: .medium, design: .rounded))
+                    .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(Color.white.opacity(0.58))
+                    .foregroundStyle(IslandDesignTokens.secondaryText)
                     .lineLimit(1)
             }
-            .padding(.horizontal, 6.5)
-            .frame(height: rowHeight)
+            .padding(.horizontal, 7)
+            .frame(height: Self.eventRowHeight)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                    .fill(Color.white.opacity(0.05))
+                RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
+                    .fill(IslandDesignTokens.cardFill)
             )
         }
         .buttonStyle(.plain)
     }
 
-    private func weekdayColor(for day: CalendarWeekDay) -> Color {
-        if day.isSelected && day.isToday {
-            return Color.white.opacity(0.96)
-        }
-        if day.isSelected {
-            return Color.white.opacity(0.94)
-        }
-        if day.isToday {
-            return Color(red: 1.0, green: 0.44, blue: 0.44)
-        }
-        return Color.white.opacity(0.50)
-    }
-
     private func dayNumberColor(for day: CalendarWeekDay) -> Color {
-        if day.isSelected {
-            return Color.white
-        }
-        if day.isToday {
-            return Color(red: 1.0, green: 0.44, blue: 0.44)
-        }
-        return Color.white.opacity(0.86)
-    }
-
-    private func dayBackgroundColor(for day: CalendarWeekDay) -> Color {
-        if day.isSelected && day.isToday {
-            return Color(red: 0.92, green: 0.26, blue: 0.26).opacity(0.85)
-        }
-        if day.isSelected {
-            return Color.white.opacity(0.20)
-        }
-        if day.isToday {
-            return Color(red: 1.0, green: 0.32, blue: 0.32).opacity(0.12)
-        }
-        return Color.white.opacity(0.04)
-    }
-
-    private func dayBorderColor(for day: CalendarWeekDay) -> Color {
-        if day.isSelected {
-            return Color.white.opacity(0.35)
-        }
-        if day.isToday {
-            return Color(red: 1.0, green: 0.38, blue: 0.38).opacity(0.52)
-        }
-        return Color.white.opacity(0.06)
+        if day.isToday { return Self.todayRed }
+        return day.isSelected ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText
     }
 
     private func eventDotColor(for day: CalendarWeekDay) -> Color {
-        if day.isSelected && day.isToday {
-            return Color.white
-        }
         if let firstColor = day.eventColors.first {
             return Color(nsColor: firstColor)
         }
-        return Color(red: 0.45, green: 0.84, blue: 1.0)
+        return IslandDesignTokens.secondaryText
     }
 }
 
 struct HomeTabCardView: View {
     let model: AppState
-    let contentRevealProgress: CGFloat
+
+    private static let timerRowHeight: CGFloat = 80
+    private static let quickSettingsWidth: CGFloat = 128
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(spacing: 8) {
+        HStack(alignment: .top, spacing: IslandDesignTokens.spacing) {
+            VStack(spacing: IslandDesignTokens.spacing) {
                 CalendarSpotlightView(
                     calendar: model.calendar,
                     onOpen: model.openCalendarApp
                 )
-                .frame(height: 126)
 
                 HomeTimerBarView(timer: model.timer)
-                    .frame(height: 104)
+                    .frame(height: Self.timerRowHeight)
             }
             .frame(maxWidth: .infinity)
 
@@ -364,10 +222,11 @@ struct HomeTabCardView: View {
                 settings: model.settings,
                 onInteractionChanged: model.setHardwareInteractionActive
             )
-            .frame(width: 142, height: 238)
+            .frame(width: Self.quickSettingsWidth)
         }
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
-        .padding(.bottom, 14)
+        .padding(.top, IslandDesignTokens.bodyTopInset)
+        .padding(.bottom, IslandDesignTokens.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
@@ -376,9 +235,12 @@ struct HomeTimerBarView: View {
     let timer: TimerService
     @FocusState private var isTimeFieldFocused: Bool
 
+    private static let dialSize: CGFloat = 64
+    private static let buttonHeight: CGFloat = 28
+    private static let presets: [TimerService.Preset] = [.fiveMin, .tenMin, .twentyFiveMin]
+
     var body: some View {
-        HStack(spacing: 8) {
-            // 1. 88x88pt Interactive Circular Timer Dial with center mm:ss readout & inline TextField
+        HStack(spacing: 10) {
             CircularTimerDialView(
                 timer: timer,
                 tint: statusColor,
@@ -388,25 +250,24 @@ struct HomeTimerBarView: View {
                     isTimeFieldFocused = true
                 }
             )
-            .frame(
-                width: IslandDesignTokens.circularDialSize,
-                height: IslandDesignTokens.circularDialSize
-            )
+            .frame(width: Self.dialSize, height: Self.dialSize)
 
-            // 2. Right-side compact controls (Presets / Step / Start / Inline Edit Commit)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(spacing: IslandDesignTokens.spacing) {
                 if timer.isEditingTimeText {
-                    inlineTimeEditorControls
+                    editingControls
                 } else {
-                    standardTimerSideControls
+                    standardControls
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
+        .padding(IslandDesignTokens.spacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(timerBarBackground)
+        .islandCard(
+            stroke: timer.isInFinalTenSeconds
+                ? IslandDesignTokens.urgentTint.opacity(0.48)
+                : IslandDesignTokens.hairline
+        )
         .onDisappear {
             // A lingering edit or drag would keep blocking auto-collapse.
             if timer.isDraggingDial { timer.endDialInteraction(commit: false) }
@@ -414,199 +275,106 @@ struct HomeTimerBarView: View {
         }
     }
 
-    private var timerBarBackground: some View {
-        let borderColor: Color = timer.isInFinalTenSeconds
-            ? Color(red: 1.0, green: 0.62, blue: 0.22).opacity(0.48)
-            : Color.white.opacity(IslandDesignTokens.cardStrokeOpacity)
-        return RoundedRectangle(cornerRadius: IslandDesignTokens.cardCornerRadius, style: .continuous)
-            .fill(Color.white.opacity(IslandDesignTokens.cardFillOpacity))
-            .overlay(
-                RoundedRectangle(cornerRadius: IslandDesignTokens.cardCornerRadius, style: .continuous)
-                    .stroke(borderColor, lineWidth: 0.6)
-            )
-    }
-
-    private var inlineTimeEditorControls: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text("시간 직접 입력")
-                .font(.system(size: 9.5, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.75))
-
-            Button {
+    @ViewBuilder
+    private var editingControls: some View {
+        HStack(spacing: 6) {
+            capsuleButton("적용", prominent: true) {
                 if timer.commitTimeTextEditing() {
                     isTimeFieldFocused = false
                 }
-            } label: {
-                Text("적용")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Color.black)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 24)
-                    .background(Capsule().fill(Color.white.opacity(0.94)))
             }
-            .buttonStyle(.plain)
-
-            Button {
+            capsuleButton("취소", prominent: false) {
                 timer.cancelTimeTextEditing()
                 isTimeFieldFocused = false
-            } label: {
-                Text("취소")
-                    .font(.system(size: 9.8, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 22)
-                    .background(Capsule().fill(Color.white.opacity(0.11)))
-            }
-            .buttonStyle(.plain)
-
-            if let error = timer.timeInputError {
-                Text(error)
-                    .font(.system(size: 8.5, weight: .medium))
-                    .foregroundStyle(Color.orange)
-                    .lineLimit(2)
             }
         }
-        .onAppear {
-            isTimeFieldFocused = true
-        }
+        Text(timer.timeInputError ?? "mm:ss 입력")
+            .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
+            .foregroundStyle(timer.timeInputError == nil ? IslandDesignTokens.tertiaryText : Color.orange)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.buttonHeight)
+            .onAppear { isTimeFieldFocused = true }
     }
 
     @ViewBuilder
-    private var standardTimerSideControls: some View {
+    private var standardControls: some View {
         switch timer.phase {
         case .idle:
-            // Primary Start + +/- step row
-            HStack(spacing: 4) {
-                Button {
-                    timer.start()
-                } label: {
-                    Text("시작")
-                        .font(.system(size: 10.2, weight: .semibold))
-                        .foregroundStyle(Color.black)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 24)
-                        .background(Capsule().fill(Color.white.opacity(0.94)))
-                }
-                .buttonStyle(.plain)
-
-                stepAdjustPair
+            HStack(spacing: 6) {
+                capsuleButton("시작", prominent: true) { timer.start() }
+                stepButtons
             }
-
-            // 2x2 Preset grid
-            VStack(spacing: 4) {
-                HStack(spacing: 4) {
-                    presetChipButton(for: .oneMin)
-                    presetChipButton(for: .fiveMin)
-                }
-                HStack(spacing: 4) {
-                    presetChipButton(for: .tenMin)
-                    presetChipButton(for: .twentyFiveMin)
+            HStack(spacing: 6) {
+                ForEach(Self.presets) { preset in
+                    presetButton(preset)
                 }
             }
 
-        case .running:
-            timerActionButton("일시정지", prominent: true) {
-                timer.pause()
-            }
-            HStack(spacing: 4) {
-                timerActionButton("재시작", prominent: false) {
-                    timer.restart()
+        case .running, .paused:
+            let isRunning = timer.phase == .running
+            HStack(spacing: 6) {
+                capsuleButton(isRunning ? "일시정지" : "재개", prominent: true) {
+                    if isRunning { timer.pause() } else { timer.resume() }
                 }
-                timerActionButton("취소", prominent: false) {
-                    timer.cancel()
-                }
+                capsuleButton("취소", prominent: false) { timer.cancel() }
             }
-            HStack(spacing: 4) {
-                Text("1분 조절")
-                    .font(.system(size: 8.8, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.52))
-                Spacer(minLength: 0)
-                stepAdjustPair
-            }
-
-        case .paused:
-            timerActionButton("재개", prominent: true) {
-                timer.resume()
-            }
-            HStack(spacing: 4) {
-                timerActionButton("재시작", prominent: false) {
-                    timer.restart()
-                }
-                timerActionButton("취소", prominent: false) {
-                    timer.cancel()
-                }
-            }
-            HStack(spacing: 4) {
-                Text("일시정지됨")
-                    .font(.system(size: 8.8, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.52))
-                Spacer(minLength: 0)
-                stepAdjustPair
+            HStack(spacing: 6) {
+                capsuleButton("재시작", prominent: false) { timer.restart() }
+                stepButtons
             }
 
         case .completed:
-            timerActionButton("확인", prominent: true) {
-                timer.dismissCompleted()
-            }
-            timerActionButton("다시 시작", prominent: false) {
-                timer.restart()
-            }
+            capsuleButton("확인", prominent: true) { timer.dismissCompleted() }
+            capsuleButton("다시 시작", prominent: false) { timer.restart() }
         }
     }
 
-    private var stepAdjustPair: some View {
-        HStack(spacing: 2) {
-            Button {
-                timer.stepDuration(by: -1)
-            } label: {
-                Image(systemName: "minus")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .frame(width: 18, height: 22)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.white.opacity(0.10))
-                    )
-            }
-            .buttonStyle(.plain)
-            .help("시간 감소")
-
-            Button {
-                timer.stepDuration(by: 1)
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .frame(width: 18, height: 22)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.white.opacity(0.10))
-                    )
-            }
-            .buttonStyle(.plain)
-            .help("시간 증가")
+    private var stepButtons: some View {
+        HStack(spacing: 6) {
+            stepButton(symbol: "minus", help: "1분 줄이기") { timer.stepDuration(by: -1) }
+            stepButton(symbol: "plus", help: "1분 늘리기") { timer.stepDuration(by: 1) }
         }
     }
 
-    private func presetChipButton(for preset: TimerService.Preset) -> some View {
-        let isCurrentPreset = abs(timer.configuredDuration - preset.seconds) < 0.5
-        let weight: Font.Weight = isCurrentPreset ? .semibold : .medium
-        let textColor: Color = isCurrentPreset ? Color.white : Color.white.opacity(0.78)
-        let fillOpacity: Double = isCurrentPreset ? 0.18 : 0.08
+    private func stepButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: IslandDesignTokens.captionSize, weight: .bold))
+                .foregroundStyle(IslandDesignTokens.primaryText)
+                .frame(width: Self.buttonHeight, height: Self.buttonHeight)
+                .background(Circle().fill(IslandDesignTokens.controlFill))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func presetButton(_ preset: TimerService.Preset) -> some View {
+        let isCurrent = abs(timer.configuredDuration - preset.seconds) < 0.5
         return Button {
             timer.applyConfiguredDuration(preset.seconds, startIfIdle: true)
         } label: {
             Text(preset.title)
-                .font(.system(size: 9.5, weight: weight, design: .rounded))
-                .foregroundStyle(textColor)
+                .font(.system(size: IslandDesignTokens.labelSize, weight: isCurrent ? .semibold : .medium))
+                .monospacedDigit()
+                .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
                 .frame(maxWidth: .infinity)
-                .frame(height: 22)
+                .frame(height: Self.buttonHeight)
                 .background(
-                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
-                        .fill(Color.white.opacity(fillOpacity))
+                    Capsule().fill(isCurrent ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
                 )
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    private func capsuleButton(
+        _ title: String,
+        prominent: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        IslandCapsuleButton(title: title, prominent: prominent, height: Self.buttonHeight, action: action)
     }
 
     private var statusColor: Color {
@@ -614,35 +382,17 @@ struct HomeTimerBarView: View {
             return Color(red: 1.0, green: 0.45, blue: 0.28)
         }
         if timer.isInFinalTenSeconds {
-            return Color(red: 1.0, green: 0.62, blue: 0.22)
+            return IslandDesignTokens.urgentTint
         }
-        if timer.phase == .paused {
-            return Color.white.opacity(0.65)
+        if timer.phase == .running {
+            return Color(red: 0.45, green: 0.84, blue: 1.0)
         }
-        return Color(red: 0.45, green: 0.84, blue: 1.0)
-    }
-
-    private func timerActionButton(
-        _ title: String,
-        prominent: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 9.8, weight: .semibold))
-                .foregroundStyle(prominent ? Color.black : Color.white.opacity(0.88))
-                .frame(maxWidth: .infinity)
-                .frame(height: prominent ? 24 : 22)
-                .background(
-                    Capsule().fill(prominent ? Color.white.opacity(0.94) : Color.white.opacity(0.11))
-                )
-        }
-        .buttonStyle(.plain)
+        return IslandDesignTokens.primaryText
     }
 }
 
-/// Interactive 88x88pt 60-minute circular timer dial with continuous signed-angle delta tracking
-/// (no 0°/360° wrap-around jump) and center `mm:ss` countdown / inline `TextField` editing.
+/// Interactive 60-minute circular timer dial with continuous signed-angle delta tracking
+/// (no 0°/360° wrap-around jump) and a center `mm:ss` readout / inline `TextField`.
 struct CircularTimerDialView: View {
     @Bindable var timer: TimerService
     let tint: Color
@@ -653,19 +403,21 @@ struct CircularTimerDialView: View {
         GeometryReader { proxy in
             let size = min(proxy.size.width, proxy.size.height)
             let center = CGPoint(x: size / 2, y: size / 2)
-            let radius = (size - 10) / 2
+            let ringWidth: CGFloat = 4
+            let thumbSize: CGFloat = timer.isDraggingDial ? 9 : 8
+            let radius = (size - 9) / 2
             let fraction = timer.dialNormalizedFraction
             let angleRadians = (-Double.pi / 2.0) + (2.0 * Double.pi * fraction)
             let thumbX = center.x + radius * CGFloat(cos(angleRadians))
             let thumbY = center.y + radius * CGFloat(sin(angleRadians))
 
             ZStack {
-                // 12 5-minute tick marks around the inner bezel
+                // 12 five-minute ticks inside the ring
                 ForEach(0..<12, id: \.self) { index in
                     let tickAngle = Double(index) * (Double.pi / 6.0)
                     let isMajor = index % 3 == 0
-                    let innerR = radius - (isMajor ? 6.5 : 5.0)
-                    let outerR = radius - 2.5
+                    let innerR = radius - (isMajor ? 6 : 5)
+                    let outerR = radius - 3
                     Path { path in
                         path.move(
                             to: CGPoint(
@@ -680,88 +432,70 @@ struct CircularTimerDialView: View {
                             )
                         )
                     }
-                    .stroke(Color.white.opacity(isMajor ? 0.34 : 0.16), lineWidth: isMajor ? 1.1 : 0.8)
+                    .stroke(
+                        isMajor ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.subtleBorder,
+                        lineWidth: isMajor ? 1 : 0.75
+                    )
                 }
 
                 // Track ring
                 Circle()
-                    .stroke(Color.white.opacity(0.13), lineWidth: 4.5)
+                    .stroke(IslandDesignTokens.controlFill, lineWidth: ringWidth)
                     .frame(width: radius * 2, height: radius * 2)
 
                 // Active clockwise arc (0...60 min = 0...1 turn)
                 Circle()
                     .trim(from: 0, to: max(0.015, CGFloat(fraction)))
-                    .stroke(
-                        tint,
-                        style: StrokeStyle(lineWidth: 4.5, lineCap: .round)
-                    )
+                    .stroke(tint, style: StrokeStyle(lineWidth: ringWidth, lineCap: .round))
                     .frame(width: radius * 2, height: radius * 2)
                     .rotationEffect(.degrees(-90))
 
                 // Draggable thumb on circumference
                 Circle()
-                    .fill(Color.white)
-                    .frame(width: timer.isDraggingDial ? 10 : 8.5, height: timer.isDraggingDial ? 10 : 8.5)
-                    .shadow(color: tint.opacity(0.75), radius: 3.5)
+                    .fill(IslandDesignTokens.primaryText)
+                    .frame(width: thumbSize, height: thumbSize)
                     .position(x: thumbX, y: thumbY)
 
                 // Center mm:ss readout or inline TextField inside the ring
                 if timer.isEditingTimeText {
-                    VStack(spacing: 1) {
-                        TextField("05:00", text: $timer.timeInputText)
-                            .textFieldStyle(.plain)
-                            .multilineTextAlignment(.center)
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(Color.white)
-                            .frame(width: 54)
-                            .padding(.vertical, 2)
-                            .background(
-                                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                    .fill(Color.white.opacity(0.14))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                            .strokeBorder(tint.opacity(0.85), lineWidth: 1.0)
-                                    )
-                            )
-                            .focused(isTimeFieldFocused)
-                            .onSubmit {
-                                if timer.commitTimeTextEditing() {
-                                    isTimeFieldFocused.wrappedValue = false
-                                }
-                            }
-                            .onExitCommand {
-                                timer.cancelTimeTextEditing()
+                    TextField("05:00", text: $timer.timeInputText)
+                        .textFieldStyle(.plain)
+                        .multilineTextAlignment(.center)
+                        .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(IslandDesignTokens.primaryText)
+                        .frame(width: 38, height: 18)
+                        .background(
+                            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(IslandDesignTokens.controlFill)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                        .strokeBorder(IslandDesignTokens.emphasizedBorder, lineWidth: 1)
+                                )
+                        )
+                        .focused(isTimeFieldFocused)
+                        .onSubmit {
+                            if timer.commitTimeTextEditing() {
                                 isTimeFieldFocused.wrappedValue = false
                             }
-
-                        Text("mm:ss")
-                            .font(.system(size: 7.8, weight: .medium, design: .rounded))
-                            .foregroundStyle(tint.opacity(0.90))
-                    }
+                        }
+                        .onExitCommand {
+                            timer.cancelTimeTextEditing()
+                            isTimeFieldFocused.wrappedValue = false
+                        }
                 } else {
                     Button(action: onCenterTap) {
-                        VStack(spacing: 1) {
-                            Text(timer.phase == .completed ? "완료" : timer.formattedDialReadout)
-                                .font(.system(size: 13.5, weight: .bold, design: .rounded))
-                                .monospacedDigit()
-                                .foregroundStyle(timer.isDraggingDial ? tint : Color.white.opacity(0.96))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-
-                            Text(centerSubtitle)
-                                .font(.system(size: 8.2, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.48))
-                                .lineLimit(1)
-                        }
-                        .frame(width: radius * 1.45, height: radius * 1.45)
-                        .background(
-                            Circle()
-                                .fill(Color.white.opacity(timer.isDraggingDial ? 0.08 : 0.035))
-                        )
+                        Text(timer.phase == .completed ? "완료" : timer.formattedDialReadout)
+                            .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(timer.isDraggingDial ? tint : IslandDesignTokens.primaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                            .frame(width: radius * 1.3, height: radius * 1.3)
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("클릭하여 시간(mm:ss) 직접 입력 · 원형 테두리를 드래그해 시간 조절")
+                    .help("클릭해 시간 입력 · 테두리를 드래그해 조절")
                 }
             }
             .frame(width: size, height: size)
@@ -793,22 +527,6 @@ struct CircularTimerDialView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel("원형 타이머 다이얼 \(timer.formattedDialReadout)")
     }
-
-    private var centerSubtitle: String {
-        if timer.isDraggingDial {
-            return "다이얼 조절"
-        }
-        switch timer.phase {
-        case .idle:
-            return "탭해 입력"
-        case .running:
-            return "진행 중"
-        case .paused:
-            return "일시정지"
-        case .completed:
-            return "종료됨"
-        }
-    }
 }
 
 struct HomeQuickSettingsView: View {
@@ -816,9 +534,11 @@ struct HomeQuickSettingsView: View {
     let settings: AppSettings
     let onInteractionChanged: (Bool) -> Void
 
+    private static let keyboardBarHeight: CGFloat = 2 * (IslandDesignTokens.shellBottomRadius - IslandDesignTokens.contentInset)
+
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        VStack(spacing: IslandDesignTokens.spacing) {
+            HStack(spacing: IslandDesignTokens.spacing) {
                 ControlCenterSlider(
                     title: "음량",
                     symbol: hardware.audioOutput.speakerSymbol,
@@ -842,8 +562,9 @@ struct HomeQuickSettingsView: View {
                     onInteractionChanged: onInteractionChanged
                 )
             }
-            .frame(height: 164)
+            .frame(maxHeight: .infinity)
 
+            // A capsule this tall is concentric with the shell's bottom corner.
             ControlCenterSlider(
                 title: "키보드 밝기",
                 symbol: "light.max",
@@ -855,7 +576,7 @@ struct HomeQuickSettingsView: View {
                 onOpenSettings: hardware.openKeyboardSettings,
                 onInteractionChanged: onInteractionChanged
             )
-            .frame(height: 66)
+            .frame(height: Self.keyboardBarHeight)
         }
     }
 }

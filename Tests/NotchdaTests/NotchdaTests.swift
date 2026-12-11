@@ -65,7 +65,7 @@ import Testing
         #expect(idleFrame.midX == playingFrame.midX)
         #expect(idleFrame.minX - playingFrame.minX == 35)
         #expect(playingFrame.maxX - idleFrame.maxX == 35)
-        #expect(geometry.contentTopInset(for: .expanded) == 32)
+        #expect(geometry.headerHeight == 32)
     }
 
     @Test func testUsesFourteenInchFallbackWhenAuxiliaryAreasTemporarilyDisappear() {
@@ -94,10 +94,158 @@ import Testing
         let mediaSize = geometry.size(for: .expanded, activeTab: .media)
         let shelfSize = geometry.size(for: .expanded, activeTab: .shelf)
 
-        #expect(homeSize == NSSize(width: 480, height: 34 + 290))
-        #expect(mediaSize == NSSize(width: 480, height: 34 + 190))
-        #expect(shelfSize == NSSize(width: 480, height: 34 + 236))
+        #expect(homeSize == NSSize(width: 480, height: 34 + 238))
+        #expect(mediaSize == NSSize(width: 480, height: 34 + 156))
+        #expect(shelfSize == NSSize(width: 480, height: 34 + 214))
         #expect(mediaSize.height < homeSize.height)
+    }
+
+    @Test func testHeaderBandFollowsTheNotchOrFallsBackToThirtyPoints() {
+        let notched = NotchGeometry.calculate(
+            screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
+            safeTop: 34,
+            auxiliaryLeft: nil,
+            auxiliaryRight: nil
+        )
+        let notchless = NotchGeometry.calculate(
+            screenFrame: NSRect(x: 0, y: 0, width: 1_920, height: 1_080),
+            safeTop: 0,
+            auxiliaryLeft: nil,
+            auxiliaryRight: nil
+        )
+
+        #expect(notched.headerHeight == 34)
+        #expect(notchless.headerHeight == 30)
+        for tab in IslandExpandedTab.allCases {
+            let body = NotchGeometry.contentHeight(for: tab)
+            #expect(notched.size(for: .expanded, activeTab: tab).height == 34 + body)
+            #expect(notchless.size(for: .expanded, activeTab: tab).height == 30 + body)
+        }
+    }
+
+    @Test func testHeaderEarsStayClearOfTheCameraCutout() {
+        let inset = IslandDesignTokens.horizontalInset
+        let width = NotchGeometry.expandedWidth
+        for (notchWidth, notchHeight) in [(CGFloat(192), CGFloat(34)), (185, 32)] {
+            let geometry = NotchGeometry(
+                screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
+                hasPhysicalNotch: true,
+                physicalNotchWidth: notchWidth,
+                physicalNotchHeight: notchHeight
+            )
+            let ears = geometry.earRects(panelWidth: width, sideInset: inset)
+            let bounds = CGRect(origin: .zero, size: geometry.size(for: .expanded))
+            let cutout = try! #require(geometry.hardwareCutoutRect(in: bounds))
+
+            #expect(!ears.left.intersects(cutout))
+            #expect(!ears.right.intersects(cutout))
+            #expect(ears.left.minX == inset)
+            #expect(ears.right.maxX == width - inset)
+            #expect(ears.left.width == ears.right.width)
+            #expect(ears.left.height == notchHeight)
+        }
+
+        let notchless = NotchGeometry.fallback
+        let ears = notchless.earRects(panelWidth: width, sideInset: inset)
+        #expect(ears.left.height == 30)
+        #expect(ears.left.maxX < width / 2 && ears.right.minX > width / 2)
+    }
+}
+
+@Suite struct TabSwipeTests {
+    @Test func testTabAdjacencyFollowsHeaderOrderWithoutWrapping() {
+        #expect(IslandExpandedTab.home.adjacent(1) == .media)
+        #expect(IslandExpandedTab.media.adjacent(1) == .shelf)
+        #expect(IslandExpandedTab.media.adjacent(-1) == .home)
+        #expect(IslandExpandedTab.shelf.adjacent(-1) == .media)
+        #expect(IslandExpandedTab.home.adjacent(-1) == nil)
+        #expect(IslandExpandedTab.shelf.adjacent(1) == nil)
+    }
+
+    @Test func testHorizontalSwipeSwitchesOncePastTheThreshold() {
+        var swipe = TabSwipeTracker()
+        #expect(swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: -15, deltaY: 0).flatMap(IslandExpandedTab.media.adjacent) == nil)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: -20, deltaY: 2).flatMap(IslandExpandedTab.media.adjacent) == nil)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: -6, deltaY: 0).flatMap(IslandExpandedTab.media.adjacent) == .shelf)
+        // The same gesture keeps moving but never switches again.
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: -120, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == nil)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: 200, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == nil)
+        #expect(swipe.consume(phase: .ended, momentumPhase: [], fingerDeltaX: 0, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == nil)
+        // Momentum after the fingers lift is ignored.
+        #expect(swipe.consume(phase: [], momentumPhase: .began, fingerDeltaX: -80, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == nil)
+        #expect(swipe.consume(phase: [], momentumPhase: .changed, fingerDeltaX: -80, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == nil)
+
+        // A new gesture to the right goes back one tab.
+        #expect(swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: 30, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == nil)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: 12, deltaY: 0).flatMap(IslandExpandedTab.shelf.adjacent) == .media)
+    }
+
+    @Test func testShortAndVerticalGesturesNeverSwitchTabs() {
+        var swipe = TabSwipeTracker()
+        #expect(swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: 20, deltaY: 0) == nil)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: 19, deltaY: 0) == nil)
+        #expect(swipe.consume(phase: .ended, momentumPhase: [], fingerDeltaX: 0, deltaY: 0) == nil)
+
+        // Vertical-dominant from the start: horizontal drift later does not count.
+        #expect(swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: 3, deltaY: 12) == nil)
+        #expect(swipe.axis == .vertical)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: 60, deltaY: 4) == nil)
+
+        // Mouse wheels have no gesture phase and never switch tabs.
+        swipe.reset()
+        #expect(swipe.consume(phase: [], momentumPhase: [], fingerDeltaX: 100, deltaY: 0) == nil)
+    }
+
+    @Test func testEdgeTabsAbsorbTheSwipeWithoutSwitching() {
+        var swipe = TabSwipeTracker()
+        #expect(swipe.consume(phase: .began, momentumPhase: [], fingerDeltaX: 50, deltaY: 0).flatMap(IslandExpandedTab.home.adjacent) == nil)
+        #expect(swipe.consume(phase: .changed, momentumPhase: [], fingerDeltaX: -100, deltaY: 0).flatMap(IslandExpandedTab.home.adjacent) == nil)
+    }
+}
+
+@Suite struct VolumeHUDTests {
+    @Test func testScrollStepChangesVolumeAndHUDExpires() async {
+        let suite = "notchda.tests.hud.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = AppSettings(defaults: defaults)
+        let backend = VisualAuditHardwareBackend()
+        backend.audio.volume = 0.5
+        let hardware = HardwareControlService(backend: backend, observeSystemNotifications: false)
+        hardware.start()
+        let store = ClipboardEncryptedStore(
+            fileURL: FileManager.default.temporaryDirectory
+                .appendingPathComponent("NotchdaHUDTest-\(UUID().uuidString).enc"),
+            keyProvider: { SymmetricKey(size: .bits256) }
+        )
+        let model = AppState(
+            settings: settings,
+            nowPlaying: NowPlayingService(autoStart: false),
+            calendar: CalendarService(customEventFetcher: { _, _ in [] }),
+            weather: WeatherService(fixedSnapshot: .unavailable),
+            timer: TimerService(
+                defaults: defaults,
+                persistenceKey: "tests.hud.timer",
+                soundEffectRunner: {},
+                observeWorkspaceWake: false
+            ),
+            hardware: hardware,
+            clipboard: ClipboardService(settings: settings, store: store, observeSystemEvents: false),
+            desktopContextProvider: { _ in false }
+        )
+        model.volumeHUDDuration = 0.3
+
+        model.stepVolumeFromScroll(by: 1)
+        #expect(model.isVolumeHUDVisible)
+        #expect(abs(hardware.audioOutput.level - 0.51) <= 0.0001)
+
+        try? await Task.sleep(for: .milliseconds(200))
+        // Extend past the original deadline.
+        model.stepVolumeFromScroll(by: 1)
+        #expect(model.isVolumeHUDVisible)
+        try? await Task.sleep(for: .milliseconds(200))
+        #expect(model.isVolumeHUDVisible)
+        #expect(await eventually(timeout: 1) { !model.isVolumeHUDVisible })
     }
 }
 

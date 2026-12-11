@@ -8,6 +8,22 @@ enum IslandExpandedTab: String, CaseIterable, Identifiable {
     case shelf = "보관함"
 
     var id: String { rawValue }
+
+    var symbolName: String {
+        switch self {
+        case .home: "house.fill"
+        case .media: "play.fill"
+        case .shelf: "tray.fill"
+        }
+    }
+
+    /// The tab `offset` steps away in header order, or nil past either end.
+    func adjacent(_ offset: Int) -> IslandExpandedTab? {
+        let tabs = Self.allCases
+        guard let index = tabs.firstIndex(of: self) else { return nil }
+        let target = index + offset
+        return tabs.indices.contains(target) ? tabs[target] : nil
+    }
 }
 
 private struct TrackRevisions: Equatable {
@@ -45,6 +61,11 @@ final class AppState {
     @ObservationIgnored private var isHardwareInteractionActive = false
     private(set) var isHovering = false
     @ObservationIgnored var acceptsPointerHover = true
+    /// True while a media-surface scroll is changing the volume; the right
+    /// ear shows the level instead of the tabs.
+    private(set) var isVolumeHUDVisible = false
+    @ObservationIgnored var volumeHUDDuration: TimeInterval = 1.2
+    @ObservationIgnored private var volumeHUDTask: Task<Void, Never>?
 
     init(
         settings: AppSettings = .shared,
@@ -155,6 +176,7 @@ final class AppState {
     deinit {
         collapseTask?.cancel()
         desktopRefreshTask?.cancel()
+        volumeHUDTask?.cancel()
         notificationTasks.forEach { $0.cancel() }
     }
 
@@ -330,6 +352,24 @@ final class AppState {
             collapseTask?.cancel()
         } else if !isHovering, presentation == .expanded {
             scheduleCollapse()
+        }
+    }
+
+    /// One scroll step over the media surface: change the volume and keep
+    /// the HUD up until `volumeHUDDuration` after the last step.
+    func stepVolumeFromScroll(by direction: Int) {
+        hardware.stepAudioVolume(by: direction)
+        showVolumeHUD()
+    }
+
+    private func showVolumeHUD() {
+        volumeHUDTask?.cancel()
+        if !isVolumeHUDVisible { isVolumeHUDVisible = true }
+        setHardwareInteractionActive(true)
+        volumeHUDTask = runAfter(volumeHUDDuration) { [weak self] in
+            guard let self else { return }
+            self.isVolumeHUDVisible = false
+            self.setHardwareInteractionActive(false)
         }
     }
 

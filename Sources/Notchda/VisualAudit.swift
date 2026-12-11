@@ -5,7 +5,7 @@ import CryptoKit
 import Foundation
 import SwiftUI
 
-private final class VisualAuditHardwareBackend: HardwareControlBackend {
+final class VisualAuditHardwareBackend: HardwareControlBackend {
     var onExternalChange: (() -> Void)?
     var display = DisplayBrightnessState(
         displayID: 1,
@@ -186,13 +186,21 @@ enum VisualAudit {
         )
         model.acceptsPointerHover = false
 
+        // 14-inch MacBook Pro notch; the notchless captures at the end swap it.
         let geometry = NotchGeometry(
             screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 982),
             hasPhysicalNotch: true,
-            physicalNotchWidth: 184,
-            physicalNotchHeight: 32
+            physicalNotchWidth: 192,
+            physicalNotchHeight: 34
+        )
+        let notchlessGeometry = NotchGeometry(
+            screenFrame: NSRect(x: 0, y: 0, width: 1920, height: 1080),
+            hasPhysicalNotch: false,
+            physicalNotchWidth: 0,
+            physicalNotchHeight: 0
         )
         model.geometry = geometry
+        model.volumeHUDDuration = 0.6
 
         // Populate deterministic clipboard items
         _ = clipboard.ingestClipboardCandidate(
@@ -233,15 +241,17 @@ enum VisualAudit {
             horizontalOffset: CGFloat = 0,
             settleSeconds: TimeInterval = 0.25
         ) {
-            let panelSize = geometry.size(
+            let panelFrame = model.geometry.panelFrame(
                 for: model.presentation,
                 activity: model.collapsedActivity,
                 activeTab: model.activeTab
             )
+            canvasContainer.geometry = model.geometry
             canvasContainer.updateHostedView(
                 rootView: IslandRootView(model: model),
-                panelSize: panelSize,
-                horizontalOffset: horizontalOffset
+                panelSize: panelFrame.size,
+                horizontalOffset: horizontalOffset,
+                topOffset: model.geometry.screenFrame.maxY - panelFrame.maxY
             )
             pumpRunLoop(for: settleSeconds)
             canvasContainer.layoutSubtreeIfNeeded()
@@ -267,6 +277,10 @@ enum VisualAudit {
         renderCurrentState(fileName: "02_home_timer_editing.png", settleSeconds: 0.12)
         timer.cancelTimeTextEditing()
         model.setAnimationPreviewExpanded(true)
+
+        // 2b. Running timer controls
+        timer.start()
+        renderCurrentState(fileName: "02b_home_timer_running.png", settleSeconds: 0.12)
 
         hardwareBackend.audio.isMuted = true
         hardwareBackend.display.brightness = 0.375
@@ -295,6 +309,15 @@ enum VisualAudit {
         )
         nowPlaying.applySnapshotForTesting(brightTrack)
         renderCurrentState(fileName: "04_media_bright_cover.png", settleSeconds: 0.32)
+
+        // 4b. Capture the empty timer ear, then restore the timer and show the volume HUD.
+        timer.cancel()
+        renderCurrentState(fileName: "04b_media_no_timer.png", settleSeconds: 0.12)
+        timer.start()
+        model.stepVolumeFromScroll(by: 1)
+        renderCurrentState(fileName: "04c_media_volume_hud.png", settleSeconds: 0.3)
+        timer.cancel()
+        pumpRunLoop(for: model.volumeHUDDuration)
 
         // 5. Expanded Media - Dark / vivid album cover
         let darkTrack = makeAuditTrack(
@@ -358,7 +381,20 @@ enum VisualAudit {
         model.shelfSubMode = .clipboard
         renderCurrentState(fileName: "09_shelf_clipboard.png", settleSeconds: 0.12)
 
-        // 12. Record 6-second 30fps MP4 motion video + frame-pacing telemetry
+        // 12. Displays without a notch: the ears use a 30 pt band.
+        model.geometry = notchlessGeometry
+        model.activeTab = .home
+        renderCurrentState(fileName: "20_notchless_home.png", settleSeconds: 0.20)
+        model.activeTab = .media
+        nowPlaying.applySnapshotForTesting(darkTrack)
+        renderCurrentState(fileName: "21_notchless_media.png", settleSeconds: 0.32)
+        model.activeTab = .shelf
+        model.shelfSubMode = .files
+        renderCurrentState(fileName: "22_notchless_shelf_files.png", settleSeconds: 0.12)
+        model.geometry = geometry
+        nowPlaying.applySnapshotForTesting(nil)
+
+        // 13. Record 6-second 30fps MP4 motion video + frame-pacing telemetry
         let videoURL = outputURL.appendingPathComponent("panel_motion.mp4")
         let telemetryURL = outputURL.appendingPathComponent("frame_telemetry.json")
         recordMotionVideoAndTelemetry(
@@ -399,6 +435,7 @@ enum VisualAudit {
         model.setAnimationPreviewExpanded(true)
         model.activeTab = .media
         nowPlaying.applySnapshotForTesting(darkTrack)
+        canvasContainer.geometry = geometry
 
         let initialSize = geometry.size(
             for: model.presentation,
@@ -617,6 +654,9 @@ enum VisualAudit {
 
 private final class AuditCanvasContainerView: NSView {
     private var hostingView: NSHostingView<IslandRootView>?
+    var geometry: NotchGeometry = .fallback {
+        didSet { if geometry != oldValue { needsDisplay = true } }
+    }
 
     override var isFlipped: Bool { true }
 
@@ -625,11 +665,18 @@ private final class AuditCanvasContainerView: NSView {
         let bottomColor = NSColor(calibratedRed: 0.06, green: 0.07, blue: 0.10, alpha: 1.0)
         NSGradient(starting: topColor, ending: bottomColor)?.draw(in: bounds, angle: 90)
 
+        let menuBarHeight = geometry.hasPhysicalNotch ? geometry.physicalNotchHeight : 24
         NSColor.white.withAlphaComponent(0.06).setFill()
-        NSRect(x: 0, y: 0, width: bounds.width, height: 32).fill()
+        NSRect(x: 0, y: 0, width: bounds.width, height: menuBarHeight).fill()
 
         // The physical camera stays fixed when a Space moves the app's window snapshot.
-        let hardwareFrame = CGRect(x: bounds.midX - 92, y: 0, width: 184, height: 32)
+        guard geometry.hasPhysicalNotch else { return }
+        let hardwareFrame = CGRect(
+            x: bounds.midX - geometry.physicalNotchWidth / 2,
+            y: 0,
+            width: geometry.physicalNotchWidth,
+            height: geometry.physicalNotchHeight
+        )
         if let context = NSGraphicsContext.current?.cgContext {
             context.setFillColor(NSColor.black.cgColor)
             context.addPath(IslandShape(hasPhysicalNotch: true, expansion: 0).path(in: hardwareFrame).cgPath)
@@ -637,9 +684,14 @@ private final class AuditCanvasContainerView: NSView {
         }
     }
 
-    func updateHostedView(rootView: IslandRootView, panelSize: NSSize, horizontalOffset: CGFloat = 0) {
+    func updateHostedView(
+        rootView: IslandRootView,
+        panelSize: NSSize,
+        horizontalOffset: CGFloat = 0,
+        topOffset: CGFloat = 0
+    ) {
         let originX = ((bounds.width - panelSize.width) * 0.5).rounded() + horizontalOffset
-        let frame = NSRect(x: originX, y: 0, width: panelSize.width, height: panelSize.height)
+        let frame = NSRect(x: originX, y: topOffset, width: panelSize.width, height: panelSize.height)
         if let hostingView {
             hostingView.rootView = rootView
             hostingView.frame = frame

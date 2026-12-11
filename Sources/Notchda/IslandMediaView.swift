@@ -22,6 +22,9 @@ struct AlbumArtworkView: View {
         }
     }
 
+    /// The expanded media artwork; the collapsed notch keeps its own small styling.
+    private var isExpanded: Bool { size >= 80 }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
@@ -30,6 +33,14 @@ struct AlbumArtworkView: View {
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
+            } else if isExpanded {
+                shape
+                    .fill(IslandDesignTokens.cardFill)
+                    .overlay {
+                        Image(systemName: placeholderSymbol)
+                            .font(.system(size: size * 0.30, weight: .semibold))
+                            .foregroundStyle(IslandDesignTokens.tertiaryText)
+                    }
             } else {
                 shape
                     .fill(
@@ -50,49 +61,47 @@ struct AlbumArtworkView: View {
         .frame(width: size, height: size)
         .clipShape(shape)
         .overlay {
-            // Dual-layer rim: inner dark hairline prevents bright white covers from bleeding,
-            // while directional specular stroke defines dark covers against pure black.
-            shape
-                .strokeBorder(Color.black.opacity(0.28), lineWidth: 0.5)
-                .overlay(
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(size >= 80 ? 0.22 : 0.16),
-                                Color.white.opacity(size >= 80 ? 0.08 : 0.10),
-                                Color.white.opacity(size >= 80 ? 0.04 : 0.06)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: size >= 80 ? 0.75 : 0.55
+            if isExpanded {
+                shape.strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth)
+            } else {
+                // Dual-layer rim: inner dark hairline prevents bright white covers from bleeding,
+                // while directional specular stroke defines dark covers against pure black.
+                shape
+                    .strokeBorder(Color.black.opacity(0.28), lineWidth: 0.5)
+                    .overlay(
+                        shape.strokeBorder(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.16),
+                                    Color.white.opacity(0.10),
+                                    Color.white.opacity(0.06)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.55
+                        )
                     )
-                )
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if showsSourceIcon,
                let sourceIcon = MediaSourceIconResolver.icon(for: sourceTrack ?? track) {
-                let badgeSize: CGFloat = size >= 80 ? 25 : 7.5
-                let badgeRadius = badgeSize * 0.28
-                let badgeShape = RoundedRectangle(cornerRadius: badgeRadius, style: .continuous)
+                let badgeSize: CGFloat = 18
+                let badgeShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
 
                 Image(nsImage: sourceIcon)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
-                    .padding(size >= 80 ? 1.7 : 0.7)
+                    .padding(1.5)
                     .frame(width: badgeSize, height: badgeSize)
-                    .background(
-                        badgeShape
-                            .fill(Color.black.opacity(0.96))
-                    )
+                    .background(badgeShape.fill(Color.black))
                     .clipShape(badgeShape)
                     .overlay {
-                        badgeShape
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.65)
+                        badgeShape.strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth)
                     }
-                    .shadow(color: .black.opacity(0.58), radius: size >= 80 ? 4 : 1.5, y: 1.5)
-                    .offset(x: size >= 80 ? 5 : 1.5, y: size >= 80 ? 5 : 1.5)
+                    .offset(x: 4, y: 4)
                     .accessibilityHidden(true)
             }
         }
@@ -319,116 +328,6 @@ func trackTransitionSmoothStep(_ value: CGFloat) -> CGFloat {
     return x * x * (3 - 2 * x)
 }
 
-/// Compact transport volume control used by the media tab.
-struct CompactBarSlider: View {
-    let value: Double
-    let onChange: (Double) -> Void
-    var onStep: ((Int) -> Void)?
-    var onInteractionChanged: (Bool) -> Void = { _ in }
-    @State private var hardwareInput = ContinuousControlInput()
-    @State private var isDragging = false
-
-    var body: some View {
-        GeometryReader { proxy in
-            let clamped = min(max(value, 0), 1)
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.12)).frame(height: 5)
-                Capsule().fill(Color.white.opacity(0.88))
-                    .frame(width: max(4, proxy.size.width * clamped), height: 5)
-            }
-            .frame(maxHeight: .infinity, alignment: .center)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { gesture in
-                        guard proxy.size.width > 0 else { return }
-                        setDragging(true)
-                        let fraction = Double(min(max(gesture.location.x / proxy.size.width, 0), 1))
-                        hardwareInput.submit(fraction, write: onChange)
-                    }
-                    .onEnded { _ in
-                        hardwareInput.finish()
-                        setDragging(false)
-                    }
-            )
-            .background {
-                ScrollWheelStepView { steps in
-                    if let onStep {
-                        onStep(steps)
-                    } else {
-                        onChange(HardwareLevelPolicy.adjustedValue(from: value, direction: steps))
-                    }
-                }
-            }
-        }
-        .frame(height: 16)
-        .onDisappear {
-            hardwareInput.finish()
-            setDragging(false)
-        }
-    }
-
-    private func setDragging(_ dragging: Bool) {
-        guard isDragging != dragging else { return }
-        isDragging = dragging
-        onInteractionChanged(dragging)
-    }
-}
-
-struct MediaHeaderVolumePillView: View {
-    let hardware: HardwareControlService
-    let tint: Color
-    let onInteractionChanged: (Bool) -> Void
-
-    var body: some View {
-        let state = hardware.audioOutput
-        HStack(spacing: 5.5) {
-            Button {
-                hardware.toggleAudioMute()
-            } label: {
-                Image(systemName: state.speakerSymbol)
-                    .font(.system(size: 9.8, weight: .semibold))
-                    .foregroundStyle(state.isMuted ? Color.white.opacity(0.46) : tint)
-                    .frame(width: 13, alignment: .center)
-            }
-            .buttonStyle(.plain)
-            .disabled(!state.isSupported)
-            .help("음소거 전환 (\(state.statusText))")
-
-            if state.isSupported {
-                CompactBarSlider(
-                    value: state.isMuted ? 0 : state.level,
-                    onChange: hardware.setAudioVolume,
-                    onStep: hardware.stepAudioVolume,
-                    onInteractionChanged: onInteractionChanged
-                )
-                .frame(width: 54, height: 14)
-                .accessibilityLabel("음량")
-                .accessibilityValue(state.isMuted ? "음소거" : state.formattedPercent)
-                .help("\(state.statusText) · 드래그로 연속 음량 조절")
-            } else {
-                Button(action: hardware.openSoundSettings) {
-                    Text(state.statusText)
-                        .font(.system(size: 9.4, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.72))
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 22)
-        .background(
-            Capsule()
-                .fill(Color.white.opacity(0.08))
-                .overlay(
-                    Capsule()
-                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
-                )
-        )
-    }
-}
-
 struct MediaView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let model: AppState
@@ -467,8 +366,8 @@ struct MediaView: View {
             }
         }
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
-        .padding(.top, 4)
-        .padding(.bottom, 12)
+        .padding(.top, IslandDesignTokens.bodyTopInset)
+        .padding(.bottom, IslandDesignTokens.contentInset)
         .onChange(of: media.trackRevision, initial: true) { _, _ in
             let track = media.track
             trackTransition.receive(
@@ -502,6 +401,8 @@ struct MediaView: View {
         }
     }
 
+    private static let artworkSize: CGFloat = 96
+
     private func player(_ track: NowPlayingTrack) -> some View {
         let controlAccent = interpolatedArtworkAccent(fallback: track)
         let controlsMatchCurrentTrack = media.controlsMatch(track)
@@ -510,48 +411,49 @@ struct MediaView: View {
         // audio and video add 15-second skips.
         let showsSecondSkips = track.contentKind != .music
 
-        return HStack(spacing: 14) {
-            Button {
-                model.openSourceApp()
-            } label: {
-                ZStack {
-                    if let outgoingTrack = artworkTransition.outgoingTrack {
+        return VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: IslandDesignTokens.contentInset) {
+                Button {
+                    model.openSourceApp()
+                } label: {
+                    ZStack {
+                        if let outgoingTrack = artworkTransition.outgoingTrack {
+                            expandedAlbum(
+                                outgoingTrack,
+                                sourceTrack: outgoingTrack,
+                                appearance: expandedOutgoingAppearance(artworkTransition.progress)
+                            )
+                        }
+
                         expandedAlbum(
-                            outgoingTrack,
-                            sourceTrack: outgoingTrack,
-                            appearance: expandedOutgoingAppearance(artworkTransition.progress)
+                            artworkTransition.displayedTrack ?? trackTransition.displayedTrack ?? track,
+                            sourceTrack: track,
+                            appearance: expandedArtworkIncomingAppearance(artworkTransition.progress)
                         )
                     }
-
-                    expandedAlbum(
-                        artworkTransition.displayedTrack ?? trackTransition.displayedTrack ?? track,
-                        sourceTrack: track,
-                        appearance: expandedArtworkIncomingAppearance(artworkTransition.progress)
-                    )
                 }
-            }
-            .buttonStyle(MediaCoverButtonStyle())
-            .pointingHandCursor()
-            .help("\(track.sourceName) 열기")
-            .accessibilityLabel("\(track.sourceName) 열기")
-            .frame(width: 116, height: 116)
-            .scaleEffect(1 - 0.022 * transportResponse)
-            .blur(radius: 0.65 * transportResponse)
+                .buttonStyle(MediaCoverButtonStyle())
+                .pointingHandCursor()
+                .help("\(track.sourceName) 열기")
+                .accessibilityLabel("\(track.sourceName) 열기")
+                .frame(width: Self.artworkSize, height: Self.artworkSize)
+                .scaleEffect(1 - 0.022 * transportResponse)
+                .blur(radius: 0.65 * transportResponse)
 
-            VStack(alignment: .leading, spacing: 5) {
-                expandedMetadata(metadataTrack ?? track)
-                    .blur(radius: metadataBlur)
-                    .opacity(metadataOpacity)
-                    .offset(y: metadataOffset)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 0) {
+                    expandedMetadata(metadataTrack ?? track, accent: controlAccent.color)
+                        .blur(radius: metadataBlur)
+                        .opacity(metadataOpacity)
+                        .offset(y: metadataOffset)
 
-                HStack(spacing: 0) {
-                    HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+
+                    HStack(spacing: 12) {
                         if showsSecondSkips {
                             MediaControlButton(
                                 symbol: "gobackward.15",
                                 label: "15초 뒤로",
-                                size: 27,
+                                size: 30,
                                 isEnabled: canSkipSeconds,
                                 action: { media.skipBackward(15) }
                             )
@@ -566,7 +468,7 @@ struct MediaView: View {
                         MediaControlButton(
                             symbol: track.isPlaying ? "pause.fill" : "play.fill",
                             label: track.isPlaying ? "일시 정지" : "재생",
-                            size: 34,
+                            size: 38,
                             prominent: true,
                             isEnabled: controlsMatchCurrentTrack,
                             action: media.togglePlayPause
@@ -582,29 +484,29 @@ struct MediaView: View {
                             MediaControlButton(
                                 symbol: "goforward.15",
                                 label: "15초 앞으로",
-                                size: 27,
+                                size: 30,
                                 isEnabled: canSkipSeconds,
                                 action: { media.skipForward(15) }
                             )
                         }
                     }
-
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 42)
-
-                MediaProgressView(
-                    track: track,
-                    tint: controlAccent.color,
-                    isInteractive: controlsMatchCurrentTrack,
-                    reduceMotion: settings.reduceMotion || systemReduceMotion,
-                    onInteractionChanged: model.setMediaInteractionActive,
-                    onSeek: media.seek
-                )
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(height: Self.artworkSize)
             }
-            .frame(maxWidth: .infinity, maxHeight: 116, alignment: .topLeading)
+
+            Spacer(minLength: 0)
+
+            MediaProgressView(
+                track: track,
+                tint: controlAccent.color,
+                isInteractive: controlsMatchCurrentTrack,
+                reduceMotion: settings.reduceMotion || systemReduceMotion,
+                onInteractionChanged: model.setMediaInteractionActive,
+                onSeek: media.seek
+            )
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func interpolatedArtworkAccent(fallback track: NowPlayingTrack) -> MediaAccent {
@@ -643,44 +545,39 @@ struct MediaView: View {
             track: track,
             sourceTrack: sourceTrack,
             showsSourceIcon: true,
-            size: 116,
-            cornerRadius: IslandDesignTokens.cardCornerRadius
+            size: Self.artworkSize,
+            cornerRadius: IslandDesignTokens.cardRadius
         )
-            .compositingGroup()
-            .shadow(color: track.accent.color.opacity(0.18), radius: 12, y: 2)
-            .shadow(color: .black.opacity(0.42), radius: 12, y: 6)
             .scaleEffect(appearance.scale)
             .blur(radius: appearance.blurRadius)
             .opacity(appearance.opacity)
     }
 
-    private func expandedMetadata(_ track: NowPlayingTrack) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(track.title)
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.98))
-                .shadow(color: .black.opacity(0.45), radius: 2, y: 1)
-                .lineLimit(1)
+    private func expandedMetadata(_ track: NowPlayingTrack, accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Text(track.title)
+                    .font(.system(size: IslandDesignTokens.titleSize, weight: .semibold))
+                    .foregroundStyle(IslandDesignTokens.primaryText)
+                    .lineLimit(1)
 
-            Text(subtitleText(for: track))
-                .font(.system(size: 11.2, weight: .medium))
-                .foregroundStyle(.white.opacity(0.76))
-                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+                AudioWaveformView(
+                    isPlaying: track.isPlaying,
+                    barCount: 4,
+                    tint: accent,
+                    glowRadius: 0,
+                    reduceMotion: settings.reduceMotion
+                )
+                .frame(width: 16, height: 14)
+                .accessibilityHidden(true)
+            }
+
+            Text(track.artist.isEmpty ? track.sourceName : track.artist)
+                .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
+                .foregroundStyle(IslandDesignTokens.secondaryText)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    private func subtitleText(for track: NowPlayingTrack) -> String {
-        let trimmedAlbum = track.album.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedAlbum.isEmpty,
-           trimmedAlbum.count <= 14,
-           trimmedAlbum.caseInsensitiveCompare(track.title) != .orderedSame,
-           trimmedAlbum.caseInsensitiveCompare(track.artist) != .orderedSame {
-            return "\(track.artist) · \(trimmedAlbum)"
-        }
-        // The source app already sits in the header pill.
-        return track.artist
     }
 
     private func expandedOutgoingAppearance(_ progress: CGFloat) -> TrackTransitionAppearance {
@@ -818,57 +715,42 @@ struct MediaView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
-            Spacer(minLength: 0)
-
+        VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Image(systemName: "music.note")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.76))
-                    .frame(width: 36, height: 36)
-                    .background(
-                        RoundedRectangle(cornerRadius: IslandDesignTokens.subcardCornerRadius, style: .continuous)
-                            .fill(.white.opacity(0.06))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: IslandDesignTokens.subcardCornerRadius, style: .continuous)
-                            .strokeBorder(.white.opacity(0.09), lineWidth: 0.5)
-                    )
+                    .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                    .foregroundStyle(IslandDesignTokens.secondaryText)
+                    .frame(width: 32, height: 32)
+                    .islandCard(radius: IslandDesignTokens.innerRadius)
 
                 Text("재생 중인 미디어 없음")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.88))
+                    .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                    .foregroundStyle(IslandDesignTokens.primaryText)
             }
 
-            HStack(spacing: 8) {
+            HStack(spacing: IslandDesignTokens.spacing) {
                 quickLaunchAppButton(
                     title: "Apple Music",
-                    symbol: "music.note",
                     bundleIdentifier: "com.apple.Music",
                     fallbackURL: URL(string: "music://")
                 )
                 quickLaunchAppButton(
                     title: "Spotify",
-                    symbol: "waveform.circle.fill",
                     bundleIdentifier: "com.spotify.client",
                     fallbackURL: URL(string: "https://open.spotify.com")
                 )
                 quickLaunchAppButton(
                     title: "YouTube Music",
-                    symbol: "play.circle.fill",
                     bundleIdentifier: nil,
                     fallbackURL: URL(string: "https://music.youtube.com")
                 )
             }
-
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func quickLaunchAppButton(
         title: String,
-        symbol: String,
         bundleIdentifier: String?,
         fallbackURL: URL?
     ) -> some View {
@@ -880,25 +762,13 @@ struct MediaView: View {
                 NSWorkspace.shared.open(fallbackURL)
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.82))
-                Text(title)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.86))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(
-                Capsule()
-                    .fill(.white.opacity(0.065))
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(.white.opacity(0.09), lineWidth: 0.5)
-                    )
-            )
+            Text(title)
+                .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
+                .foregroundStyle(IslandDesignTokens.primaryText)
+                .lineLimit(1)
+                .padding(.horizontal, 12)
+                .frame(height: 26)
+                .background(Capsule().fill(IslandDesignTokens.controlFill))
         }
         .buttonStyle(MediaPressButtonStyle())
     }
@@ -915,19 +785,13 @@ struct MediaControlButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: prominent ? 15.5 : 11.5, weight: .semibold))
+                .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
                 .background(
-                    Circle().fill(prominent ? Color.white : Color.white.opacity(0.11))
+                    Circle().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 )
-                .overlay(
-                    Circle().strokeBorder(
-                        prominent ? Color.clear : Color.white.opacity(0.08),
-                        lineWidth: 0.5
-                    )
-                )
-                .foregroundStyle(prominent ? Color.black : Color.white.opacity(0.86))
-                .shadow(color: prominent ? .black.opacity(0.28) : .clear, radius: 5, y: 2)
+                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .contentShape(Circle())
         }
         .buttonStyle(MediaPressButtonStyle())
         .disabled(!isEnabled)
@@ -983,26 +847,21 @@ struct MediaProgressView: View {
             let displayedProgress = dragFraction ?? pendingSeekFraction ?? progress
             let isActive = canSeek && (isHovering || dragFraction != nil)
 
-            VStack(spacing: 3) {
+            let barHeight: CGFloat = isActive ? 5 : 3
+            VStack(spacing: 2) {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color.white.opacity(isActive ? 0.20 : 0.15))
-                            .frame(height: isActive ? 5.5 : 3.5)
+                            .fill(IslandDesignTokens.inactiveTrack)
+                            .frame(height: barHeight)
                         Capsule()
-                            .fill(tint.opacity(isActive ? 0.98 : 0.90))
-                            .frame(width: max(3.5, proxy.size.width * displayedProgress))
-                            .frame(height: isActive ? 5.5 : 3.5)
-                            .shadow(
-                                color: tint.opacity(isActive ? 0.46 : 0.28),
-                                radius: isActive ? 3 : 2
-                            )
+                            .fill(tint)
+                            .frame(width: max(barHeight, proxy.size.width * displayedProgress))
+                            .frame(height: barHeight)
 
                         Circle()
-                            .fill(Color.white)
-                            .overlay(Circle().stroke(tint.opacity(0.75), lineWidth: 1))
-                            .shadow(color: tint.opacity(0.52), radius: 3)
-                            .frame(width: 8.5, height: 8.5)
+                            .fill(IslandDesignTokens.primaryText)
+                            .frame(width: 9, height: 9)
                             .scaleEffect(isActive ? 1 : 0.55)
                             .opacity(isActive ? 1 : 0)
                             .position(
@@ -1094,8 +953,8 @@ struct MediaProgressView: View {
                     Spacer()
                     Text(track.duration > 0 ? "-\(remainingSeconds.clockText)" : "LIVE")
                 }
-                .foregroundStyle(.white.opacity(0.62))
-                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .foregroundStyle(IslandDesignTokens.secondaryText)
+                .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
                 .monospacedDigit()
             }
         }

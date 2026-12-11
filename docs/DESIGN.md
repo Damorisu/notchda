@@ -1,0 +1,78 @@
+# Notchda Design
+
+Notchda should read as part of the hardware: a pure black shape that grows out of the notch, shows one thing clearly, and gets out of the way.
+
+## Principles
+
+- **One surface, one job.** Each tab shows the controls for its job and nothing that repeats another tab.
+- **Use the ears.** The strips left and right of the camera are the header. Nothing is stacked under the notch to hold tabs.
+- **Context first.** The island opens on what is happening: a dragged file opens the shelf, playback opens media, otherwise home.
+- **Black, not glass.** `#000000` everywhere. No decorative gradients, shaders, blur, or translucent material on the shell or cards. Artwork retains its image treatment; media transitions may briefly blur artwork and text.
+- **Color means state.** The track accent appears only on the scrubber and the waveform. Controls and text otherwise use white at fixed opacities, except calendar event/date colors, timer state colors and hardware error indicators. Artwork, source icons and collapsed artwork presentation retain their colors.
+
+## Tokens
+
+| Token | Value |
+|---|---|
+| Shell bottom radius | 28 pt |
+| Card radius | 14 pt (continuous) |
+| Inner element radius | 10 pt |
+| Controls | Capsule |
+| Hairline | 0.5 pt, white 9% |
+| Text | white 95% / 60% / 38% (primary / secondary / tertiary) |
+| Fill | white 6% (card), white 10% (control), white 18% (selected) |
+| Type | SF Pro. Title 16 semibold, body 12, label 11, caption 10. Numbers use `monospacedDigit` |
+| Motion | spring response 0.26, damping 0.86; content crossfade with a 4 pt rise |
+
+## Header ears
+
+The header occupies the band beside the camera: the physical notch height, or 30 pt on displays without a notch. The camera area in the middle stays empty.
+
+- **Right ear:** one capsule of three symbols: home `house.fill`, media `play.fill`, shelf `tray.fill`. The selected tab gets a white 18% capsule that slides between symbols. A two-finger horizontal swipe anywhere in the panel moves to the adjacent tab.
+- **Left ear:** at most one status, chosen per tab:
+  - Home: weather (symbol and temperature).
+  - Media: the active timer (running, paused or completed), as `mm:ss` or `완료` when completed; empty when inactive.
+  - Shelf: the text toggle `파일 · 클립` with the active mode's count.
+- **Volume HUD:** scrolling vertically over the media surface changes the system volume. While it changes, the right ear shows a speaker symbol and a level bar instead of the tabs, for 1.2 s after the last change.
+
+## Surfaces
+
+Heights are the body below the ears.
+
+**Media, 156 pt.**
+- Left: 96 pt artwork with an 18 pt source app badge. Clicking either opens the source app.
+- Right column:
+  - Title in 16 pt with a four-bar waveform, then the artist in 12 pt.
+  - Previous, play/pause, and next.
+- Bottom: a full-width scrubber, 3 pt and 5 pt on hover, with elapsed and remaining time in monospaced digits.
+
+**Home, 238 pt.**
+- Left column:
+  - The week strip and the next two events.
+  - A compact timer row: a 64 pt dial, start, and three presets.
+- Right column: volume and brightness as two vertical capsules, with the keyboard backlight bar beneath them.
+
+**Shelf, 214 pt.**
+- Files: a four-column grid ending in a drop tile. `비우기` appears only when there are files.
+- Clipboard:
+  - A search capsule with pause and clear icons inside its trailing edge.
+  - The history list on the left and a preview with copy and paste on the right.
+
+## Removed, and why
+
+| Removed | Reason |
+|---|---|
+| 38 pt header bar under the notch | Duplicated the ears and pushed content down |
+| Source app pill in the media header | Same information as the artwork badge |
+| Volume pill in the media header | Replaced by scroll-to-change with the ear HUD |
+| Timer badge in the home header | The timer is already in the home body |
+| Segmented control in the shelf header | Second tab bar under the first; now a text toggle in the ear |
+| Media shader background | Broke the pure black continuity with the hardware notch |
+
+## References
+
+- Apple HIG, Live Activities: compact leading/trailing regions, one activity at a time.
+- WWDC25 "Meet Liquid Glass": capsules and concentric shapes for controls only, no glass on content.
+- Alcove: swipe between surfaces, transient HUD for volume and brightness.
+- boring.notch and Atoll: header in the notch ears; ongoing activities shown in the ears of other surfaces.
+- NotchDrop and Droppy: drag-first entry and one shelf for files and clipboard.

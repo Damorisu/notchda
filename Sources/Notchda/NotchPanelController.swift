@@ -173,6 +173,60 @@ final class FramePacingTelemetry {
     }
 }
 
+/// Turns a two-finger trackpad gesture into at most one adjacent-tab switch.
+/// Pure so the threshold and axis rules are testable without events.
+struct TabSwipeTracker {
+    enum Axis: Equatable {
+        case undecided
+        case horizontal
+        case vertical
+    }
+
+    /// Horizontal finger travel needed to switch tabs.
+    static let threshold: CGFloat = 40
+    /// Travel after which the gesture commits to one axis.
+    static let axisLockDistance: CGFloat = 8
+
+    private(set) var axis: Axis = .undecided
+    private var travelX: CGFloat = 0
+    private var travelY: CGFloat = 0
+    private var hasSwitched = false
+
+    /// `fingerDeltaX` is finger travel (positive is rightward). Returns +1
+    /// (next tab, fingers moving left) or -1 once per gesture. Momentum,
+    /// mouse wheels and vertical-dominant gestures never switch.
+    mutating func consume(
+        phase: NSEvent.Phase,
+        momentumPhase: NSEvent.Phase,
+        fingerDeltaX: CGFloat,
+        deltaY: CGFloat
+    ) -> Int? {
+        guard momentumPhase.isEmpty, !phase.isEmpty else { return nil }
+        if phase.contains(.began) || phase.contains(.mayBegin) { reset() }
+        if phase.contains(.ended) || phase.contains(.cancelled) {
+            reset()
+            return nil
+        }
+        guard fingerDeltaX.isFinite, deltaY.isFinite else { return nil }
+
+        travelX += fingerDeltaX
+        travelY += deltaY
+        if axis == .undecided, hypot(travelX, travelY) >= Self.axisLockDistance {
+            axis = abs(travelX) > abs(travelY) ? .horizontal : .vertical
+        }
+        guard axis == .horizontal, !hasSwitched, abs(travelX) >= Self.threshold else { return nil }
+        hasSwitched = true
+        return travelX < 0 ? 1 : -1
+    }
+
+    mutating func reset() {
+        axis = .undecided
+        travelX = 0
+        travelY = 0
+        hasSwitched = false
+    }
+}
+
 final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
@@ -200,6 +254,10 @@ final class NotchPanelController: NSObject {
     private var localDragMonitor: Any?
     private var globalMouseUpMonitor: Any?
     private var localMouseUpMonitor: Any?
+    private var localScrollMonitor: Any?
+    private var tabSwipe = TabSwipeTracker()
+    private var volumeScroll = ControlScrollAccumulator()
+    private var scrollOwnedByControl = false
     private var dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
     private var activeDragSessionHasFiles = false
     private var isExpandedForDrag = false
@@ -250,6 +308,7 @@ final class NotchPanelController: NSObject {
         if let localDragMonitor { NSEvent.removeMonitor(localDragMonitor) }
         if let globalMouseUpMonitor { NSEvent.removeMonitor(globalMouseUpMonitor) }
         if let localMouseUpMonitor { NSEvent.removeMonitor(localMouseUpMonitor) }
+        if let localScrollMonitor { NSEvent.removeMonitor(localScrollMonitor) }
     }
 
     private func configurePanel() {
@@ -423,6 +482,62 @@ final class NotchPanelController: NSObject {
             self?.handleGlobalMouseUp(at: NSEvent.mouseLocation)
             return event
         }
+
+        localScrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            self?.handleScrollWheel(event)
+            return event
+        }
+    }
+
+    /// Horizontal two-finger swipes move between tabs; on the media tab a
+    /// vertical scroll changes the volume. Sliders keep their own scrolling.
+    private func handleScrollWheel(_ event: NSEvent) {
+        guard event.window === panel, model.presentation == .expanded else { return }
+        let phase = event.phase
+        let momentumPhase = event.momentumPhase
+        let startsGesture = phase.contains(.began) || phase.contains(.mayBegin)
+        let isWheel = phase.isEmpty && momentumPhase.isEmpty
+        if startsGesture || isWheel {
+            scrollOwnedByControl = pointerOwnsScrolling(event)
+        }
+        if startsGesture { volumeScroll.reset() }
+        guard !scrollOwnedByControl else { return }
+
+        // Finger travel: with natural scrolling the deltas already follow the fingers.
+        let fingerDeltaX = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
+        if let tab = tabSwipe.consume(
+            phase: phase,
+            momentumPhase: momentumPhase,
+            fingerDeltaX: fingerDeltaX,
+            deltaY: event.scrollingDeltaY
+        ).flatMap(model.activeTab.adjacent) {
+            withAnimation(IslandDesignTokens.spring) { model.activeTab = tab }
+            return
+        }
+
+        guard model.activeTab == .media, isWheel || tabSwipe.axis != .horizontal else { return }
+        if phase.contains(.ended) || phase.contains(.cancelled) {
+            volumeScroll.reset()
+        } else if let step = volumeScroll.consume(
+            deltaX: event.scrollingDeltaX,
+            deltaY: event.scrollingDeltaY,
+            isPrecise: event.hasPreciseScrollingDeltas,
+            isMomentum: !momentumPhase.isEmpty
+        ) {
+            model.stepVolumeFromScroll(by: step)
+        }
+    }
+
+    /// True when the view under the pointer is a slider's scroll catcher.
+    private func pointerOwnsScrolling(_ event: NSEvent) -> Bool {
+        guard let contentView = panel.contentView else { return false }
+        let point = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+        var view = contentView.hitTest(point)
+        while let current = view {
+            if current is ScrollWheelStepView.ScrollWheelCatcherView { return true }
+            view = current.superview
+        }
+        return false
     }
 
     private func updateGlobalClickMonitor(presentation: IslandPresentation? = nil) {
