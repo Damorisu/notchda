@@ -3,10 +3,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ShelfTabView: View {
-    @ObservedObject var model: AppState
-    @ObservedObject var shelf: ShelfService
-    @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var settings: AppSettings
+    let model: AppState
+    let shelf: ShelfService
+    let clipboard: ClipboardService
+    let settings: AppSettings
     let contentRevealProgress: CGFloat
     let onDropURLs: ([URL]) -> Void
     @State private var isDropTargeted = false
@@ -111,9 +111,9 @@ struct ShelfTabView: View {
 }
 
 struct ClipboardShelfView: View {
-    @ObservedObject var model: AppState
-    @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var settings: AppSettings
+    let model: AppState
+    @Bindable var clipboard: ClipboardService
+    let settings: AppSettings
 
     var body: some View {
         if !settings.clipboardHistoryEnabled {

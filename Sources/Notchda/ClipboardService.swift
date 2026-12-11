@@ -1,6 +1,6 @@
 import AppKit
+import Observation
 import ApplicationServices
-import Combine
 import CryptoKit
 import Foundation
 import Security
@@ -130,7 +130,8 @@ struct ClipboardEncryptedStore {
     }
 }
 
-final class ClipboardService: ObservableObject {
+@Observable
+final class ClipboardService {
     static let maxPerItemBytes = 64 * 1024
     static let maxTotalStoreBytes = 2 * 1024 * 1024
 
@@ -143,22 +144,22 @@ final class ClipboardService: ObservableObject {
         "org.nspasteboard.source.confidential",
     ]
 
-    @Published private(set) var items: [ClipboardHistoryItem] = []
-    @Published var searchQuery: String = ""
-    @Published var selectedItemID: UUID?
-    @Published private(set) var isScreenLocked: Bool = false
+    private(set) var items: [ClipboardHistoryItem] = []
+    var searchQuery: String = ""
+    var selectedItemID: UUID?
+    private(set) var isScreenLocked: Bool = false
 
     private let settings: AppSettings
     private let store: ClipboardEncryptedStore
     private let pasteboard: NSPasteboard
     private let nowProvider: () -> Date
-    private var pollTask: Task<Void, Never>?
-    private var hasStarted = false
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var hasStarted = false
     var isPolling: Bool { pollTask != nil }
-    private var lastObservedChangeCount: Int
-    private var lastSelfWrittenChangeCount: Int?
-    private var lastSelfWrittenContent: String?
-    private var lockObservers: [Task<Void, Never>] = []
+    @ObservationIgnored private var lastObservedChangeCount: Int
+    @ObservationIgnored private var lastSelfWrittenChangeCount: Int?
+    @ObservationIgnored private var lastSelfWrittenContent: String?
+    @ObservationIgnored private var lockObservers: [Task<Void, Never>] = []
 
     init(
         settings: AppSettings = .shared,

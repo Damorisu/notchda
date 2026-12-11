@@ -1,9 +1,11 @@
 import ServiceManagement
+import Observation
 import SwiftUI
 
-final class LaunchAtLoginController: ObservableObject {
-    @Published private(set) var isEnabled = false
-    @Published private(set) var errorMessage: String?
+@Observable
+final class LaunchAtLoginController {
+    private(set) var isEnabled = false
+    private(set) var errorMessage: String?
 
     init() {
         refresh()
@@ -72,9 +74,9 @@ final class SettingsWindowController: NSWindowController {
 }
 
 private struct SettingsView: View {
-    @ObservedObject var model: AppState
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var launchAtLogin: LaunchAtLoginController
+    let model: AppState
+    @Bindable var settings: AppSettings
+    let launchAtLogin: LaunchAtLoginController
 
     private let commonMediaSources: [(key: String, label: String)] = [
         ("com.apple.Music", "Apple Music"),

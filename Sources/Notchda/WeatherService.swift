@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import CoreLocation
 import Foundation
 import SwiftUI
@@ -27,15 +27,16 @@ struct WeatherSnapshot: Equatable {
     )
 }
 
-final class WeatherService: NSObject, ObservableObject, CLLocationManagerDelegate {
-    @Published private(set) var snapshot: WeatherSnapshot = .unavailable
+@Observable
+final class WeatherService: NSObject, CLLocationManagerDelegate {
+    private(set) var snapshot: WeatherSnapshot = .unavailable
 
     private let locationManager = CLLocationManager()
-    private var lastFetchTime: Date?
+    @ObservationIgnored private var lastFetchTime: Date?
     /// Seoul until Core Location or a manual city provides a coordinate.
-    private var coordinate = CLLocationCoordinate2D(latitude: 37.5665, longitude: 126.9780)
-    private var locationName = "서울"
-    private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var coordinate = CLLocationCoordinate2D(latitude: 37.5665, longitude: 126.9780)
+    @ObservationIgnored private var locationName = "서울"
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
     override init() {
         super.init()

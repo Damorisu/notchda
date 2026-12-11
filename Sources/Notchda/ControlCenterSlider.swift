@@ -30,7 +30,7 @@ struct ControlCenterSlider: View {
     var onInteractionChanged: (Bool) -> Void = { _ in }
 
     @State private var dragFraction: Double?
-    @StateObject private var hardwareInput = ContinuousControlInput()
+    @State private var hardwareInput = ContinuousControlInput()
     @State private var isHovered = false
     @FocusState private var isKeyboardFocused: Bool
 

@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import Foundation
 
 enum NotchTimerPhase: String, Codable, Equatable {
@@ -18,7 +18,8 @@ struct PersistedTimerState: Codable, Equatable {
     var completionFiredForRunID: UUID?
 }
 
-final class TimerService: ObservableObject {
+@Observable
+final class TimerService {
     enum Preset: Int, CaseIterable, Identifiable {
         case oneMin = 60
         case threeMin = 180
@@ -55,20 +56,20 @@ final class TimerService: ObservableObject {
     static let maxAllowedSeconds: TimeInterval = 60 * 60 * 12
     static let defaultDuration: TimeInterval = 5 * 60
 
-    @Published private(set) var phase: NotchTimerPhase = .idle
-    @Published private(set) var totalDuration: TimeInterval = TimerService.defaultDuration
-    @Published private(set) var remainingSeconds: TimeInterval = TimerService.defaultDuration
-    @Published var title: String = "타이머"
+    private(set) var phase: NotchTimerPhase = .idle
+    private(set) var totalDuration: TimeInterval = TimerService.defaultDuration
+    private(set) var remainingSeconds: TimeInterval = TimerService.defaultDuration
+    var title: String = "타이머"
 
     // Circular dial & inline time editing state
-    @Published private(set) var isDraggingDial: Bool = false
-    @Published private(set) var dialDraftSeconds: TimeInterval?
-    @Published private(set) var isEditingTimeText: Bool = false
-    @Published var timeInputText: String = "05:00"
-    @Published private(set) var timeInputError: String?
+    private(set) var isDraggingDial: Bool = false
+    private(set) var dialDraftSeconds: TimeInterval?
+    private(set) var isEditingTimeText: Bool = false
+    var timeInputText: String = "05:00"
+    private(set) var timeInputError: String?
 
-    private var dialAccumulatedRawSeconds: TimeInterval = TimerService.defaultDuration
-    private var previousDialAngleRadians: Double?
+    @ObservationIgnored private var dialAccumulatedRawSeconds: TimeInterval = TimerService.defaultDuration
+    @ObservationIgnored private var previousDialAngleRadians: Double?
 
     var isVisibleInCollapsedNotch: Bool {
         isActive
@@ -86,12 +87,12 @@ final class TimerService: ObservableObject {
     private let uptimeProvider: () -> TimeInterval
     private let soundEffectRunner: () -> Void
 
-    private var targetEndDate: Date?
-    private var targetEndUptime: TimeInterval?
-    private var runID = UUID()
-    private var completionFiredForRunID: UUID?
-    private var ticker: Task<Void, Never>?
-    private var wakeObserver: Task<Void, Never>?
+    @ObservationIgnored private var targetEndDate: Date?
+    @ObservationIgnored private var targetEndUptime: TimeInterval?
+    @ObservationIgnored private var runID = UUID()
+    @ObservationIgnored private var completionFiredForRunID: UUID?
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var wakeObserver: Task<Void, Never>?
 
     init(
         defaults: UserDefaults = .standard,

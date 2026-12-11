@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import SwiftUI
 
 struct AlbumArtworkView: View {
@@ -123,14 +123,15 @@ enum ArtworkPresentationPolicy {
 /// Keeps track replacement animation local to the media pixels. It never
 /// publishes a size or position, so it cannot interfere with the NSPanel's
 /// centered notch/hover animation.
-final class TrackVisualTransitionState: ObservableObject {
-    @Published private(set) var displayedTrack: NowPlayingTrack?
-    @Published private(set) var outgoingTrack: NowPlayingTrack?
-    @Published private(set) var progress: CGFloat = 1
+@Observable
+final class TrackVisualTransitionState {
+    private(set) var displayedTrack: NowPlayingTrack?
+    private(set) var outgoingTrack: NowPlayingTrack?
+    private(set) var progress: CGFloat = 1
 
-    private var pendingTrack: NowPlayingTrack?
-    private var isTransitioning = false
-    private var completionGeneration = 0
+    @ObservationIgnored private var pendingTrack: NowPlayingTrack?
+    @ObservationIgnored private var isTransitioning = false
+    @ObservationIgnored private var completionGeneration = 0
     private let mode: TrackTransitionMode
 
     init(mode: TrackTransitionMode = .media) {
@@ -324,7 +325,7 @@ struct CompactBarSlider: View {
     let onChange: (Double) -> Void
     var onStep: ((Int) -> Void)?
     var onInteractionChanged: (Bool) -> Void = { _ in }
-    @StateObject private var hardwareInput = ContinuousControlInput()
+    @State private var hardwareInput = ContinuousControlInput()
     @State private var isDragging = false
 
     var body: some View {
@@ -375,7 +376,7 @@ struct CompactBarSlider: View {
 }
 
 struct MediaHeaderVolumePillView: View {
-    @ObservedObject var hardware: HardwareControlService
+    let hardware: HardwareControlService
     let tint: Color
     let onInteractionChanged: (Bool) -> Void
 
@@ -430,13 +431,12 @@ struct MediaHeaderVolumePillView: View {
 
 struct MediaView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @ObservedObject var model: AppState
-    @ObservedObject private var media: NowPlayingService
-    @ObservedObject private var hardware: HardwareControlService
-    @ObservedObject private var settings: AppSettings
+    let model: AppState
+    private let media: NowPlayingService
+    private let settings: AppSettings
     let contentRevealProgress: CGFloat
-    @StateObject private var trackTransition = TrackVisualTransitionState()
-    @StateObject private var artworkTransition = TrackVisualTransitionState(mode: .artwork)
+    @State private var trackTransition = TrackVisualTransitionState()
+    @State private var artworkTransition = TrackVisualTransitionState(mode: .artwork)
     @State private var metadataTrack: NowPlayingTrack?
     @State private var metadataTarget: NowPlayingTrack?
     @State private var metadataOpacity: CGFloat = 1
@@ -449,9 +449,8 @@ struct MediaView: View {
     init(model: AppState, contentRevealProgress: CGFloat) {
         self.model = model
         self.contentRevealProgress = contentRevealProgress
-        _media = ObservedObject(wrappedValue: model.nowPlaying)
-        _hardware = ObservedObject(wrappedValue: model.hardware)
-        _settings = ObservedObject(wrappedValue: model.settings)
+        media = model.nowPlaying
+        settings = model.settings
     }
 
     var body: some View {
@@ -470,7 +469,8 @@ struct MediaView: View {
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, 4)
         .padding(.bottom, 12)
-        .onReceive(media.$track) { track in
+        .onChange(of: media.trackRevision, initial: true) { _, _ in
+            let track = media.track
             trackTransition.receive(
                 track,
                 animated: transitionAllowed,
@@ -497,7 +497,7 @@ struct MediaView: View {
             )
             receiveMetadata(media.track, animated: false)
         }
-        .onReceive(media.$transportRevision.dropFirst()) { _ in
+        .onChange(of: media.transportRevision) {
             animateTransportResponse(animated: transitionAllowed)
         }
     }

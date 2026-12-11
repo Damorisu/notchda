@@ -18,7 +18,7 @@ enum IslandDesignTokens {
 }
 
 struct IslandRootView: View {
-    @ObservedObject var model: AppState
+    let model: AppState
 
     var body: some View {
         GeometryReader { proxy in
@@ -68,16 +68,6 @@ struct IslandRootView: View {
                     .accessibilityHidden(contentProgress < 0.92)
                 }
 
-                if let notice = model.notice, expansion > 0.5 {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        NoticeView(message: notice)
-                            .padding(.bottom, 12)
-                    }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-
                 IslandShape(
                     hasPhysicalNotch: model.geometry.hasPhysicalNotch,
                     expansion: expansion
@@ -120,7 +110,6 @@ struct IslandRootView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
-        .animation(.easeOut(duration: 0.2), value: model.notice)
     }
 
     private struct IslandDropDelegate: DropDelegate {
@@ -364,14 +353,14 @@ struct IslandTabSwitcher: View {
 
 /// Unified top bar below the physical notch safe zone so tab controls and contextual header actions never overlap.
 struct IslandExpandedHeaderBar: View {
-    @ObservedObject var model: AppState
-    @ObservedObject var weather: WeatherService
-    @ObservedObject var timer: TimerService
-    @ObservedObject var nowPlaying: NowPlayingService
-    @ObservedObject var hardware: HardwareControlService
-    @ObservedObject var shelf: ShelfService
-    @ObservedObject var clipboard: ClipboardService
-    @ObservedObject var settings: AppSettings
+    @Bindable var model: AppState
+    let weather: WeatherService
+    let timer: TimerService
+    let nowPlaying: NowPlayingService
+    let hardware: HardwareControlService
+    let shelf: ShelfService
+    let clipboard: ClipboardService
+    let settings: AppSettings
     var tabNamespace: Namespace.ID
 
     var body: some View {
@@ -572,7 +561,7 @@ struct IslandExpandedHeaderBar: View {
 }
 
 struct ExpandedIslandView: View {
-    @ObservedObject var model: AppState
+    let model: AppState
     let contentRevealProgress: CGFloat
     @Namespace private var tabPillNamespace
 
@@ -628,24 +617,6 @@ struct ExpandedIslandView: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .top)
-    }
-}
-
-struct NoticeView: View {
-    let message: String
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(.orange)
-            Text(message)
-                .lineLimit(2)
-        }
-        .font(.system(size: 10.5, weight: .medium))
-        .padding(.horizontal, 12)
-        .frame(minHeight: 30)
-        .background(Capsule().fill(Color(nsColor: .windowBackgroundColor).opacity(0.96)))
-        .overlay(Capsule().stroke(.white.opacity(0.1), lineWidth: 0.5))
     }
 }
 

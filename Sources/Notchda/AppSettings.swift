@@ -1,7 +1,8 @@
-import Combine
 import Foundation
+import Observation
 
-final class AppSettings: ObservableObject {
+@Observable
+final class AppSettings {
     static let shared = AppSettings()
 
     private enum Key {
@@ -32,38 +33,38 @@ final class AppSettings: ObservableObject {
 
     private let defaults: UserDefaults
 
-    @Published var screenPolicy: ScreenPolicy {
+    var screenPolicy: ScreenPolicy {
         didSet { defaults.set(screenPolicy.rawValue, forKey: Key.screenPolicy) }
     }
 
-    @Published var autoCollapseDelay: Double {
+    var autoCollapseDelay: Double {
         didSet { defaults.set(autoCollapseDelay, forKey: Key.autoCollapseDelay) }
     }
 
-    @Published var reduceMotion: Bool {
+    var reduceMotion: Bool {
         didSet { defaults.set(reduceMotion, forKey: Key.reduceMotion) }
     }
 
-    @Published var sourceOrnamentPolicies: [String: MediaSourceOrnamentPolicy] {
+    var sourceOrnamentPolicies: [String: MediaSourceOrnamentPolicy] {
         didSet {
             let raw = sourceOrnamentPolicies.mapValues(\.rawValue)
             defaults.set(raw, forKey: Key.sourceOrnamentPolicies)
         }
     }
 
-    @Published var timerSoundEnabled: Bool {
+    var timerSoundEnabled: Bool {
         didSet { defaults.set(timerSoundEnabled, forKey: Key.timerSoundEnabled) }
     }
 
-    @Published var clipboardHistoryEnabled: Bool {
+    var clipboardHistoryEnabled: Bool {
         didSet { defaults.set(clipboardHistoryEnabled, forKey: Key.clipboardHistoryEnabled) }
     }
 
-    @Published var clipboardHistoryPaused: Bool {
+    var clipboardHistoryPaused: Bool {
         didSet { defaults.set(clipboardHistoryPaused, forKey: Key.clipboardHistoryPaused) }
     }
 
-    @Published var clipboardMaxItems: Int {
+    var clipboardMaxItems: Int {
         didSet {
             let clamped = min(max(clipboardMaxItems, 20), 500)
             if clamped != clipboardMaxItems {
@@ -74,7 +75,7 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @Published var clipboardRetentionDays: Int {
+    var clipboardRetentionDays: Int {
         didSet {
             let clamped = min(max(clipboardRetentionDays, 1), 90)
             if clamped != clipboardRetentionDays {
@@ -85,19 +86,19 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    @Published var clipboardExcludedBundleIDs: [String] {
+    var clipboardExcludedBundleIDs: [String] {
         didSet { defaults.set(clipboardExcludedBundleIDs, forKey: Key.clipboardExcludedBundleIDs) }
     }
 
-    @Published var weatherEnabled: Bool {
+    var weatherEnabled: Bool {
         didSet { defaults.set(weatherEnabled, forKey: Key.weatherEnabled) }
     }
 
-    @Published var weatherManualCity: String {
+    var weatherManualCity: String {
         didSet { defaults.set(weatherManualCity, forKey: Key.weatherManualCity) }
     }
 
-    @Published var calendarEnabled: Bool {
+    var calendarEnabled: Bool {
         didSet { defaults.set(calendarEnabled, forKey: Key.calendarEnabled) }
     }
 

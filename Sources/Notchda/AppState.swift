@@ -1,6 +1,6 @@
 import AppKit
-import Combine
 import Foundation
+import Observation
 
 enum IslandExpandedTab: String, CaseIterable, Identifiable {
     case home = "홈"
@@ -10,14 +10,19 @@ enum IslandExpandedTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-final class AppState: ObservableObject {
-    @Published var presentation: IslandPresentation = .collapsed
-    @Published var geometry: NotchGeometry = .fallback
-    @Published var activeTab: IslandExpandedTab = .home
-    @Published var shelfSubMode: ShelfSubMode = .files
-    @Published private(set) var collapsedActivity: CollapsedNotchActivity = .none
-    @Published var notice: String?
-    @Published private(set) var isDesktopActive = false
+private struct TrackRevisions: Equatable {
+    let track: Int
+    let compact: Int
+}
+
+@Observable
+final class AppState {
+    var presentation: IslandPresentation = .collapsed
+    var geometry: NotchGeometry = .fallback
+    var activeTab: IslandExpandedTab = .home
+    var shelfSubMode: ShelfSubMode = .files
+    private(set) var collapsedActivity: CollapsedNotchActivity = .none
+    private(set) var isDesktopActive = false
 
     let settings: AppSettings
     let nowPlaying: NowPlayingService
@@ -28,18 +33,18 @@ final class AppState: ObservableObject {
     let hardware: HardwareControlService
     let clipboard: ClipboardService
 
-    var onOpenSettings: (() -> Void)?
-    private(set) var previousFrontmostApp: NSRunningApplication?
+    @ObservationIgnored var onOpenSettings: (() -> Void)?
+    @ObservationIgnored private(set) var previousFrontmostApp: NSRunningApplication?
 
-    private var cancellables = Set<AnyCancellable>()
-    private var collapseWorkItem: DispatchWorkItem?
-    private var noticeWorkItem: DispatchWorkItem?
-    private var desktopRefreshWorkItem: DispatchWorkItem?
+    @ObservationIgnored private var observations: [ObservationLoop] = []
+    @ObservationIgnored private var notificationTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var collapseTask: Task<Void, Never>?
+    @ObservationIgnored private var desktopRefreshTask: Task<Void, Never>?
     private let desktopContextProvider: (CGRect) -> Bool?
-    private var isMediaInteractionActive = false
-    private var isHardwareInteractionActive = false
+    @ObservationIgnored private var isMediaInteractionActive = false
+    @ObservationIgnored private var isHardwareInteractionActive = false
     private(set) var isHovering = false
-    var acceptsPointerHover = true
+    @ObservationIgnored var acceptsPointerHover = true
 
     init(
         settings: AppSettings = .shared,
@@ -71,91 +76,86 @@ final class AppState: ObservableObject {
         refreshDesktopContext()
         recomputeCollapsedActivity()
 
-        settings.$sourceOrnamentPolicies
-            .receive(on: RunLoop.main)
-            .sink { [weak self] policies in
-                guard let self else { return }
-                self.nowPlaying.updateSourceOrnamentPolicies(policies)
-                self.recomputeCollapsedActivity()
-            }
-            .store(in: &cancellables)
+        observations.append(observe({ [settings] in settings.sourceOrnamentPolicies }) { [weak self] policies in
+            guard let self else { return }
+            self.nowPlaying.updateSourceOrnamentPolicies(policies)
+            self.recomputeCollapsedActivity()
+        })
 
-        Publishers.CombineLatest(nowPlaying.$track, nowPlaying.$compactTrack)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] track, compact in
-                guard let self else { return }
-                let playing = (track?.isPlaying == true || (track?.playbackRate ?? 0) > 0)
-                    || (compact?.isPlaying == true || (compact?.playbackRate ?? 0) > 0)
-                    || self.nowPlaying.isPlaying
+        observations.append(observe({ [nowPlaying] in
+            TrackRevisions(track: nowPlaying.trackRevision, compact: nowPlaying.compactTrackRevision)
+        }) { [weak self] _ in
+            guard let self else { return }
+            let track = self.nowPlaying.track
+            let compact = self.nowPlaying.compactTrack
+            let playing = (track?.isPlaying == true || (track?.playbackRate ?? 0) > 0)
+                || (compact?.isPlaying == true || (compact?.playbackRate ?? 0) > 0)
+                || self.nowPlaying.isPlaying
 
-                if playing {
-                    if self.presentation == .collapsed && !self.timer.showsUrgentCollapsedPresentation {
-                        self.activeTab = .media
-                    }
-                } else if track == nil && compact == nil {
-                    if self.presentation == .collapsed {
-                        self.activeTab = .home
-                    }
+            if playing {
+                if self.presentation == .collapsed && !self.timer.showsUrgentCollapsedPresentation {
+                    self.activeTab = .media
                 }
-                self.recomputeCollapsedActivity()
-            }
-            .store(in: &cancellables)
-
-        nowPlaying.$showsCompactMusicOrnament
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.recomputeCollapsedActivity()
-            }
-            .store(in: &cancellables)
-
-        self.timer.$phase
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.recomputeCollapsedActivity()
-            }
-            .store(in: &cancellables)
-
-        self.timer.$remainingSeconds
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.recomputeCollapsedActivity()
-            }
-            .store(in: &cancellables)
-
-        Publishers.CombineLatest(self.timer.$isDraggingDial, self.timer.$isEditingTimeText)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] isDragging, isEditing in
-                guard let self else { return }
-                if isDragging || isEditing {
-                    self.collapseWorkItem?.cancel()
-                } else if !self.isHovering && !self.isMediaInteractionActive
-                            && !self.isHardwareInteractionActive && self.presentation == .expanded {
-                    self.scheduleCollapse()
+            } else if track == nil && compact == nil {
+                if self.presentation == .collapsed {
+                    self.activeTab = .home
                 }
             }
-            .store(in: &cancellables)
+            self.recomputeCollapsedActivity()
+        })
 
-        NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] note in
-                guard let self,
-                      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                      app.bundleIdentifier != Bundle.main.bundleIdentifier else {
-                    return
-                }
-                self.previousFrontmostApp = app
-                self.scheduleDesktopContextRefresh()
+        observations.append(observe({ [nowPlaying] in nowPlaying.showsCompactMusicOrnament }) { [weak self] _ in
+            self?.recomputeCollapsedActivity()
+        })
+
+        observations.append(observe({ [timer = self.timer] in timer.phase }) { [weak self] _ in
+            self?.recomputeCollapsedActivity()
+        })
+
+        observations.append(observe({ [timer = self.timer] in timer.remainingSeconds }) { [weak self] _ in
+            self?.recomputeCollapsedActivity()
+        })
+
+        observations.append(observe({ [timer = self.timer] in
+            timer.isUserInteracting
+        }) { [weak self] isInteracting in
+            guard let self else { return }
+            if isInteracting {
+                self.collapseTask?.cancel()
+            } else if !self.isHovering && !self.isMediaInteractionActive
+                        && !self.isHardwareInteractionActive && self.presentation == .expanded {
+                self.scheduleCollapse()
             }
-            .store(in: &cancellables)
+        })
 
-        Publishers.MergeMany([
+        let workspaceCenter = NSWorkspace.shared.notificationCenter
+        notificationTasks.append(observeNotifications(
+            NSWorkspace.didActivateApplicationNotification,
+            on: workspaceCenter,
+            transform: { note in
+                note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            }
+        ) { [weak self] app in
+            guard let self, app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+            self.previousFrontmostApp = app
+            self.scheduleDesktopContextRefresh()
+        })
+
+        for name in [
             NSWorkspace.didHideApplicationNotification,
             NSWorkspace.didUnhideApplicationNotification,
             NSWorkspace.didTerminateApplicationNotification
-        ].map { NSWorkspace.shared.notificationCenter.publisher(for: $0) })
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.scheduleDesktopContextRefresh() }
-            .store(in: &cancellables)
+        ] {
+            notificationTasks.append(observeNotifications(name, on: workspaceCenter) { [weak self] in
+                self?.scheduleDesktopContextRefresh()
+            })
+        }
+    }
+
+    deinit {
+        collapseTask?.cancel()
+        desktopRefreshTask?.cancel()
+        notificationTasks.forEach { $0.cancel() }
     }
 
     func recomputeCollapsedActivity() {
@@ -174,12 +174,10 @@ final class AppState: ObservableObject {
     }
 
     func scheduleDesktopContextRefresh() {
-        desktopRefreshWorkItem?.cancel()
+        desktopRefreshTask?.cancel()
         refreshDesktopContext()
         // Recheck after the destination Space has finished arranging its windows.
-        let item = DispatchWorkItem { [weak self] in self?.refreshDesktopContext() }
-        desktopRefreshWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
+        desktopRefreshTask = runAfter(0.45) { [weak self] in self?.refreshDesktopContext() }
     }
 
     func capturePreviousFrontmostAppIfNeeded() {
@@ -197,7 +195,7 @@ final class AppState: ObservableObject {
 
     private func applyHoverChange(_ hovering: Bool) {
         isHovering = hovering
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
 
         if hovering {
             guard presentation == .collapsed else { return }
@@ -211,7 +209,7 @@ final class AppState: ObservableObject {
     }
 
     func toggleExpanded() {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         switch presentation {
         case .collapsed:
             capturePreviousFrontmostAppIfNeeded()
@@ -241,21 +239,21 @@ final class AppState: ObservableObject {
     }
 
     func openMedia() {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .media
         presentation = .expanded
     }
 
     func openTimerControls() {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .home
         presentation = .expanded
     }
 
     func openClipboardHistory() {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .shelf
         shelfSubMode = .clipboard
@@ -291,7 +289,7 @@ final class AppState: ObservableObject {
     }
 
     func expandForDrop() {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .shelf
         shelfSubMode = .files
@@ -301,7 +299,7 @@ final class AppState: ObservableObject {
     }
 
     func handleDroppedURLs(_ urls: [URL]) {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         shelf.addURLs(urls)
         activeTab = .shelf
         shelfSubMode = .files
@@ -311,7 +309,7 @@ final class AppState: ObservableObject {
     }
 
     func collapse() {
-        collapseWorkItem?.cancel()
+        collapseTask?.cancel()
         animatePresentation(.collapsed)
     }
 
@@ -319,7 +317,7 @@ final class AppState: ObservableObject {
         guard isMediaInteractionActive != active else { return }
         isMediaInteractionActive = active
         if active {
-            collapseWorkItem?.cancel()
+            collapseTask?.cancel()
         } else if !isHovering, presentation == .expanded {
             scheduleCollapse()
         }
@@ -329,7 +327,7 @@ final class AppState: ObservableObject {
         guard isHardwareInteractionActive != active else { return }
         isHardwareInteractionActive = active
         if active {
-            collapseWorkItem?.cancel()
+            collapseTask?.cancel()
         } else if !isHovering, presentation == .expanded {
             scheduleCollapse()
         }
@@ -337,7 +335,7 @@ final class AppState: ObservableObject {
 
     private func scheduleCollapse() {
         guard !timer.isUserInteracting else { return }
-        let item = DispatchWorkItem { [weak self] in
+        collapseTask = runAfter(settings.autoCollapseDelay) { [weak self] in
             guard let self,
                   !self.isHovering,
                   !self.isMediaInteractionActive,
@@ -347,8 +345,6 @@ final class AppState: ObservableObject {
             else { return }
             self.animatePresentation(.collapsed)
         }
-        collapseWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + settings.autoCollapseDelay, execute: item)
     }
 
     private func animatePresentation(_ next: IslandPresentation) {
@@ -361,7 +357,7 @@ final class AppState: ObservableObject {
             animatePresentation(.expanded)
         } else {
             isHovering = false
-            collapseWorkItem?.cancel()
+            collapseTask?.cancel()
             animatePresentation(.collapsed)
         }
     }

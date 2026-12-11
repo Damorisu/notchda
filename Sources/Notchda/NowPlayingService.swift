@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import CryptoKit
 import Darwin
 import Foundation
@@ -470,7 +470,8 @@ nonisolated struct MediaRemoteResources: Sendable {
     }
 }
 
-final class NowPlayingService: ObservableObject {
+@Observable
+final class NowPlayingService {
     /// Set once the app has launched its GUI; decoding may then use AppKit.
     nonisolated static let isGUIProcess = OSAllocatedUnfairLock(initialState: false)
 
@@ -482,18 +483,25 @@ final class NowPlayingService: ObservableObject {
         return cache
     }()
 
-    @Published private(set) var track: NowPlayingTrack? {
+    private(set) var track: NowPlayingTrack? {
         didSet {
+            trackRevision &+= 1
             updateCompactPresentation(for: track)
         }
     }
-    @Published private(set) var compactTrack: NowPlayingTrack?
-    @Published private(set) var showsCompactMusicOrnament = false
-    @Published private(set) var availability: NowPlayingAvailability = .starting
-    @Published private(set) var activeItemIdentifier: String?
-    @Published private(set) var transportRevision = 0
+    private(set) var compactTrack: NowPlayingTrack? {
+        didSet { compactTrackRevision &+= 1 }
+    }
+    /// Increments on every assignment of `track`; `NowPlayingTrack` is not Equatable.
+    private(set) var trackRevision = 0
+    /// Increments on every assignment of `compactTrack`.
+    private(set) var compactTrackRevision = 0
+    private(set) var showsCompactMusicOrnament = false
+    private(set) var availability: NowPlayingAvailability = .starting
+    private(set) var activeItemIdentifier: String?
+    private(set) var transportRevision = 0
 
-    private var sourceOrnamentPolicies: [String: MediaSourceOrnamentPolicy] = [:]
+    @ObservationIgnored private var sourceOrnamentPolicies: [String: MediaSourceOrnamentPolicy] = [:]
 
     private enum RemoteCommand: Int {
         case play = 0
@@ -515,14 +523,14 @@ final class NowPlayingService: ObservableObject {
         label: "app.notchda.mediaremote.transport",
         qos: .userInteractive
     )
-    private var stream: MediaRemoteStream?
-    private var restartTask: Task<Void, Never>?
-    private var compactTrackClearTask: Task<Void, Never>?
-    private var artworkTask: Task<Void, Never>?
-    private var artworkRefreshTarget: String?
-    private var shouldRun = false
-    private var restartAttempt = 0
-    private var rawTrack: NowPlayingTrack?
+    @ObservationIgnored private var stream: MediaRemoteStream?
+    @ObservationIgnored private var restartTask: Task<Void, Never>?
+    @ObservationIgnored private var compactTrackClearTask: Task<Void, Never>?
+    @ObservationIgnored private var artworkTask: Task<Void, Never>?
+    @ObservationIgnored private var artworkRefreshTarget: String?
+    @ObservationIgnored private var shouldRun = false
+    @ObservationIgnored private var restartAttempt = 0
+    @ObservationIgnored private var rawTrack: NowPlayingTrack?
 
     var isPlaying: Bool {
         (track?.isPlaying == true || (track?.playbackRate ?? 0) > 0)

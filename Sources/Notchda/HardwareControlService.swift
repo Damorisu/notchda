@@ -1,6 +1,6 @@
 import AppKit
+import Observation
 import AudioToolbox
-import Combine
 import CoreAudio
 import CoreGraphics
 import Foundation
@@ -999,8 +999,9 @@ final class LiveHardwareControlBackend: HardwareControlBackend {
 
 // MARK: - Observable HardwareControlService
 
-final class HardwareControlService: ObservableObject {
-    @Published private(set) var displayState = DisplayBrightnessState(
+@Observable
+final class HardwareControlService {
+    private(set) var displayState = DisplayBrightnessState(
         displayID: CGMainDisplayID(),
         displayName: "내장 디스플레이",
         kind: .builtIn,
@@ -1008,28 +1009,28 @@ final class HardwareControlService: ObservableObject {
         isSupported: false,
         statusNote: nil
     )
-    @Published private(set) var keyboardState = KeyboardBacklightState(
+    private(set) var keyboardState = KeyboardBacklightState(
         keyboardID: 1,
         isSupported: false,
         brightness: 0,
         isAutoBrightnessEnabled: false,
         statusNote: nil
     )
-    @Published private(set) var audioState = AudioOutputState(
+    private(set) var audioState = AudioOutputState(
         isSupported: false,
         volume: 0.5,
         isMuted: false
     )
 
     /// Tracks the most recent panel-requested value separately from the confirmed hardware state.
-    @Published private(set) var lastRequestedDisplayValue: Double?
-    @Published private(set) var lastRequestedKeyboardValue: Double?
-    @Published private(set) var lastRequestedAudioValue: Double?
+    private(set) var lastRequestedDisplayValue: Double?
+    private(set) var lastRequestedKeyboardValue: Double?
+    private(set) var lastRequestedAudioValue: Double?
 
     /// Tracks write failure messages when a hardware write is rejected.
-    @Published private(set) var displayWriteError: String?
-    @Published private(set) var keyboardWriteError: String?
-    @Published private(set) var audioWriteError: String?
+    private(set) var displayWriteError: String?
+    private(set) var keyboardWriteError: String?
+    private(set) var audioWriteError: String?
 
     /// Total backend write invocations (used for deterministic duplicate-step suppression verification).
     private(set) var displayWriteCount: Int = 0
@@ -1082,15 +1083,15 @@ final class HardwareControlService: ObservableObject {
     }
 
     private let backend: HardwareControlBackend
-    private weak var preferredScreen: NSScreen?
-    private var observers: [Task<Void, Never>] = []
-    private var isWritingDisplay = false
-    private var isWritingKeyboard = false
-    private var isWritingAudio = false
+    @ObservationIgnored private weak var preferredScreen: NSScreen?
+    @ObservationIgnored private var observers: [Task<Void, Never>] = []
+    @ObservationIgnored private var isWritingDisplay = false
+    @ObservationIgnored private var isWritingKeyboard = false
+    @ObservationIgnored private var isWritingAudio = false
 
-    private var lastDisplayWriteTimestamp: TimeInterval = 0
-    private var lastKeyboardWriteTimestamp: TimeInterval = 0
-    private var lastAudioWriteTimestamp: TimeInterval = 0
+    @ObservationIgnored private var lastDisplayWriteTimestamp: TimeInterval = 0
+    @ObservationIgnored private var lastKeyboardWriteTimestamp: TimeInterval = 0
+    @ObservationIgnored private var lastAudioWriteTimestamp: TimeInterval = 0
     private let staleCallbackSuppressionWindow: TimeInterval = 0.08
 
     init(backend: HardwareControlBackend = LiveHardwareControlBackend(), observeSystemNotifications: Bool = true) {

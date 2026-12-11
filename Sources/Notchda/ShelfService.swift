@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import Foundation
 
 struct ShelfItem: Identifiable, Equatable {
@@ -21,8 +21,9 @@ struct ShelfItem: Identifiable, Equatable {
     }
 }
 
-final class ShelfService: ObservableObject {
-    @Published private(set) var items: [ShelfItem] = []
+@Observable
+final class ShelfService {
+    private(set) var items: [ShelfItem] = []
 
     private let storageKey = "notchda.shelf.filePaths"
     private static let byteFormatter: ByteCountFormatter = {

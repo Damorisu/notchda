@@ -1,18 +1,17 @@
 import AppKit
-import Combine
 import SwiftUI
 
 struct CollapsedView: View {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let geometry: NotchGeometry
-    @ObservedObject var media: NowPlayingService
-    @ObservedObject var timer: TimerService
+    let media: NowPlayingService
+    let timer: TimerService
     let activity: CollapsedNotchActivity
     let mediaRevealProgress: CGFloat
     let shellExpansion: CGFloat
-    @ObservedObject var settings: AppSettings
-    @StateObject private var trackTransition = TrackVisualTransitionState()
-    @StateObject private var artworkTransition = TrackVisualTransitionState(mode: .artwork)
+    let settings: AppSettings
+    @State private var trackTransition = TrackVisualTransitionState()
+    @State private var artworkTransition = TrackVisualTransitionState(mode: .artwork)
 
     private var showsMusicOrnaments: Bool {
         activity.wingMode == .music || activity.wingMode == .musicAndTimer
@@ -103,7 +102,8 @@ struct CollapsedView: View {
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
-                .onReceive(media.$compactTrack) { track in
+                .onChange(of: media.compactTrackRevision, initial: true) { _, _ in
+                    let track = media.compactTrack
                     trackTransition.receive(
                         track,
                         animated: transitionAllowed,

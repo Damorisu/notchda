@@ -1,9 +1,8 @@
-import Combine
 import Foundation
 
 /// Coalesces hardware IO to display cadence while the visual fill follows every drag sample.
 /// Finishing a drag always sends its final value; values are never snapped to a grid.
-final class ContinuousControlInput: ObservableObject {
+final class ContinuousControlInput {
     private let now: () -> TimeInterval
     private let interval: TimeInterval = 1.0 / 60.0
     private var lastWriteTime: TimeInterval = -.infinity

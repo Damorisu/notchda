@@ -1,5 +1,5 @@
 import AppKit
-import Combine
+import Observation
 import EventKit
 import Foundation
 
@@ -131,31 +131,32 @@ struct CalendarWeekDay: Identifiable, Equatable {
     var hasEvents: Bool { eventCount > 0 }
 }
 
-final class CalendarService: ObservableObject {
+@Observable
+final class CalendarService {
     /// Fixture events for tests and `--visual-audit`, replacing EventKit.
     typealias EventFetcher = (_ weekStart: Date, _ weekEnd: Date) -> [CalendarEventItem]
 
-    @Published private(set) var weekDays: [CalendarWeekDay] = []
-    @Published private(set) var selectedDate: Date
-    @Published private(set) var currentWeekStart: Date
-    @Published private(set) var currentWeekEnd: Date
+    private(set) var weekDays: [CalendarWeekDay] = []
+    private(set) var selectedDate: Date
+    private(set) var currentWeekStart: Date
+    private(set) var currentWeekEnd: Date
     /// Events occurring on `selectedDate`, sorted with all-day events first and then by start time.
-    @Published private(set) var selectedDateEvents: [CalendarEventItem] = []
+    private(set) var selectedDateEvents: [CalendarEventItem] = []
     /// All events in the currently visible 7-day week (`[currentWeekStart, currentWeekEnd)`).
-    @Published private(set) var weekEvents: [CalendarEventItem] = []
+    private(set) var weekEvents: [CalendarEventItem] = []
 
-    @Published private(set) var isAuthorized: Bool = false
-    @Published private(set) var authorizationDenied: Bool = false
+    private(set) var isAuthorized: Bool = false
+    private(set) var authorizationDenied: Bool = false
 
     private let eventStore = EKEventStore()
-    private var calendarProvider: () -> Calendar
+    @ObservationIgnored private var calendarProvider: () -> Calendar
     private let nowProvider: () -> Date
-    private var customEventFetcher: EventFetcher?
-    private var storeObserver: Task<Void, Never>?
-    private var activeObserver: Task<Void, Never>?
-    private var localeObserver: Task<Void, Never>?
-    private var hasStarted = false
-    private(set) var queryGeneration: UInt64 = 0
+    @ObservationIgnored private var customEventFetcher: EventFetcher?
+    @ObservationIgnored private var storeObserver: Task<Void, Never>?
+    @ObservationIgnored private var activeObserver: Task<Void, Never>?
+    @ObservationIgnored private var localeObserver: Task<Void, Never>?
+    @ObservationIgnored private var hasStarted = false
+    @ObservationIgnored private(set) var queryGeneration: UInt64 = 0
 
     init(
         calendarProvider: @escaping () -> Calendar = { Calendar.autoupdatingCurrent },

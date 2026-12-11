@@ -1,6 +1,8 @@
 import AppKit
 import CryptoKit
 import Foundation
+import Observation
+import os
 
 enum SelfCheck {
     static func run() -> Int32 {
@@ -1156,14 +1158,23 @@ enum SelfCheck {
         let mockHW = MockHardwareBackend()
         let hwService = HardwareControlService(backend: mockHW, observeSystemNotifications: false)
         hwService.start()
-        var unchangedHardwareNotifications = 0
-        let unchangedHardwareObserver = hwService.objectWillChange.sink { unchangedHardwareNotifications += 1 }
+        let hardwareNotified = OSAllocatedUnfairLock(initialState: false)
+        withObservationTracking {
+            _ = (
+                hwService.displayState, hwService.keyboardState, hwService.audioState,
+                hwService.lastRequestedDisplayValue, hwService.lastRequestedKeyboardValue, hwService.lastRequestedAudioValue,
+                hwService.displayWriteError, hwService.keyboardWriteError, hwService.audioWriteError,
+                hwService.displayWriteCount, hwService.keyboardWriteCount, hwService.audioWriteCount
+            )
+        } onChange: {
+            hardwareNotified.withLock { $0 = true }
+        }
         hwService.refreshFromSystem()
         mockHW.onExternalChange?()
-        expect(unchangedHardwareNotifications == 0, "unchanged hardware reads do not redraw controls", failures: &failures)
-        unchangedHardwareObserver.cancel()
+        expect(!hardwareNotified.withLock { $0 }, "unchanged hardware reads do not redraw controls", failures: &failures)
         expect(abs(hwService.displayState.brightness - 0.6) < 0.001, "initial display brightness read", failures: &failures)
         hwService.setDisplayBrightness(Float(0.85))
+        expect(hardwareNotified.withLock { $0 }, "changed hardware state notifies controls", failures: &failures)
         expect(abs(mockHW.display.brightness - 0.85) < 0.001, "display slider updates backend brightness", failures: &failures)
         hwService.setDisplayBrightness(0.371)
         hwService.setDisplayBrightness(0.374)

@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import QuartzCore
 import SwiftUI
 
@@ -179,11 +178,18 @@ final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+private struct PanelLayoutInput: Equatable {
+    let presentation: IslandPresentation
+    let geometry: NotchGeometry
+    let activity: CollapsedNotchActivity
+    let activeTab: IslandExpandedTab
+}
+
 final class NotchPanelController: NSObject {
     private let model: AppState
     private let panel: NotchPanel
     private let stationarySpace = StationaryPanelSpace()
-    private var cancellables = Set<AnyCancellable>()
+    private var panelObservations: [ObservationLoop] = []
     private var observers: [Task<Void, Never>] = []
     private var localClickMonitor: Any?
     private var globalClickMonitor: Any?
@@ -234,6 +240,7 @@ final class NotchPanelController: NSObject {
         stationarySpace.stop()
         observers.forEach { $0.cancel() }
         observers.removeAll()
+        panelObservations.removeAll()
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
@@ -278,38 +285,32 @@ final class NotchPanelController: NSObject {
     }
 
     private func observeChanges() {
-        Publishers.CombineLatest4(
-            model.$presentation,
-            model.$geometry,
-            model.$collapsedActivity,
-            model.$activeTab
-        )
-            .removeDuplicates { lhs, rhs in
-                lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2 && lhs.3 == rhs.3
+        panelObservations.append(Notchda.observe({ [model] in
+            PanelLayoutInput(
+                presentation: model.presentation,
+                geometry: model.geometry,
+                activity: model.collapsedActivity,
+                activeTab: model.activeTab
+            )
+        }) { [weak self] input in
+            guard let self else { return }
+            let presentation = input.presentation
+            if presentation == .collapsed, self.panel.isKeyWindow {
+                self.panel.makeFirstResponder(nil)
+                self.panel.resignKey()
             }
-            .sink { [weak self] presentation, geometry, activity, activeTab in
-                guard let self else { return }
-                if presentation == .collapsed, self.panel.isKeyWindow {
-                    self.panel.makeFirstResponder(nil)
-                    self.panel.resignKey()
-                }
-                self.setPanelFrame(
-                    geometry.panelFrame(for: presentation, activity: activity, activeTab: activeTab),
-                    animated: true,
-                    targetExpanded: presentation.usesExpandedLayout
-                )
-                self.updateGlobalClickMonitor(presentation: presentation)
-            }
-            .store(in: &cancellables)
+            self.setPanelFrame(
+                input.geometry.panelFrame(for: presentation, activity: input.activity, activeTab: input.activeTab),
+                animated: true,
+                targetExpanded: presentation.usesExpandedLayout
+            )
+            self.updateGlobalClickMonitor(presentation: presentation)
+        })
 
-        model.settings.$screenPolicy
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.refreshTargetScreen(animated: true)
-                self?.updateGlobalClickMonitor()
-            }
-            .store(in: &cancellables)
+        panelObservations.append(Notchda.observe({ [settings = model.settings] in settings.screenPolicy }, initial: false) { [weak self] _ in
+            self?.refreshTargetScreen(animated: true)
+            self?.updateGlobalClickMonitor()
+        })
 
         observers.append(observeNotifications(NSApplication.didChangeScreenParametersNotification) { [weak self] in
             self?.refreshTargetScreen(animated: false)

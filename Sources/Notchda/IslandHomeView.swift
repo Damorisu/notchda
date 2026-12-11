@@ -1,9 +1,8 @@
 import AppKit
-import Combine
 import SwiftUI
 
 struct WeatherHeaderPillView: View {
-    @ObservedObject var weather: WeatherService
+    let weather: WeatherService
     let onOpen: () -> Void
 
     var body: some View {
@@ -59,7 +58,7 @@ struct WeatherHeaderPillView: View {
 }
 
 struct CalendarSpotlightView: View {
-    @ObservedObject var calendar: CalendarService
+    let calendar: CalendarService
     let onOpen: () -> Void
 
     var body: some View {
@@ -343,7 +342,7 @@ struct CalendarSpotlightView: View {
 }
 
 struct HomeTabCardView: View {
-    @ObservedObject var model: AppState
+    let model: AppState
     let contentRevealProgress: CGFloat
 
     var body: some View {
@@ -374,7 +373,7 @@ struct HomeTabCardView: View {
 }
 
 struct HomeTimerBarView: View {
-    @ObservedObject var timer: TimerService
+    let timer: TimerService
     @FocusState private var isTimeFieldFocused: Bool
 
     var body: some View {
@@ -645,7 +644,7 @@ struct HomeTimerBarView: View {
 /// Interactive 88x88pt 60-minute circular timer dial with continuous signed-angle delta tracking
 /// (no 0°/360° wrap-around jump) and center `mm:ss` countdown / inline `TextField` editing.
 struct CircularTimerDialView: View {
-    @ObservedObject var timer: TimerService
+    @Bindable var timer: TimerService
     let tint: Color
     var isTimeFieldFocused: FocusState<Bool>.Binding
     let onCenterTap: () -> Void
@@ -813,8 +812,8 @@ struct CircularTimerDialView: View {
 }
 
 struct HomeQuickSettingsView: View {
-    @ObservedObject var hardware: HardwareControlService
-    @ObservedObject var settings: AppSettings
+    let hardware: HardwareControlService
+    let settings: AppSettings
     let onInteractionChanged: (Bool) -> Void
 
     var body: some View {
