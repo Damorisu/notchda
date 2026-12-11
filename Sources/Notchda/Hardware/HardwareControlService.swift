@@ -1,10 +1,7 @@
 import AppKit
 import Observation
-import AudioToolbox
-import CoreAudio
 import CoreGraphics
 import Foundation
-import IOKit
 
 // MARK: - Observable HardwareControlService
 
@@ -51,9 +48,9 @@ final class HardwareControlService {
             isSupported: displayState.isSupported,
             level: Double(displayState.brightness),
             isMuted: false,
-            percentageText: HardwareLevelPolicy.formatPercentage(Double(displayState.brightness)),
+            formattedPercent: HardwareLevelPolicy.formatPercentage(Double(displayState.brightness)),
             statusText: displayWriteError ?? displayState.statusNote ?? displayState.displayName,
-            hasWriteError: displayWriteError != nil
+            lastWriteFailed: displayWriteError != nil
         )
     }
 
@@ -62,9 +59,9 @@ final class HardwareControlService {
             isSupported: keyboardState.isSupported,
             level: Double(keyboardState.brightness),
             isMuted: false,
-            percentageText: HardwareLevelPolicy.formatPercentage(Double(keyboardState.brightness)),
+            formattedPercent: HardwareLevelPolicy.formatPercentage(Double(keyboardState.brightness)),
             statusText: keyboardWriteError ?? keyboardState.statusNote ?? (keyboardState.isSupported ? "키보드 조명" : "미지원"),
-            hasWriteError: keyboardWriteError != nil
+            lastWriteFailed: keyboardWriteError != nil
         )
     }
 
@@ -85,9 +82,9 @@ final class HardwareControlService {
             isSupported: audioState.isSupported && audioState.isVolumeSettable,
             level: Double(audioState.volume),
             isMuted: audioState.isMuted,
-            percentageText: audioState.isMuted ? "음소거" : HardwareLevelPolicy.formatPercentage(Double(audioState.volume)),
+            formattedPercent: audioState.isMuted ? "음소거" : HardwareLevelPolicy.formatPercentage(Double(audioState.volume)),
             statusText: defaultStatus,
-            hasWriteError: audioWriteError != nil
+            lastWriteFailed: audioWriteError != nil
         )
     }
 
@@ -192,10 +189,6 @@ final class HardwareControlService {
 
     // MARK: - Display Brightness
 
-    func setDisplayBrightness(_ value: Float) {
-        setDisplayBrightness(Double(value))
-    }
-
     func setDisplayBrightness(_ value: Double) {
         guard displayState.isSupported else { return }
         let target = HardwareLevelPolicy.clamp(value)
@@ -243,17 +236,13 @@ final class HardwareControlService {
 
     // MARK: - Keyboard Backlight
 
-    func setKeyboardBrightness(_ value: Float) {
-        setKeyboardBacklight(Double(value))
-    }
-
     func setKeyboardBacklight(_ value: Double) {
         guard keyboardState.isSupported else { return }
         let target = HardwareLevelPolicy.clamp(value)
         applyKeyboardBrightness(target)
     }
 
-    func stepKeyboardBacklight(by direction: Int) {
+    func stepKeyboardBrightness(by direction: Int) {
         guard keyboardState.isSupported, direction != 0 else { return }
         let target = HardwareLevelPolicy.adjustedValue(from: Double(keyboardState.brightness), direction: direction)
         applyKeyboardBrightness(target)
@@ -291,15 +280,7 @@ final class HardwareControlService {
         }
     }
 
-    func stepKeyboardBrightness(by direction: Int) {
-        stepKeyboardBacklight(by: direction)
-    }
-
     // MARK: - Audio Output Volume
-
-    func setAudioVolume(_ value: Float) {
-        setAudioVolume(Double(value))
-    }
 
     func setAudioVolume(_ value: Double) {
         guard audioState.isSupported, audioState.isVolumeSettable else { return }

@@ -93,6 +93,7 @@ struct AlbumArtworkView: View {
                 Image(nsImage: sourceIcon)
                     .resizable()
                     .interpolation(.high)
+                    .foregroundStyle(IslandDesignTokens.primaryText)
                     .aspectRatio(contentMode: .fill)
                     .padding(1.5)
                     .frame(width: badgeSize, height: badgeSize)

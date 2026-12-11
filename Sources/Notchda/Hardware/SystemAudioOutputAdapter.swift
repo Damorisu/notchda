@@ -1,10 +1,6 @@
-import AppKit
-import Observation
 import AudioToolbox
 import CoreAudio
-import CoreGraphics
 import Foundation
-import IOKit
 
 // MARK: - CoreAudio System Output Adapter with Real Property Listeners
 

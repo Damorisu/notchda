@@ -1,10 +1,4 @@
-import AppKit
-import Observation
-import AudioToolbox
-import CoreAudio
-import CoreGraphics
 import Foundation
-import IOKit
 
 // MARK: - Isolated CoreBrightness Keyboard Backlight Adapter
 

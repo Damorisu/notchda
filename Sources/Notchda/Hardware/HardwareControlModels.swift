@@ -1,10 +1,7 @@
 import AppKit
-import Observation
-import AudioToolbox
 import CoreAudio
 import CoreGraphics
 import Foundation
-import IOKit
 
 // MARK: - Continuous Hardware Levels
 
@@ -35,9 +32,6 @@ enum HardwareLevelPolicy {
             return "\(Int(roundedInt))%"
         }
         let oneDecimal = (pct * 10.0).rounded() / 10.0
-        if abs(oneDecimal - oneDecimal.rounded()) < 0.05 {
-            return "\(Int(oneDecimal.rounded()))%"
-        }
         return String(format: "%.1f%%", oneDecimal)
     }
 }
@@ -94,28 +88,25 @@ struct HardwareSliderState: Equatable {
     var isSupported: Bool
     var level: Double
     var isMuted: Bool = false
-    var percentageText: String
+    var formattedPercent: String
     var statusText: String
-    var hasWriteError: Bool = false
+    var lastWriteFailed: Bool = false
 
     init(
         isSupported: Bool,
         level: Double,
         isMuted: Bool = false,
-        percentageText: String? = nil,
+        formattedPercent: String? = nil,
         statusText: String,
-        hasWriteError: Bool = false
+        lastWriteFailed: Bool = false
     ) {
         self.isSupported = isSupported
         self.level = level
         self.isMuted = isMuted
-        self.percentageText = percentageText ?? HardwareLevelPolicy.formatPercentage(level)
+        self.formattedPercent = formattedPercent ?? HardwareLevelPolicy.formatPercentage(level)
         self.statusText = statusText
-        self.hasWriteError = hasWriteError
+        self.lastWriteFailed = lastWriteFailed
     }
-
-    var formattedPercent: String { percentageText }
-    var lastWriteFailed: Bool { hasWriteError }
 
     var speakerSymbol: String {
         if isMuted || level <= 0.001 { return "speaker.slash.fill" }

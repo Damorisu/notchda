@@ -1,17 +1,8 @@
 import AppKit
 import Observation
-import CryptoKit
 import Darwin
 import Foundation
 import os
-import ImageIO
-import SwiftUI
-
-nonisolated enum NowPlayingAvailability: Equatable, Sendable {
-    case starting
-    case ready
-    case unavailable(String)
-}
 
 @Observable
 final class NowPlayingService {
@@ -32,7 +23,6 @@ final class NowPlayingService {
     /// Increments on every assignment of `compactTrack`.
     private(set) var compactTrackRevision = 0
     private(set) var showsCompactMusicOrnament = false
-    private(set) var availability: NowPlayingAvailability = .starting
     private(set) var activeItemIdentifier: String?
     private(set) var transportRevision = 0
 
@@ -134,7 +124,6 @@ final class NowPlayingService {
         compactTrackClearTask = nil
 
         if let track, shouldShowCompactMusicOrnament(for: track) {
-            // Strip any inherited cover from a previous non-matching item if needed
             compactTrack = track
             showsCompactMusicOrnament = true
             return
@@ -196,7 +185,6 @@ final class NowPlayingService {
             activeItemIdentifier = nil
             presentationCoordinator.reset(to: nil)
         }
-        availability = .ready
     }
 
     /// Deterministic, network-free tracks used by --animation-demo to inspect
@@ -265,7 +253,6 @@ final class NowPlayingService {
         rawTrack = previewTrack
         activeItemIdentifier = previewTrack.logicalIdentifier
         presentationCoordinator.receive(previewTrack)
-        availability = .ready
     }
 
     func setAnimationPreviewTransientAbsence() {
@@ -375,10 +362,8 @@ final class NowPlayingService {
     private func launchStream() {
         guard shouldRun else { return }
         guard let resources else {
-            availability = .unavailable("Now Playing 구성 요소를 찾을 수 없어요")
             return
         }
-        availability = .starting
 
         // Callbacks from a replaced stream are ignored by identity.
         let newStream = MediaRemoteStream(
@@ -386,14 +371,12 @@ final class NowPlayingService {
             onTrack: { [weak self] source, track in
                 guard let self, self.stream === source else { return }
                 self.restartAttempt = 0
-                self.availability = .ready
                 self.receiveRawTrack(track)
             },
-            onExit: { [weak self] source, status in
+            onExit: { [weak self] source, _ in
                 guard let self, self.stream === source else { return }
                 self.stream = nil
                 guard self.shouldRun else { return }
-                self.availability = .unavailable("Now Playing 연결이 종료됐어요 (코드 \(status))")
                 self.scheduleRestart()
             }
         )
@@ -401,7 +384,6 @@ final class NowPlayingService {
             try newStream.start()
             stream = newStream
         } catch {
-            availability = .unavailable("Now Playing을 시작할 수 없어요")
             scheduleRestart()
         }
     }

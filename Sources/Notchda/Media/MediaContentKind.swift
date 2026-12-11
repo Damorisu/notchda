@@ -1,5 +1,3 @@
-import AppKit
-import Foundation
 
 nonisolated enum MediaContentKind: String, Codable, Equatable, CaseIterable, Identifiable, Sendable {
     case music

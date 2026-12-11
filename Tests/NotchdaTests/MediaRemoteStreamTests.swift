@@ -15,7 +15,7 @@ import Testing
         select undef, undef, undef, 0.1;
         exit 0;
         """#.write(to: script, atomically: true, encoding: .utf8)
-        let resources = MediaRemoteResources(script: script, framework: directory, testClient: nil)
+        let resources = MediaRemoteResources(script: script, framework: directory)
         var events: [String] = []
         let stream = MediaRemoteStream(
             resources: resources,

@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 import Foundation
 import Testing
 @testable import Notchda

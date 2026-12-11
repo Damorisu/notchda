@@ -1,10 +1,5 @@
 import AppKit
-import Observation
-import AudioToolbox
-import CoreAudio
 import CoreGraphics
-import Foundation
-import IOKit
 
 final class LiveHardwareControlBackend: HardwareControlBackend {
     var onExternalChange: (() -> Void)?

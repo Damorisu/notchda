@@ -1,9 +1,5 @@
-import AppKit
-import Observation
-import CryptoKit
 import Darwin
 import Foundation
-import os
 import ImageIO
 import SwiftUI
 
@@ -233,5 +229,3 @@ nonisolated struct MediaAccent: Equatable, Sendable {
         return MediaAccent(red: rgb.0, green: rgb.1, blue: rgb.2)
     }
 }
-
-/// Immutable snapshot; the `NSImage` artwork is never mutated after decoding.

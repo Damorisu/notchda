@@ -1,8 +1,5 @@
 import AppKit
-import CryptoKit
 import Foundation
-import Observation
-import os
 
 extension SelfCheck {
     static func checkNowPlayingParsing(failures: inout [String]) {
@@ -241,24 +238,6 @@ extension SelfCheck {
             failures: &failures
         )
 
-        if let oldArtwork = NowPlayingService.track(from: [
-            "title": "Old",
-            "contentItemIdentifier": "old-art",
-            "artworkData": "YWJj"
-        ]),
-        let inheritedArtwork = NowPlayingService.track(
-            from: [
-                "title": "New",
-                "contentItemIdentifier": "new-art"
-            ],
-            reusingArtworkFrom: oldArtwork
-        ) {
-            let stripped = inheritedArtwork.discardingInheritedArtwork()
-            expect(inheritedArtwork.artworkIsInherited, "inherited artwork provenance", failures: &failures)
-            expect(stripped.artworkData == nil, "stale artwork bounded removal", failures: &failures)
-        } else {
-            failures.append("inherited artwork setup")
-        }
     }
 
 }

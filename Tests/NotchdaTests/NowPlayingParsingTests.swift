@@ -1,5 +1,4 @@
 import AppKit
-import CryptoKit
 import Foundation
 import Testing
 @testable import Notchda
@@ -443,9 +442,8 @@ import Testing
             if let track { committed.append(track.title) }
         }
         coordinator.receive(tracks[1])
-        try await Task.sleep(for: .seconds(0.012))
         coordinator.receive(tracks[2])
-        try await Task.sleep(for: .seconds(0.098))
+        #expect(await eventually { !committed.isEmpty })
         #expect(committed == ["C"])
     }
 }

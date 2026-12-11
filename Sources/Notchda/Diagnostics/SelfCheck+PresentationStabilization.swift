@@ -1,8 +1,4 @@
-import AppKit
-import CryptoKit
 import Foundation
-import Observation
-import os
 
 extension SelfCheck {
     static func checkPresentationStabilization(failures: inout [String]) {

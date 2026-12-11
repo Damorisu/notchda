@@ -1,23 +1,8 @@
 import AppKit
-import CryptoKit
 import Foundation
-import Observation
-import os
 
 extension SelfCheck {
     static func checkHomeTabAndWeeklyCalendar(failures: inout [String]) {
-        let weather = WeatherSnapshot(
-            temperature: 22,
-            conditionSymbol: "sun.max.fill",
-            conditionText: "맑음",
-            highTemperature: 25,
-            lowTemperature: 15,
-            locationName: "서울",
-            conditionTint: .orange
-        )
-        expect(weather.temperature == 22, "weather temperature", failures: &failures)
-        expect(weather.conditionSymbol == "sun.max.fill", "weather symbol", failures: &failures)
-
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
         cal.firstWeekday = 2 // Monday start

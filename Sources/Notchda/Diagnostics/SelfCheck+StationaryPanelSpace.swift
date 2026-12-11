@@ -1,8 +1,4 @@
-import AppKit
-import CryptoKit
-import Foundation
-import Observation
-import os
+import CoreGraphics
 
 extension SelfCheck {
     static func checkStationaryPanelSpace(failures: inout [String]) {

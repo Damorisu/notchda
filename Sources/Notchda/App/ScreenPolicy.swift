@@ -1,5 +1,3 @@
-import AppKit
-import Foundation
 
 enum ScreenPolicy: String, CaseIterable, Identifiable {
     case notchedDisplay

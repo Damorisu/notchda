@@ -91,8 +91,17 @@ func render(size: CGFloat) -> Data? {
     NSColor.black.setFill()
     island.fill()
 
-    if size > 32 {
-        NSColor.white.setFill()
+    NSColor.white.setFill()
+    if size <= 32 {
+        // Snap the small waveform to whole pixels so its bars survive downsampling.
+        let heights: [CGFloat] = size == 16 ? [1, 3, 2] : [2, 4, 3, 2]
+        let spacing: CGFloat = size == 16 ? 1 : 2
+        let startX = floor((size - (CGFloat(heights.count - 1) * spacing + 1)) / 2)
+        for (index, height) in heights.enumerated() {
+            NSRect(x: startX + CGFloat(index) * spacing,
+                   y: floor(802 * scale - height / 2), width: 1, height: height).fill()
+        }
+    } else {
         for (index, height) in [CGFloat(54), 100, 78, 42].enumerated() {
             let bar = NSRect(x: (446 + CGFloat(index) * 36) * scale,
                              y: (802 - height / 2) * scale,

@@ -1,16 +1,8 @@
-import AppKit
-import Observation
-import CryptoKit
-import Darwin
 import Foundation
-import os
-import ImageIO
-import SwiftUI
 
 nonisolated struct MediaRemoteResources: Sendable {
     let script: URL
     let framework: URL
-    let testClient: URL?
 
     static func locate(bundle: Bundle = .main) -> MediaRemoteResources? {
         if let resources = bundle.resourceURL {
@@ -37,11 +29,9 @@ nonisolated struct MediaRemoteResources: Sendable {
               )
         else { return nil }
 
-        let testClient = buildDirectory.appendingPathComponent("MediaRemoteAdapterTestClient")
         return MediaRemoteResources(
             script: script,
-            framework: framework,
-            testClient: FileManager.default.isExecutableFile(atPath: testClient.path) ? testClient : nil
+            framework: framework
         )
     }
 
@@ -54,11 +44,9 @@ nonisolated struct MediaRemoteResources: Sendable {
               )
         else { return nil }
 
-        let testClient = directory.appendingPathComponent("MediaRemoteAdapterTestClient")
         return MediaRemoteResources(
             script: script,
-            framework: framework,
-            testClient: FileManager.default.isExecutableFile(atPath: testClient.path) ? testClient : nil
+            framework: framework
         )
     }
 }

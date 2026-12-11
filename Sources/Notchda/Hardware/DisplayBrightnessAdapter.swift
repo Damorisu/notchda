@@ -1,7 +1,4 @@
 import AppKit
-import Observation
-import AudioToolbox
-import CoreAudio
 import CoreGraphics
 import Foundation
 import IOKit
@@ -23,7 +20,6 @@ nonisolated final class DisplayBrightnessAdapter {
     ) -> Int32
     typealias UnregisterNotificationFn = @convention(c) (CGDirectDisplayID, UnsafeMutableRawPointer?) -> Void
 
-    private var handle: UnsafeMutableRawPointer?
     private var getBrightnessFn: GetBrightnessFn?
     private var setBrightnessFn: SetBrightnessFn?
     private var canChangeBrightnessFn: CanChangeBrightnessFn?
@@ -35,7 +31,6 @@ nonisolated final class DisplayBrightnessAdapter {
     init() {
         let path = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
         guard let dl = dlopen(path, RTLD_LAZY) else { return }
-        handle = dl
         if let sym = dlsym(dl, "DisplayServicesGetBrightness") {
             getBrightnessFn = unsafeBitCast(sym, to: GetBrightnessFn.self)
         }

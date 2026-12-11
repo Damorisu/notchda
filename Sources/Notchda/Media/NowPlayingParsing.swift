@@ -1,11 +1,8 @@
 import AppKit
-import Observation
 import CryptoKit
 import Darwin
 import Foundation
-import os
 import ImageIO
-import SwiftUI
 
 private nonisolated final class MediaAccentBox: NSObject {
     let value: MediaAccent?
@@ -437,9 +434,6 @@ extension NowPlayingService {
             }
             // Regular YouTube, web lectures, and browser tabs default conservatively
             // to video or unknown so collapsed music wings stay hidden.
-            if lowerMediaType.contains("video") {
-                return .video
-            }
             return .unknown
         }
 

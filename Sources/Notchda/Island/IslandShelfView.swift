@@ -216,7 +216,8 @@ struct ClipboardShelfView: View {
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
                 .foregroundStyle(IslandDesignTokens.tertiaryText)
 
-            TextField(isPaused ? "기록 일시정지됨" : "검색", text: $clipboard.searchQuery)
+            TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
+                .foregroundStyle(IslandDesignTokens.tertiaryText))
                 .textFieldStyle(.plain)
                 .font(.system(size: IslandDesignTokens.bodySize))
                 .foregroundStyle(IslandDesignTokens.primaryText)

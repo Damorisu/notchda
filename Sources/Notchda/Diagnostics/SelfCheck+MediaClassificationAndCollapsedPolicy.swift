@@ -1,8 +1,5 @@
 import AppKit
-import CryptoKit
 import Foundation
-import Observation
-import os
 
 extension SelfCheck {
     static func checkMediaClassificationAndCollapsedPolicy(failures: inout [String]) {

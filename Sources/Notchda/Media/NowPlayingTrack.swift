@@ -1,12 +1,7 @@
 import AppKit
-import Observation
-import CryptoKit
-import Darwin
 import Foundation
-import os
-import ImageIO
-import SwiftUI
 
+/// Immutable snapshot; the `NSImage` artwork is never mutated after decoding.
 nonisolated struct NowPlayingTrack: @unchecked Sendable {
     /// Stable across elapsed-time and play/pause updates; changes only when
     /// the visible song changes.

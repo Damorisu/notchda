@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 nonisolated struct CollapsedNotchActivity: Equatable {

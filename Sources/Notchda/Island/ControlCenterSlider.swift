@@ -113,20 +113,13 @@ struct ControlCenterSlider: View {
         return ZStack {
             shape.fill(isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
 
-            surfaceContent(tint: state.isSupported ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText)
+            Rectangle()
+                .fill(IslandDesignTokens.selectedFill)
+                .frame(width: fillSize.width, height: fillSize.height)
+                .frame(width: size.width, height: size.height, alignment: fillAlignment)
+                .opacity(state.isSupported ? 1 : 0)
 
-            // Contrast follows the actual filled region as it passes over the centered icon.
-            ZStack {
-                IslandDesignTokens.primaryText
-                surfaceContent(tint: Color.black.opacity(0.84))
-            }
-            .frame(width: size.width, height: size.height)
-            .mask(alignment: fillAlignment) {
-                Rectangle()
-                    .fill(Color.white)
-                    .frame(width: fillSize.width, height: fillSize.height)
-            }
-            .opacity(state.isSupported ? 1 : 0)
+            surfaceContent(tint: state.isSupported ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
         }
         .frame(width: size.width, height: size.height)
         .clipShape(shape)

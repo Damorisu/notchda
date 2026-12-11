@@ -161,6 +161,7 @@ struct IslandRootView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
+        .environment(\.colorScheme, .dark)
     }
 
     private struct IslandDropDelegate: DropDelegate {

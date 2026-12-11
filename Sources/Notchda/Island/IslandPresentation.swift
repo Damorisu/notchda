@@ -1,5 +1,3 @@
-import AppKit
-import Foundation
 
 nonisolated enum IslandPresentation: Equatable {
     case collapsed

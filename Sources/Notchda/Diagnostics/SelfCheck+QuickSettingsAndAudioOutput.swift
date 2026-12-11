@@ -1,8 +1,7 @@
-import AppKit
-import CryptoKit
-import Foundation
 import Observation
 import os
+import AppKit
+import Foundation
 
 extension SelfCheck {
     static func checkQuickSettingsAndAudioOutput(failures: inout [String]) {
@@ -76,7 +75,7 @@ extension SelfCheck {
         mockHW.onExternalChange?()
         expect(!hardwareNotified.withLock { $0 }, "unchanged hardware reads do not redraw controls", failures: &failures)
         expect(abs(hwService.displayState.brightness - 0.6) < 0.001, "initial display brightness read", failures: &failures)
-        hwService.setDisplayBrightness(Float(0.85))
+        hwService.setDisplayBrightness(Double(0.85))
         expect(hardwareNotified.withLock { $0 }, "changed hardware state notifies controls", failures: &failures)
         expect(abs(mockHW.display.brightness - 0.85) < 0.001, "display slider updates backend brightness", failures: &failures)
         hwService.setDisplayBrightness(0.371)
@@ -97,7 +96,7 @@ extension SelfCheck {
         )
         hwService.refreshFromSystem()
         expect(!hwService.displayBrightness.isSupported, "unsupported external display disables slider", failures: &failures)
-        hwService.setDisplayBrightness(Float(0.2))
+        hwService.setDisplayBrightness(Double(0.2))
         expect(abs(mockHW.display.brightness - 0.5) < 0.001, "disabled display slider does not mutate brightness", failures: &failures)
 
         expect(HardwareLevelPolicy.clamp(1.2) == 1, "continuous hardware maximum is clamped", failures: &failures)
@@ -133,7 +132,7 @@ extension SelfCheck {
         input.finish()
         expect(writes == [0.371, 0.374], "ending drag flushes the final fractional value", failures: &failures)
 
-        hwService.setKeyboardBrightness(Float(0.75))
+        hwService.setKeyboardBacklight(Double(0.75))
         expect(abs(mockHW.keyboard.brightness - 0.75) < 0.001, "keyboard backlight slider updates backend", failures: &failures)
         hwService.toggleAudioMute()
         expect(hwService.audioState.isMuted, "audio mute toggle updates state", failures: &failures)

@@ -1,8 +1,4 @@
-import AppKit
-import CryptoKit
 import Foundation
-import Observation
-import os
 
 enum SelfCheck {
     static func run() -> Int32 {
