@@ -73,7 +73,21 @@ for SCENE in "${SCENES[@]}"; do
     else
         "$APP" --readme-demo "$SCENE" >"${WORK}/${SCENE}.log" 2>&1 &
         APP_PID=$!
-        # The scene's first second is static; capture starts immediately after launch.
+        # Wait for the backdrop and panel before capturing any screen pixels.
+        READY_SEEN=0
+        for ATTEMPT in {1..200}; do
+            if /usr/bin/grep -qx READY "${WORK}/${SCENE}.log"; then
+                READY_SEEN=1
+                break
+            fi
+            kill -0 "$APP_PID" 2>/dev/null || break
+            /bin/sleep 0.05
+        done
+        if (( ! READY_SEEN )); then
+            cat "${WORK}/${SCENE}.log" >&2
+            echo "Demo did not become ready: $SCENE" >&2
+            exit 1
+        fi
         /usr/sbin/screencapture -x -R"$RECT" -V"$SECONDS_LONG" "${WORK}/${SCENE}.mov"
         wait "$APP_PID"
         APP_PID=''

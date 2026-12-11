@@ -47,7 +47,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
-            ReadmeDemo.run(scene: scene, model: model)
+            // Allow initial panel layout and the backdrop to reach the window server.
+            runAfter(0.5) { [model] in
+                for window in NSApp.windows where window.isVisible {
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    window.displayIfNeeded()
+                }
+                NSApp.updateWindows()
+                runAfter(0.1) {
+                    print("READY")
+                    fflush(stdout)
+                    ReadmeDemo.run(scene: scene, model: model)
+                }
+            }
         } else if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false
             runAnimationDemo()

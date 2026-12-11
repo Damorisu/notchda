@@ -152,6 +152,6 @@ enum ReadmeDemo {
             if event.time == 0 { event.apply(model) }
             else { runAfter(event.time) { event.apply(model) } }
         }
-        runAfter(scene.duration) { NSApp.terminate(nil) }
+        runAfter(scene.duration + 1) { NSApp.terminate(nil) }
     }
 }
