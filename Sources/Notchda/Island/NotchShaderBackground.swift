@@ -571,8 +571,9 @@ final class NotchMetalFlowingGradientRenderer {
                  palette: NotchOklabPalette, phase: Double) -> Bool {
         guard let commandQueue, let presentationPipelineState,
               framesInFlight.wait(timeout: .now()) == .success else { return false }
-        let target = CGSize(width: max(96, min(280, (logicalSize.width * 0.5).rounded())),
-                            height: max(56, min(160, (logicalSize.height * 0.5).rounded())))
+        // The smooth field needs no backing-scale detail; Core Animation upsamples linearly.
+        let target = CGSize(width: max(96, min(280, (logicalSize.width / 3).rounded())),
+                            height: max(56, min(160, (logicalSize.height / 3).rounded())))
         if layer.drawableSize != target { layer.drawableSize = target }
         guard let drawable = layer.nextDrawable(), let command = commandQueue.makeCommandBuffer() else {
             framesInFlight.signal()
@@ -612,8 +613,8 @@ final class NotchMetalFlowingGradientRenderer {
         phase: Double
     ) -> CGImage? {
 
-        let targetW = max(96, min(280, Int((logicalSize.width * 0.5).rounded())))
-        let targetH = max(56, min(160, Int((logicalSize.height * 0.5).rounded())))
+        let targetW = max(96, min(280, Int((logicalSize.width / 3).rounded())))
+        let targetH = max(56, min(160, Int((logicalSize.height / 3).rounded())))
 
         if isMetalAvailable,
            let device,
@@ -868,7 +869,8 @@ final class NotchShaderHostNSView: NSView {
 
     private func startRenderLoopIfNeeded() {
         guard frameTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
+        // Phase and palette use elapsed time, preserving speed between 30 Hz samples.
+        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let animatePhase = self.shouldAnimatePhase && !self.rendersSnapshot
