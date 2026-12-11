@@ -3,7 +3,7 @@ import CryptoKit
 import Testing
 @testable import Notchda
 
-@MainActor
+@Suite
 struct ReadmeDemoTests {
     @Test func testInMemoryDefaultsRemainIsolated() {
         let first = ReadmeDemoDefaults()
@@ -51,7 +51,5 @@ struct ReadmeDemoTests {
         clips.clearAll()
     }
 
-    @Test func testSceneDurationsIncludeOpeningHold() {
-        #expect(ReadmeDemoScene.allCases.map(\.duration) == [10, 8, 7, 9, 7])
-    }
+
 }

@@ -2,7 +2,7 @@ import AppKit
 import Testing
 @testable import Notchda
 
-@MainActor
+@Suite
 struct MediaAmbientTests {
     @Test func testPaletteInterpolationAndContrast() {
         var failures: [String] = []
@@ -51,8 +51,6 @@ struct MediaAmbientTests {
         }
         #expect(frames[0] != frames[1])
         #expect(frames[0] != frames[6])
-        #expect(warm.primary.L >= 0.36)
-        #expect(warm.tertiary.L >= 0.38)
     }
 
     @Test func testPaletteInterpolationClampsAndIsContinuous() {

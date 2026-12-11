@@ -1,12 +1,9 @@
 import AppKit
-import SwiftUI
 
 nonisolated struct OklabColor: Equatable, Sendable {
     var L: Double
     var a: Double
     var b: Double
-
-    static let pureBlack = OklabColor(L: 0, a: 0, b: 0)
 
     static func fromSRGB(red: Double, green: Double, blue: Double) -> OklabColor {
         let r = srgbToLinear(min(max(red, 0), 1))
@@ -48,22 +45,8 @@ nonisolated struct OklabColor: Equatable, Sendable {
         )
     }
 
-    func toSRGB() -> (red: Double, green: Double, blue: Double) {
-        let linear = toLinearRGB()
-        return (
-            red: Self.linearToSRGB(linear.red),
-            green: Self.linearToSRGB(linear.green),
-            blue: Self.linearToSRGB(linear.blue)
-        )
-    }
-
     var simdFloat3: SIMD3<Float> {
         SIMD3<Float>(Float(L), Float(a), Float(b))
-    }
-
-    var swiftUIColor: Color {
-        let rgb = toSRGB()
-        return Color(red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 
     var chroma: Double {

@@ -119,7 +119,6 @@ swift test           # Swift Testing (needs Xcode 26+)
 
 The panel is placed in an app-owned Space through SkyLight private API loaded at runtime, so it does not duplicate during desktop switches. It does not touch other apps' windows and falls back to plain AppKit placement if the API is missing. After a macOS update, re-run `--spaces-check` and try a real Spaces switch.
 
-아이콘 크기별 비교 미리보기: `ICON_REFERENCE_PATH=/tmp/music.png ICON_PREVIEW_PATH=/tmp/notchda-icon.png swift scripts/render-icon.swift /tmp/Notchda.icns` (1024·128·32 px; `/tmp/music.png`는 Music 아이콘 PNG).
 
 
 ## README demo recording

@@ -47,7 +47,6 @@ if (( ! DRY_RUN )) && [[ -z "$RECORDINGS" ]]; then
     ORIGIN_X="$(echo "$LINE" | /usr/bin/sed -nE 's/.*captureX=(-?[0-9]+).*/\1/p')"
     ORIGIN_Y="$(echo "$LINE" | /usr/bin/sed -nE 's/.*captureY=(-?[0-9]+).*/\1/p')"
     [[ "$SCREEN_WIDTH" == <-> && -n "$ORIGIN_X" && -n "$ORIGIN_Y" ]] || { echo 'Could not parse --screen-info' >&2; exit 1; }
-    /bin/mkdir -p "$OUTPUT"
 fi
 X=$(( ORIGIN_X + (SCREEN_WIDTH - 800) / 2 ))
 RECT="${X},${ORIGIN_Y},800,360"

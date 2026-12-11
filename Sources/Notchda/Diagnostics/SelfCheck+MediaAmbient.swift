@@ -21,16 +21,16 @@ extension SelfCheck {
         let headerHeight: CGFloat = 34
         for y in stride(from: CGFloat(0), through: headerHeight, by: 2) {
             expect(NotchShaderField.topNotchBlackoutAlpha(
-                yFromTop: y, notchHeight: headerHeight - 10, totalHeight: 220) == 0,
+                yFromTop: y, notchHeight: headerHeight, totalHeight: 220) == 0,
                 "ambient header band remains black", failures: &failures)
         }
         let middleAlpha = NotchShaderField.topNotchBlackoutAlpha(
-            yFromTop: headerHeight + 11, notchHeight: headerHeight - 10, totalHeight: 220)
+            yFromTop: headerHeight + 11, notchHeight: headerHeight, totalHeight: 220)
         expect(abs(middleAlpha - 0.5) < 0.000001,
                "ambient header fades smoothly over 22 points", failures: &failures)
         for x in [0.0, 0.5, 1.0] {
             let rgb = NotchShaderField.sampleRGB(
-                normalizedX: x, yFromTop: 220, notchHeight: headerHeight - 10,
+                normalizedX: x, yFromTop: 220, notchHeight: headerHeight,
                 totalHeight: 220, palette: a, phase: 0)
             expect(rgb.red + rgb.green + rgb.blue > 0,
                    "ambient field reaches the body bottom and edges", failures: &failures)

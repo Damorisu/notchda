@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import Foundation
 import Metal
 import QuartzCore
@@ -9,7 +8,6 @@ import simd
 final class NotchOklabPaletteCache {
     static let shared = NotchOklabPaletteCache()
 
-    private let lock = NSLock()
     private var storage: [String: NotchOklabPalette] = [:]
     private var order: [String] = []
     private let capacity: Int
@@ -19,9 +17,6 @@ final class NotchOklabPaletteCache {
     }
 
     func palette(for cacheKey: String, accent: MediaAccent, artwork: NSImage? = nil) -> NotchOklabPalette {
-        lock.lock()
-        defer { lock.unlock() }
-
         let hasArtFlag = artwork != nil ? "art1" : "art0"
         let key = "\(cacheKey)|\(hasArtFlag)|\(Int((accent.red * 255).rounded()))-\(Int((accent.green * 255).rounded()))-\(Int((accent.blue * 255).rounded()))"
         if let existing = storage[key] {
@@ -40,15 +35,29 @@ final class NotchOklabPaletteCache {
 }
 
 enum NotchShaderField {
-    /// Strict blackout collar: the physical notch and the 10pt safety band immediately
-    /// below it MUST have exact `0.0` shader opacity so the top edge is 100% `#000000`.
+    // Includes headroom for 8-bit presentation rounding.
+    private static let maximumLuminance = 0.18
+
+    private static func bounded(_ rgb: (red: Double, green: Double, blue: Double))
+        -> (red: Double, green: Double, blue: Double) {
+        let r = OklabColor.srgbToLinear(rgb.red)
+        let g = OklabColor.srgbToLinear(rgb.green)
+        let b = OklabColor.srgbToLinear(rgb.blue)
+        let luminance = relativeLuminance(red: rgb.red, green: rgb.green, blue: rgb.blue)
+        let scale = min(1, maximumLuminance / max(luminance, 0.000001))
+        return (OklabColor.linearToSRGB(r * scale),
+                OklabColor.linearToSRGB(g * scale),
+                OklabColor.linearToSRGB(b * scale))
+    }
+
+    /// Keep the header band exactly black; fade into the media body below it.
     static func topNotchBlackoutAlpha(
         yFromTop: CGFloat,
         notchHeight: CGFloat,
         totalHeight: CGFloat
     ) -> Double {
         let safeTotal = max(totalHeight, notchHeight + 48)
-        let blackoutCeiling = max(0, notchHeight) + 10.0
+        let blackoutCeiling = max(0, notchHeight)
         if yFromTop <= blackoutCeiling {
             return 0.0
         }
@@ -142,7 +151,7 @@ enum NotchShaderField {
         let foldWave = sin((t1 * 1.35 + t2 * 1.15) * .pi * 2.0 + t * 0.95)
         let foldLight = 0.92 + 0.22 * foldWave
 
-        // Left artwork halo boost + right title readability veil so white text always exceeds 5.5:1 contrast
+        // Left artwork halo boost + right title readability veil so white text always exceeds 4.5:1 contrast
         let artworkHalo = exp(-((normalizedX - 0.18) * (normalizedX - 0.18) / 0.08 + (normalizedY - 0.58) * (normalizedY - 0.58) / 0.16))
         let textZoneDx = max(0.0, (normalizedX - 0.34) / 0.62)
         let textZoneDy = max(0.0, 1.0 - abs(normalizedY - 0.38) / 0.26)
@@ -161,7 +170,7 @@ enum NotchShaderField {
         let gSRGB = OklabColor.linearToSRGB(min(max(linearRGB.green * gain, 0.0), 1.0)) + dither
         let bSRGB = OklabColor.linearToSRGB(min(max(linearRGB.blue * gain, 0.0), 1.0)) + dither
 
-        return MediaAmbientContrast.bounded((
+        return bounded((
             red: min(max(rSRGB, 0.0), 1.0),
             green: min(max(gSRGB, 0.0), 1.0),
             blue: min(max(bSRGB, 0.0), 1.0)
@@ -316,8 +325,6 @@ final class NotchMetalFlowingGradientRenderer {
     static let shared = NotchMetalFlowingGradientRenderer()
 
     let isMetalAvailable: Bool
-    private(set) var presentedFrameCount = 0
-    private(set) var imageFrameCount = 0
     private let device: MTLDevice?
     private let commandQueue: MTLCommandQueue?
     private let pipelineState: MTLRenderPipelineState?
@@ -327,7 +334,6 @@ final class NotchMetalFlowingGradientRenderer {
     private var cachedWidth: Int = 0
     private var cachedHeight: Int = 0
     private var pixelBuffer: [UInt8] = []
-    private let renderLock = NSLock()
 
     private static let metalShaderSource = """
     #include <metal_stdlib>
@@ -420,7 +426,7 @@ final class NotchMetalFlowingGradientRenderer {
         float2 uv = clamp(in.uv, 0.0, 1.0);
         float totalHeight = max(u.resolution.y, u.notchHeight + 48.0);
         float yFromTop = uv.y * totalHeight;
-        float blackoutCeiling = max(0.0, u.notchHeight) + 10.0;
+        float blackoutCeiling = max(0.0, u.notchHeight);
         if (yFromTop <= blackoutCeiling) {
             return float4(0.0, 0.0, 0.0, 1.0);
         }
@@ -596,7 +602,6 @@ final class NotchMetalFlowingGradientRenderer {
         let semaphore = framesInFlight
         command.addCompletedHandler { _ in semaphore.signal() }
         command.commit()
-        presentedFrameCount += 1
         return true
     }
 
@@ -606,9 +611,6 @@ final class NotchMetalFlowingGradientRenderer {
         palette: NotchOklabPalette,
         phase: Double
     ) -> CGImage? {
-        renderLock.lock()
-        defer { renderLock.unlock() }
-        imageFrameCount += 1
 
         let targetW = max(96, min(280, Int((logicalSize.width * 0.5).rounded())))
         let targetH = max(56, min(160, Int((logicalSize.height * 0.5).rounded())))
@@ -720,12 +722,12 @@ final class NotchMetalFlowingGradientRenderer {
 
 // MARK: - AppKit Hit-Test-Transparent Metal Shader Host View
 
-private final class NotchShaderHostNSView: NSView {
+final class NotchShaderHostNSView: NSView {
     private let interpolator = NotchShaderPhaseInterpolator()
     private var frameTimer: Timer?
-    private var sleepObserver: NSObjectProtocol?
-    private var wakeObserver: NSObjectProtocol?
-    private var powerObserver: NSObjectProtocol?
+    private var sleepObserver: Task<Void, Never>?
+    private var wakeObserver: Task<Void, Never>?
+    private var powerObserver: Task<Void, Never>?
     private var windowObserver: NSObjectProtocol?
     // Offscreen bitmap audits need image contents; a CAMetalLayer cannot be
     // captured by NSView.cacheDisplay. The live app always uses GPU presentation.
@@ -757,15 +759,9 @@ private final class NotchShaderHostNSView: NSView {
     isolated deinit {
         stopRenderLoop()
         if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
-        if let sleepObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(sleepObserver)
-        }
-        if let wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
-        }
-        if let powerObserver {
-            NotificationCenter.default.removeObserver(powerObserver)
-        }
+        sleepObserver?.cancel()
+        wakeObserver?.cancel()
+        powerObserver?.cancel()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -928,41 +924,23 @@ private final class NotchShaderHostNSView: NSView {
 
     private func registerSystemLifecycleObservers() {
         let wsCenter = NSWorkspace.shared.notificationCenter
-        sleepObserver = wsCenter.addObserver(
-            forName: NSWorkspace.willSleepNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.isSystemSleeping = true
-                self.updateLoopStateAndRender()
-            }
+        sleepObserver = observeNotifications(NSWorkspace.willSleepNotification, on: wsCenter) { [weak self] in
+            guard let self else { return }
+            self.isSystemSleeping = true
+            self.updateLoopStateAndRender()
         }
-        wakeObserver = wsCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.isSystemSleeping = false
-                self.updateLoopStateAndRender()
-            }
+        wakeObserver = observeNotifications(NSWorkspace.didWakeNotification, on: wsCenter) { [weak self] in
+            guard let self else { return }
+            self.isSystemSleeping = false
+            self.updateLoopStateAndRender()
         }
-        powerObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.updateLoopStateAndRender()
-            }
+        powerObserver = observeNotifications(.NSProcessInfoPowerStateDidChange) { [weak self] in
+            self?.updateLoopStateAndRender()
         }
     }
 }
 
-private struct NotchMetalShaderRepresentable: NSViewRepresentable {
+struct NotchMetalShaderRepresentable: NSViewRepresentable {
     let accent: MediaAccent
     let artwork: NSImage?
     let cacheKey: String
@@ -995,32 +973,5 @@ private struct NotchMetalShaderRepresentable: NSViewRepresentable {
             isVisible: isVisible,
             reduceMotion: reduceMotion
         )
-    }
-}
-
-/// Native Metal `FlowingGradient` dynamic background for the expanded Media view.
-/// Preserves 100% pure `#000000` across the physical notch and top edge while displaying
-/// rich, perceptually uniform Oklab flowing ribbons in the media card body.
-struct NotchShaderBackgroundView: View {
-    let accent: MediaAccent
-    var artwork: NSImage? = nil
-    let cacheKey: String
-    let notchHeight: CGFloat
-    let isPlaying: Bool
-    let isVisible: Bool
-    let reduceMotion: Bool
-
-    var body: some View {
-        NotchMetalShaderRepresentable(
-            accent: accent,
-            artwork: artwork,
-            cacheKey: cacheKey,
-            notchHeight: notchHeight,
-            isPlaying: isPlaying,
-            isVisible: isVisible,
-            reduceMotion: reduceMotion
-        )
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
