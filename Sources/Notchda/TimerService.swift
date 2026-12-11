@@ -90,8 +90,8 @@ final class TimerService: ObservableObject {
     private var targetEndUptime: TimeInterval?
     private var runID = UUID()
     private var completionFiredForRunID: UUID?
-    private var ticker: Timer?
-    private var wakeObserver: NSObjectProtocol?
+    private var ticker: Task<Void, Never>?
+    private var wakeObserver: Task<Void, Never>?
 
     init(
         defaults: UserDefaults = .standard,
@@ -118,23 +118,16 @@ final class TimerService: ObservableObject {
         restorePersistedState()
 
         if observeWorkspaceWake {
-            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didWakeNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.handleSystemWake()
-                }
-            }
+            wakeObserver = observeNotifications(
+                NSWorkspace.didWakeNotification,
+                on: NSWorkspace.shared.notificationCenter
+            ) { [weak self] in self?.handleSystemWake() }
         }
     }
 
     deinit {
-        ticker?.invalidate()
-        if let wakeObserver {
-            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
-        }
+        ticker?.cancel()
+        wakeObserver?.cancel()
     }
 
     var isActive: Bool {
@@ -646,17 +639,11 @@ final class TimerService: ObservableObject {
     private func scheduleTickerIfNeeded() {
         stopTicker()
         guard phase == .running else { return }
-        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.refreshRemainingTime()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        ticker = timer
+        ticker = runEvery(0.1) { [weak self] in self?.refreshRemainingTime() }
     }
 
     private func stopTicker() {
-        ticker?.invalidate()
+        ticker?.cancel()
         ticker = nil
     }
 

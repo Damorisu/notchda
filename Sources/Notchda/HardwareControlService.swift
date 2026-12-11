@@ -141,7 +141,8 @@ protocol HardwareControlBackend: AnyObject {
 /// Private framework adapter for macOS display brightness.
 /// Uses `DisplayServices.framework` (Apple Silicon & Intel standard system bridge used by Control Center)
 /// with an `IODisplayParameters` fallback when available.
-private final class DisplayBrightnessAdapter {
+/// Plain IO wrapper; change callbacks may arrive on any thread.
+private nonisolated final class DisplayBrightnessAdapter {
     typealias GetBrightnessFn = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     typealias SetBrightnessFn = @convention(c) (CGDirectDisplayID, Float) -> Int32
     typealias CanChangeBrightnessFn = @convention(c) (CGDirectDisplayID) -> Bool
@@ -159,7 +160,7 @@ private final class DisplayBrightnessAdapter {
     private var registerNotificationFn: RegisterNotificationFn?
     private var unregisterNotificationFn: UnregisterNotificationFn?
     private var registeredDisplayIDs = Set<CGDirectDisplayID>()
-    var onBrightnessNotification: (() -> Void)?
+    var onBrightnessNotification: (@Sendable () -> Void)?
 
     init() {
         let path = "/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices"
@@ -334,11 +335,12 @@ private final class DisplayBrightnessAdapter {
 // MARK: - Isolated CoreBrightness Keyboard Backlight Adapter
 
 /// Private framework adapter for macOS keyboard backlight (`CoreBrightness.framework` -> `KeyboardBrightnessClient`).
-private final class KeyboardBacklightAdapter {
+/// Plain IO wrapper; change callbacks may arrive on any thread.
+private nonisolated final class KeyboardBacklightAdapter {
     private var client: AnyObject?
     private var activeKeyboardID: UInt64 = 1
     private var isSupportedHardware = false
-    var onKeyboardBrightnessNotification: (() -> Void)?
+    var onKeyboardBrightnessNotification: (@Sendable () -> Void)?
 
     init() {
         let path = "/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness"
@@ -451,8 +453,10 @@ private final class KeyboardBacklightAdapter {
 /// virtual main volume (`kAudioHardwareServiceDeviceProperty_VirtualMainVolume`), per-channel volume scalar
 /// (`kAudioDevicePropertyVolumeScalar`), mute (`kAudioDevicePropertyMute`), data source, and alive status.
 /// Automatically unregisters listeners from the previous output device and binds to the new one on device switch.
-private final class SystemAudioOutputAdapter {
-    var onAudioChangeNotification: (() -> Void)?
+/// CoreAudio calls the listener blocks on `listenerQueue`; `stateLock` guards
+/// the registration state, so the adapter is safe to use from any thread.
+private nonisolated final class SystemAudioOutputAdapter: @unchecked Sendable {
+    var onAudioChangeNotification: (@Sendable () -> Void)?
 
     private let listenerQueue = DispatchQueue(label: "com.notchda.coreaudio.listener", qos: .userInteractive)
     private let stateLock = NSLock()
@@ -460,18 +464,18 @@ private final class SystemAudioOutputAdapter {
     private var registeredSystemAddresses: [AudioObjectPropertyAddress] = []
     private var registeredDeviceAddresses: [AudioObjectPropertyAddress] = []
 
-    private lazy var systemListenerBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-        guard let self else { return }
-        self.rebindToCurrentDefaultDevice()
-        self.onAudioChangeNotification?()
-    }
-
-    private lazy var deviceListenerBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-        guard let self else { return }
-        self.onAudioChangeNotification?()
-    }
+    private var systemListenerBlock: AudioObjectPropertyListenerBlock = { _, _ in }
+    private var deviceListenerBlock: AudioObjectPropertyListenerBlock = { _, _ in }
 
     init() {
+        systemListenerBlock = { [weak self] _, _ in
+            guard let self else { return }
+            self.rebindToCurrentDefaultDevice()
+            self.onAudioChangeNotification?()
+        }
+        deviceListenerBlock = { [weak self] _, _ in
+            self?.onAudioChangeNotification?()
+        }
         registerSystemListeners()
         rebindToCurrentDefaultDevice()
     }
@@ -954,13 +958,13 @@ final class LiveHardwareControlBackend: HardwareControlBackend {
 
     init() {
         displayAdapter.onBrightnessNotification = { [weak self] in
-            self?.onExternalChange?()
+            Task { @MainActor in self?.onExternalChange?() }
         }
         keyboardAdapter.onKeyboardBrightnessNotification = { [weak self] in
-            self?.onExternalChange?()
+            Task { @MainActor in self?.onExternalChange?() }
         }
         audioAdapter.onAudioChangeNotification = { [weak self] in
-            self?.onExternalChange?()
+            Task { @MainActor in self?.onExternalChange?() }
         }
     }
 
@@ -1079,7 +1083,7 @@ final class HardwareControlService: ObservableObject {
 
     private let backend: HardwareControlBackend
     private weak var preferredScreen: NSScreen?
-    private var observers: [NSObjectProtocol] = []
+    private var observers: [Task<Void, Never>] = []
     private var isWritingDisplay = false
     private var isWritingKeyboard = false
     private var isWritingAudio = false
@@ -1092,28 +1096,14 @@ final class HardwareControlService: ObservableObject {
     init(backend: HardwareControlBackend = LiveHardwareControlBackend(), observeSystemNotifications: Bool = true) {
         self.backend = backend
         self.backend.onExternalChange = { [weak self] in
-            if Thread.isMainThread {
-                self?.handleExternalNotification()
-            } else {
-                DispatchQueue.main.async { [weak self] in
-                    self?.handleExternalNotification()
-                }
-            }
+            self?.handleExternalNotification()
         }
 
         if observeSystemNotifications {
-            let screenObserver = NotificationCenter.default.addObserver(
-                forName: NSApplication.didChangeScreenParametersNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
+            let screenObserver = observeNotifications(NSApplication.didChangeScreenParametersNotification) { [weak self] in
                 self?.refreshFromSystem()
             }
-            let wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didWakeNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
+            let wakeObserver = observeNotifications(NSWorkspace.didWakeNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
                 self?.refreshFromSystem()
             }
             observers = [screenObserver, wakeObserver]
@@ -1121,10 +1111,7 @@ final class HardwareControlService: ObservableObject {
     }
 
     deinit {
-        for observer in observers {
-            NotificationCenter.default.removeObserver(observer)
-            NSWorkspace.shared.notificationCenter.removeObserver(observer)
-        }
+        observers.forEach { $0.cancel() }
     }
 
     func start(preferredScreen: NSScreen? = nil) {

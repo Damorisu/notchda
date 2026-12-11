@@ -8,7 +8,7 @@ struct DesktopWindowSnapshot {
     var alpha: Double = 1
 }
 
-enum DesktopContextProbe {
+nonisolated enum DesktopContextProbe {
     /// Uses window geometry/ownership only. Window titles and contents are never read or stored.
     static func isDesktopActive(on screenFrame: CGRect) -> Bool? {
         guard let foreground = NSWorkspace.shared.frontmostApplication else { return nil }

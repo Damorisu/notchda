@@ -1,6 +1,6 @@
 import AppKit
 
-struct MediaArtworkSnapshot {
+nonisolated struct MediaArtworkSnapshot {
     let identifier: String
     let image: NSImage
     let accent: MediaAccent
@@ -9,7 +9,7 @@ struct MediaArtworkSnapshot {
 /// Small in-memory LRU used to recover covers when MediaRemote temporarily
 /// drops artwork during rapid next/previous navigation. It never writes user
 /// media or artwork to disk.
-struct MediaArtworkMemoryCache {
+nonisolated struct MediaArtworkMemoryCache {
     private let capacity: Int
     private var entries: [String: MediaArtworkSnapshot] = [:]
     private var recency: [String] = []
@@ -89,7 +89,7 @@ struct MediaArtworkMemoryCache {
     }
 }
 
-extension NowPlayingTrack {
+nonisolated extension NowPlayingTrack {
     func settingArtwork(
         _ snapshot: MediaArtworkSnapshot,
         inherited: Bool

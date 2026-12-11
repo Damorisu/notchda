@@ -3,10 +3,11 @@ import Combine
 import CryptoKit
 import Darwin
 import Foundation
+import os
 import ImageIO
 import SwiftUI
 
-enum NowPlayingAvailability: Equatable {
+nonisolated enum NowPlayingAvailability: Equatable, Sendable {
     case starting
     case ready
     case unavailable(String)
@@ -14,7 +15,7 @@ enum NowPlayingAvailability: Equatable {
 
 /// RGB stored as values so SwiftUI can interpolate album colours without
 /// rerunning artwork analysis in the waveform animation timeline.
-struct MediaAccent: Equatable, Sendable {
+nonisolated struct MediaAccent: Equatable, Sendable {
     let red: Double
     let green: Double
     let blue: Double
@@ -239,7 +240,8 @@ struct MediaAccent: Equatable, Sendable {
     }
 }
 
-struct NowPlayingTrack {
+/// Immutable snapshot; the `NSImage` artwork is never mutated after decoding.
+nonisolated struct NowPlayingTrack: @unchecked Sendable {
     /// Stable across elapsed-time and play/pause updates; changes only when
     /// the visible song changes.
     let transitionIdentifier: String
@@ -404,7 +406,7 @@ struct NowPlayingTrack {
     }
 }
 
-private final class MediaAccentBox: NSObject {
+private nonisolated final class MediaAccentBox: NSObject {
     let value: MediaAccent?
 
     init(_ value: MediaAccent?) {
@@ -412,7 +414,7 @@ private final class MediaAccentBox: NSObject {
     }
 }
 
-struct MediaRemoteResources {
+nonisolated struct MediaRemoteResources: Sendable {
     let script: URL
     let framework: URL
     let testClient: URL?
@@ -469,10 +471,12 @@ struct MediaRemoteResources {
 }
 
 final class NowPlayingService: ObservableObject {
-    private static let maximumArtworkBytes = 8 * 1_024 * 1_024
-    private static let maximumStreamLineBytes = 16 * 1_024 * 1_024
-    private static let oneShotTimeoutSeconds: TimeInterval = 3.5
-    private static let accentCache: NSCache<NSString, MediaAccentBox> = {
+    /// Set once the app has launched its GUI; decoding may then use AppKit.
+    nonisolated static let isGUIProcess = OSAllocatedUnfairLock(initialState: false)
+
+    private nonisolated static let maximumArtworkBytes = 8 * 1_024 * 1_024
+    // NSCache is internally synchronized.
+    private nonisolated(unsafe) static let accentCache: NSCache<NSString, MediaAccentBox> = {
         let cache = NSCache<NSString, MediaAccentBox>()
         cache.countLimit = 64
         return cache
@@ -498,43 +502,32 @@ final class NowPlayingService: ObservableObject {
         case previous = 5
     }
 
-    private struct StreamParserState {
+    nonisolated struct StreamParserState {
         var lineBuffer = Data()
         var payload: [String: Any] = [:]
         var parsedTrack: NowPlayingTrack?
     }
 
-    struct StreamEnvelope {
+    nonisolated struct StreamEnvelope {
         let isDiff: Bool
         let payload: [String: Any]
     }
 
     private let resources: MediaRemoteResources?
     private let presentationCoordinator: MediaPresentationCoordinator
-    private let parsingQueue = DispatchQueue(label: "app.notchda.mediaremote.parse", qos: .utility)
-    // Transport must never wait behind slower browser feedback automation.
-    // Seek shares this queue so a seek followed by next/previous preserves the
-    // exact order in which the user issued those commands.
+    // Transport must never wait behind slower work. Seek shares this serial
+    // queue with next/previous so commands run in the order they were issued.
     private let transportQueue = DispatchQueue(
         label: "app.notchda.mediaremote.transport",
         qos: .userInteractive
     )
-    private let commandQueue = DispatchQueue(label: "app.notchda.mediaremote.command", qos: .userInitiated)
-    private let artworkRefreshQueue = DispatchQueue(
-        label: "app.notchda.mediaremote.artwork-refresh",
-        qos: .utility
-    )
-    private var process: Process?
-    private var restartWorkItem: DispatchWorkItem?
-    private var compactTrackClearWorkItem: DispatchWorkItem?
-    private var artworkRefreshWorkItem: DispatchWorkItem?
+    private var stream: MediaRemoteStream?
+    private var restartTask: Task<Void, Never>?
+    private var compactTrackClearTask: Task<Void, Never>?
+    private var artworkTask: Task<Void, Never>?
     private var artworkRefreshTarget: String?
-    private var artworkRefreshGeneration = 0
     private var shouldRun = false
-    private var generation = 0
     private var restartAttempt = 0
-    private var parserStates: [Int: StreamParserState] = [:]
-    private var artworkCache = MediaArtworkMemoryCache()
     private var rawTrack: NowPlayingTrack?
 
     var isPlaying: Bool {
@@ -559,10 +552,10 @@ final class NowPlayingService: ObservableObject {
     }
 
     deinit {
-        restartWorkItem?.cancel()
-        compactTrackClearWorkItem?.cancel()
-        artworkRefreshWorkItem?.cancel()
-        if process?.isRunning == true { process?.terminate() }
+        restartTask?.cancel()
+        compactTrackClearTask?.cancel()
+        artworkTask?.cancel()
+        stream?.stop()
     }
 
     func updateSourceOrnamentPolicies(_ policies: [String: MediaSourceOrnamentPolicy]) {
@@ -600,8 +593,8 @@ final class NowPlayingService: ObservableObject {
     }
 
     private func updateCompactPresentation(for track: NowPlayingTrack?) {
-        compactTrackClearWorkItem?.cancel()
-        compactTrackClearWorkItem = nil
+        compactTrackClearTask?.cancel()
+        compactTrackClearTask = nil
 
         if let track, shouldShowCompactMusicOrnament(for: track) {
             // Strip any inherited cover from a previous non-matching item if needed
@@ -627,41 +620,35 @@ final class NowPlayingService: ObservableObject {
         // centered wing collapse when pausing/stopping.
         guard compactTrack != nil else { return }
         if let track { compactTrack = track }
-        let item = DispatchWorkItem { [weak self] in
+        compactTrackClearTask = runAfter(0.34) { [weak self] in
             self?.compactTrack = nil
-            self?.compactTrackClearWorkItem = nil
+            self?.compactTrackClearTask = nil
         }
-        compactTrackClearWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34, execute: item)
     }
 
     func start() {
         shouldRun = true
-        guard process == nil else { return }
+        guard stream == nil else { return }
         launchStream()
     }
 
     func restart() {
+        stopStream()
         shouldRun = true
-        cancelArtworkRecovery()
-        restartWorkItem?.cancel()
-        restartWorkItem = nil
-        generation += 1
-        let oldProcess = process
-        process = nil
-        if oldProcess?.isRunning == true { oldProcess?.terminate() }
         launchStream()
     }
 
     func stop() {
         shouldRun = false
+        stopStream()
+    }
+
+    private func stopStream() {
         cancelArtworkRecovery()
-        restartWorkItem?.cancel()
-        restartWorkItem = nil
-        generation += 1
-        let oldProcess = process
-        process = nil
-        if oldProcess?.isRunning == true { oldProcess?.terminate() }
+        restartTask?.cancel()
+        restartTask = nil
+        stream?.stop()
+        stream = nil
     }
 
     func setAnimationPreviewPlaying(_ playing: Bool) {
@@ -750,7 +737,7 @@ final class NowPlayingService: ObservableObject {
         presentationCoordinator.receive(nil)
     }
 
-    private static func previewArtwork(accent: MediaAccent, variant: Int) -> NSImage {
+    private nonisolated static func previewArtwork(accent: MediaAccent, variant: Int) -> NSImage {
         let size = NSSize(width: 160, height: 160)
         let image = NSImage(size: size)
         image.lockFocus()
@@ -843,11 +830,9 @@ final class NowPlayingService: ObservableObject {
 
         guard let resources else { return }
         let microseconds = Int64((clamped * 1_000_000).rounded())
-        runOneShot(
-            resources: resources,
-            arguments: ["seek", String(microseconds)],
-            queue: transportQueue
-        )
+        transportQueue.async {
+            _ = MediaRemoteProcess.runBlocking(resources, ["seek", String(microseconds)])
+        }
     }
 
     private func launchStream() {
@@ -856,59 +841,29 @@ final class NowPlayingService: ObservableObject {
             availability = .unavailable("Now Playing 구성 요소를 찾을 수 없어요")
             return
         }
-
-        generation += 1
-        let currentGeneration = generation
-        parsingQueue.async { [weak self] in
-            guard let self else { return }
-            self.parserStates = self.parserStates.filter { $0.key == currentGeneration }
-        }
         availability = .starting
 
-        let output = Pipe()
-        let errors = Pipe()
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        task.arguments = [
-            resources.script.path,
-            resources.framework.path,
-            "stream",
-            "--debounce=20",
-            "--micros"
-        ]
-        task.standardOutput = output
-        task.standardError = errors
-
-        output.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty else { return }
-            self?.parsingQueue.async { [weak self] in
-                self?.consume(data, generation: currentGeneration)
-            }
-        }
-        errors.fileHandleForReading.readabilityHandler = { handle in
-            _ = handle.availableData
-        }
-        task.terminationHandler = { [weak self, weak task] terminated in
-            DispatchQueue.main.async {
-                guard let self, let task, self.process === task else { return }
-                self.process = nil
-                output.fileHandleForReading.readabilityHandler = nil
-                errors.fileHandleForReading.readabilityHandler = nil
+        // Callbacks from a replaced stream are ignored by identity.
+        let newStream = MediaRemoteStream(
+            resources: resources,
+            onTrack: { [weak self] source, track in
+                guard let self, self.stream === source else { return }
+                self.restartAttempt = 0
+                self.availability = .ready
+                self.receiveRawTrack(track)
+            },
+            onExit: { [weak self] source, status in
+                guard let self, self.stream === source else { return }
+                self.stream = nil
                 guard self.shouldRun else { return }
-                self.availability = .unavailable(
-                    "Now Playing 연결이 종료됐어요 (코드 \(terminated.terminationStatus))"
-                )
+                self.availability = .unavailable("Now Playing 연결이 종료됐어요 (코드 \(status))")
                 self.scheduleRestart()
             }
-        }
-
+        )
         do {
-            try task.run()
-            process = task
+            try newStream.start()
+            stream = newStream
         } catch {
-            output.fileHandleForReading.readabilityHandler = nil
-            errors.fileHandleForReading.readabilityHandler = nil
             availability = .unavailable("Now Playing을 시작할 수 없어요")
             scheduleRestart()
         }
@@ -916,70 +871,12 @@ final class NowPlayingService: ObservableObject {
 
     private func scheduleRestart() {
         guard shouldRun else { return }
-        restartWorkItem?.cancel()
+        restartTask?.cancel()
         let delay = min(pow(2, Double(restartAttempt)), 15)
         restartAttempt = min(restartAttempt + 1, 4)
-        let item = DispatchWorkItem { [weak self] in
-            guard let self, self.shouldRun, self.process == nil else { return }
+        restartTask = runAfter(delay) { [weak self] in
+            guard let self, self.shouldRun, self.stream == nil else { return }
             self.launchStream()
-        }
-        restartWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
-    }
-
-    private func consume(_ data: Data, generation: Int) {
-        var state = parserStates[generation] ?? StreamParserState()
-        state.lineBuffer.append(data)
-        if state.lineBuffer.count > Self.maximumStreamLineBytes {
-            state.lineBuffer.removeAll(keepingCapacity: false)
-            parserStates[generation] = state
-            return
-        }
-
-        var parsedAtLeastOneEnvelope = false
-        var searchStart = state.lineBuffer.startIndex
-
-        while let newline = state.lineBuffer[searchStart...].firstIndex(of: 0x0A) {
-            let line = Data(state.lineBuffer[searchStart..<newline])
-            searchStart = state.lineBuffer.index(after: newline)
-            guard !line.isEmpty else { continue }
-
-            do {
-                let envelope = try Self.decodeEnvelope(line)
-                state.payload = Self.applying(envelope, to: state.payload)
-                // Chrome sometimes emits a full next-item snapshot before its
-                // artwork field. Preserve the last decoded image until the
-                // artwork revision arrives; the artwork presentation layer
-                // keeps this temporary hybrid from replacing a complete cover.
-                let canReuseArtwork = !envelope.payload.keys.contains("artworkData")
-                let parsed = state.payload.isEmpty ? nil : Self.track(
-                    from: state.payload,
-                    previousSnapshot: state.parsedTrack,
-                    reuseArtwork: canReuseArtwork
-                )
-                state.parsedTrack = parsed.map { self.artworkCache.resolve($0) }
-                parsedAtLeastOneEnvelope = true
-            } catch {
-                // A malformed line must not tear down a healthy long-running
-                // stream. The next MediaRemote notification can still recover.
-            }
-        }
-
-        if searchStart > state.lineBuffer.startIndex {
-            state.lineBuffer.removeSubrange(..<searchStart)
-        }
-
-        parserStates[generation] = state
-        guard parsedAtLeastOneEnvelope else { return }
-        let latestTrack = state.parsedTrack
-        // A pipe read can contain title, artwork and playback diffs together.
-        // Publish only the final merged snapshot to avoid a one-frame old-art
-        // flash between two lines from the same notification burst.
-        DispatchQueue.main.async { [weak self] in
-            guard let self, generation == self.generation else { return }
-            self.restartAttempt = 0
-            self.availability = .ready
-            self.receiveRawTrack(latestTrack)
         }
     }
 
@@ -990,234 +887,66 @@ final class NowPlayingService: ObservableObject {
         updateArtworkRecovery(for: incomingTrack)
     }
 
+    /// Some players publish a track before its artwork. Poll a one-shot
+    /// snapshot with backoff until the cover arrives or the track changes.
     private func updateArtworkRecovery(for track: NowPlayingTrack?) {
-        precondition(Thread.isMainThread)
-        guard let track else {
+        guard let track, track.artwork == nil || track.artworkIsInherited else {
             cancelArtworkRecovery()
             return
         }
-        guard track.artwork == nil || track.artworkIsInherited else {
-            cancelArtworkRecovery()
-            return
-        }
-        guard resources != nil else { return }
-        guard artworkRefreshTarget != track.logicalIdentifier else { return }
+        guard let resources, artworkRefreshTarget != track.logicalIdentifier else { return }
 
         cancelArtworkRecovery()
-        artworkRefreshTarget = track.logicalIdentifier
-        let generation = artworkRefreshGeneration
-        enqueueArtworkRefresh(
-            targetIdentifier: track.logicalIdentifier,
-            attempt: 0,
-            generation: generation,
-            delay: 0.08
-        )
-    }
-
-    private func enqueueArtworkRefresh(
-        targetIdentifier: String,
-        attempt: Int,
-        generation: Int,
-        delay: TimeInterval
-    ) {
-        let item = DispatchWorkItem { [weak self] in
-            self?.fetchArtworkSnapshot(
-                targetIdentifier: targetIdentifier,
-                attempt: attempt,
-                generation: generation
-            )
-        }
-        artworkRefreshWorkItem = item
-        artworkRefreshQueue.asyncAfter(deadline: .now() + delay, execute: item)
-    }
-
-    private func fetchArtworkSnapshot(
-        targetIdentifier: String,
-        attempt: Int,
-        generation: Int
-    ) {
-        guard let resources else {
-            finishArtworkRefresh(
-                nil,
-                targetIdentifier: targetIdentifier,
-                attempt: attempt,
-                generation: generation
-            )
-            return
-        }
-
-        let output = Pipe()
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-        task.arguments = [
-            resources.script.path,
-            resources.framework.path,
-            "get",
-            "--micros"
-        ]
-        task.standardOutput = output
-        task.standardError = FileHandle.nullDevice
-
-        do {
-            try task.run()
-            let watchdog = DispatchWorkItem { [weak task] in
-                guard let task, task.isRunning else { return }
-                task.terminate()
-            }
-            // This queue is blocked reading the pipe below, so the watchdog
-            // must run elsewhere or a hung adapter is never terminated.
-            DispatchQueue.global(qos: .utility).asyncAfter(
-                deadline: .now() + Self.oneShotTimeoutSeconds,
-                execute: watchdog
-            )
-            let data = output.fileHandleForReading.readDataToEndOfFile()
-            task.waitUntilExit()
-            watchdog.cancel()
-            guard task.terminationStatus == 0 else {
-                finishArtworkRefresh(
-                    nil,
-                    targetIdentifier: targetIdentifier,
-                    attempt: attempt,
-                    generation: generation
-                )
-                return
-            }
-            parsingQueue.async { [weak self] in
-                guard let self else { return }
-                let decoded: NowPlayingTrack?
-                do {
-                    decoded = try Self.decodeSnapshotData(data)
-                } catch {
-                    decoded = nil
+        let target = track.logicalIdentifier
+        artworkRefreshTarget = target
+        artworkTask = Task { [weak self] in
+            for delay in [0.08, 0.18, 0.42, 0.90, 1.80] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled else { return }
+                let outcome = await MediaRemoteProcess.run(resources, ["get", "--micros"], captureOutput: true)
+                guard let self, !Task.isCancelled,
+                      let current = self.rawTrack, current.logicalIdentifier == target
+                else { return }
+                if outcome.status == 0,
+                   let refreshed = (try? Self.decodeSnapshotData(outcome.output)) ?? nil,
+                   refreshed.logicalIdentifier == target,
+                   refreshed.artwork != nil,
+                   !refreshed.artworkIsInherited {
+                    let enriched = current.settingArtwork(from: refreshed)
+                    self.rawTrack = enriched
+                    self.activeItemIdentifier = enriched.logicalIdentifier
+                    self.presentationCoordinator.receive(enriched)
+                    self.artworkTask = nil
+                    return
                 }
-                let parsed = decoded.map { self.artworkCache.resolve($0) }
-                self.finishArtworkRefresh(
-                    parsed,
-                    targetIdentifier: targetIdentifier,
-                    attempt: attempt,
-                    generation: generation
-                )
             }
-        } catch {
-            finishArtworkRefresh(
-                nil,
-                targetIdentifier: targetIdentifier,
-                attempt: attempt,
-                generation: generation
-            )
-        }
-    }
-
-    private func finishArtworkRefresh(
-        _ refreshedTrack: NowPlayingTrack?,
-        targetIdentifier: String,
-        attempt: Int,
-        generation: Int
-    ) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self,
-                  self.artworkRefreshGeneration == generation,
-                  self.artworkRefreshTarget == targetIdentifier,
-                  let current = self.rawTrack,
-                  current.logicalIdentifier == targetIdentifier
-            else { return }
-
-            self.artworkRefreshWorkItem = nil
-            if let refreshedTrack,
-               refreshedTrack.logicalIdentifier == targetIdentifier,
-               refreshedTrack.artwork != nil,
-               !refreshedTrack.artworkIsInherited {
-                let enriched = current.settingArtwork(from: refreshedTrack)
-                self.rawTrack = enriched
-                self.activeItemIdentifier = enriched.logicalIdentifier
-                self.presentationCoordinator.receive(enriched)
-                self.cancelArtworkRecovery()
-                return
-            }
-
-            let retryDelays: [TimeInterval] = [0.18, 0.42, 0.90, 1.80]
-            guard attempt < retryDelays.count else {
-                // Do not permanently mark this item as exhausted. A later
-                // MediaRemote revision for the same song can start a fresh
-                // bounded recovery cycle when the player finally publishes
-                // artwork.
-                self.artworkRefreshTarget = nil
-                return
-            }
-            self.enqueueArtworkRefresh(
-                targetIdentifier: targetIdentifier,
-                attempt: attempt + 1,
-                generation: generation,
-                delay: retryDelays[attempt]
-            )
+            // Not marked exhausted: a later revision of the same item may
+            // start a fresh bounded recovery when the player publishes artwork.
+            self?.artworkRefreshTarget = nil
         }
     }
 
     private func cancelArtworkRecovery() {
-        artworkRefreshWorkItem?.cancel()
-        artworkRefreshWorkItem = nil
+        artworkTask?.cancel()
+        artworkTask = nil
         artworkRefreshTarget = nil
-        artworkRefreshGeneration += 1
     }
 
     private func send(_ command: RemoteCommand) {
         guard let resources else { return }
-        runOneShot(
-            resources: resources,
-            arguments: ["send", String(command.rawValue)],
-            queue: transportQueue
-        )
-    }
-
-    private func runOneShot(
-        resources: MediaRemoteResources,
-        arguments: [String],
-        queue: DispatchQueue? = nil,
-        completion: ((Int32, String?) -> Void)? = nil
-    ) {
-        (queue ?? commandQueue).async {
-            let task = Process()
-            task.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
-            task.arguments = [resources.script.path, resources.framework.path] + arguments
-            task.standardOutput = FileHandle.nullDevice
-            let errorPipe = completion == nil ? nil : Pipe()
-            task.standardError = errorPipe ?? FileHandle.nullDevice
-            do {
-                try task.run()
-                let watchdog = DispatchWorkItem { [weak task] in
-                    guard let task, task.isRunning else { return }
-                    task.terminate()
-                }
-                DispatchQueue.global(qos: .utility).asyncAfter(
-                    deadline: .now() + Self.oneShotTimeoutSeconds,
-                    execute: watchdog
-                )
-                task.waitUntilExit()
-                watchdog.cancel()
-                let errorText = errorPipe
-                    .map { $0.fileHandleForReading.readDataToEndOfFile() }
-                    .flatMap { String(data: $0, encoding: .utf8) }
-                    .flatMap { text -> String? in
-                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                        return trimmed.isEmpty ? nil : trimmed
-                    }
-                completion?(task.terminationStatus, errorText)
-            } catch {
-                // The streaming connection remains authoritative. A failed
-                // control invocation is intentionally non-fatal.
-                completion?(-1, error.localizedDescription)
-            }
+        transportQueue.async {
+            _ = MediaRemoteProcess.runBlocking(resources, ["send", String(command.rawValue)])
         }
     }
 
-    static func decodeStreamLine(_ data: Data) throws -> NowPlayingTrack? {
+    nonisolated static func decodeStreamLine(_ data: Data) throws -> NowPlayingTrack? {
         let envelope = try decodeEnvelope(data)
         let payload = applying(envelope, to: [:])
         guard !payload.isEmpty else { return nil }
         return track(from: payload)
     }
 
-    static func decodeSnapshotData(_ data: Data) throws -> NowPlayingTrack? {
+    nonisolated static func decodeSnapshotData(_ data: Data) throws -> NowPlayingTrack? {
         let root = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
         guard let dictionary = root as? [String: Any] else { return nil }
         if dictionary["type"] as? String == "data",
@@ -1227,7 +956,7 @@ final class NowPlayingService: ObservableObject {
         return track(from: dictionary)
     }
 
-    static func decodeEnvelope(_ data: Data) throws -> StreamEnvelope {
+    nonisolated static func decodeEnvelope(_ data: Data) throws -> StreamEnvelope {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               root["type"] as? String == "data",
               let payload = root["payload"] as? [String: Any]
@@ -1237,7 +966,7 @@ final class NowPlayingService: ObservableObject {
         return StreamEnvelope(isDiff: boolean(root["diff"]), payload: payload)
     }
 
-    static func applying(_ envelope: StreamEnvelope, to current: [String: Any]) -> [String: Any] {
+    nonisolated static func applying(_ envelope: StreamEnvelope, to current: [String: Any]) -> [String: Any] {
         guard envelope.isDiff else {
             return envelope.payload.filter { !($0.value is NSNull) }
         }
@@ -1276,7 +1005,7 @@ final class NowPlayingService: ObservableObject {
         return merged
     }
 
-    private static func diffCrossesItemBoundary(
+    private nonisolated static func diffCrossesItemBoundary(
         diffPayload: [String: Any],
         currentPayload: [String: Any]
     ) -> Bool {
@@ -1323,11 +1052,11 @@ final class NowPlayingService: ObservableObject {
         return false
     }
 
-    static func track(from payload: [String: Any]) -> NowPlayingTrack? {
+    nonisolated static func track(from payload: [String: Any]) -> NowPlayingTrack? {
         track(from: payload, previousSnapshot: nil, reuseArtwork: false)
     }
 
-    static func track(
+    nonisolated static func track(
         from payload: [String: Any],
         reusingArtworkFrom previousTrack: NowPlayingTrack?
     ) -> NowPlayingTrack? {
@@ -1338,7 +1067,7 @@ final class NowPlayingService: ObservableObject {
         )
     }
 
-    static func track(
+    nonisolated static func track(
         from payload: [String: Any],
         previousSnapshot previousTrack: NowPlayingTrack?,
         reuseArtwork: Bool
@@ -1528,7 +1257,7 @@ final class NowPlayingService: ObservableObject {
         )
     }
 
-    static func classifyContentKind(
+    nonisolated static func classifyContentKind(
         payload: [String: Any],
         bundleIdentifier: String,
         parentBundleIdentifier: String,
@@ -1678,7 +1407,7 @@ final class NowPlayingService: ObservableObject {
         return .unknown
     }
 
-    static func runAdapterSelfTest(resources: MediaRemoteResources? = MediaRemoteResources.locate()) -> Int32 {
+    nonisolated static func runAdapterSelfTest(resources: MediaRemoteResources? = MediaRemoteResources.locate()) -> Int32 {
         guard let resources else { return 2 }
         let output = Pipe()
         let firstOutput = DispatchSemaphore(value: 0)
@@ -1715,27 +1444,27 @@ final class NowPlayingService: ObservableObject {
         }
     }
 
-    private static func nonempty(_ value: String?, fallback: String) -> String {
+    private nonisolated static func nonempty(_ value: String?, fallback: String) -> String {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return fallback
         }
         return value
     }
 
-    private static func nonemptyIdentifier(_ value: String?) -> String? {
+    private nonisolated static func nonemptyIdentifier(_ value: String?) -> String? {
         guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
             return nil
         }
         return value
     }
 
-    private static func string(_ value: Any?) -> String? {
+    private nonisolated static func string(_ value: Any?) -> String? {
         if let string = value as? String { return string }
         if let number = value as? NSNumber { return number.stringValue }
         return nil
     }
 
-    private static func optionalBoolean(_ value: Any?) -> Bool? {
+    private nonisolated static func optionalBoolean(_ value: Any?) -> Bool? {
         guard let value, !(value is NSNull) else { return nil }
         if let number = value as? NSNumber { return number.boolValue }
         if let text = value as? String {
@@ -1746,7 +1475,7 @@ final class NowPlayingService: ObservableObject {
         return nil
     }
 
-    private static func decodeArtworkData(_ encoded: String?) -> Data? {
+    private nonisolated static func decodeArtworkData(_ encoded: String?) -> Data? {
         guard let encoded else { return nil }
         // Base64 is roughly 4/3 of its decoded size. Reject pathological
         // metadata before allocating the decoded buffer or constructing an
@@ -1759,11 +1488,11 @@ final class NowPlayingService: ObservableObject {
         return data
     }
 
-    private static let hexDigits: [Character] = [
+    private nonisolated static let hexDigits: [Character] = [
         "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f"
     ]
 
-    private static func artworkDigest(_ data: Data) -> String {
+    private nonisolated static func artworkDigest(_ data: Data) -> String {
         let digest = SHA256.hash(data: data)
         var hex = ""
         hex.reserveCapacity(64)
@@ -1774,12 +1503,12 @@ final class NowPlayingService: ObservableObject {
         return hex
     }
 
-    private static func displayArtwork(from data: Data) -> NSImage? {
+    private nonisolated static func displayArtwork(from data: Data) -> NSImage? {
         // Headless diagnostics do not create NSApplication. Constructing an
         // NSImage from a CGImage would make AppKit register a GUI process and
         // abort in restricted shells; the live app still uses the eagerly
         // decoded thumbnail path below.
-        guard NSApp != nil else { return NSImage(data: data) }
+        guard isGUIProcess.withLock({ $0 }) else { return NSImage(data: data) }
         guard let source = CGImageSourceCreateWithData(data as CFData, [
             kCGImageSourceShouldCache: false
         ] as CFDictionary),
@@ -1796,7 +1525,7 @@ final class NowPlayingService: ObservableObject {
         )
     }
 
-    private static func cachedAccent(
+    private nonisolated static func cachedAccent(
         artworkData: Data?,
         artworkIdentifier: String?,
         fallback: MediaAccent
@@ -1815,19 +1544,19 @@ final class NowPlayingService: ObservableObject {
         return extracted?.mixed(with: fallback, otherFraction: 0.12) ?? fallback
     }
 
-    private static func number(_ value: Any?) -> Double {
+    private nonisolated static func number(_ value: Any?) -> Double {
         if let number = value as? NSNumber { return number.doubleValue }
         if let text = value as? String { return Double(text) ?? 0 }
         return 0
     }
 
-    private static func boolean(_ value: Any?) -> Bool {
+    private nonisolated static func boolean(_ value: Any?) -> Bool {
         if let number = value as? NSNumber { return number.boolValue }
         if let text = value as? String { return (text as NSString).boolValue }
         return false
     }
 
-    private static func sourceNamespace(
+    private nonisolated static func sourceNamespace(
         bundleIdentifier: String,
         parentBundleIdentifier: String,
         fallback: String
@@ -1860,7 +1589,7 @@ final class NowPlayingService: ObservableObject {
             ?? fallback
     }
 
-    private static func sourceName(
+    private nonisolated static func sourceName(
         bundleIdentifier: String,
         parentBundleIdentifier: String
     ) -> String {

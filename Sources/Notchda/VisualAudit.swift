@@ -159,8 +159,8 @@ enum VisualAudit {
         let calendar = CalendarService(
             calendarProvider: { auditCalendar },
             nowProvider: { auditToday },
-            customEventFetcher: { _, _, completion in
-                completion(auditEvents)
+            customEventFetcher: { _, _ in
+                auditEvents
             }
         )
         calendar.start()
@@ -311,12 +311,6 @@ enum VisualAudit {
         nowPlaying.applySnapshotForTesting(darkTrack)
         renderCurrentState(fileName: "05_media_dark_cover.png", settleSeconds: 0.32)
 
-        // Multi-frame shader capture over time (t = 0s, 1.0s, 2.0s, 3.0s)
-        renderCurrentState(fileName: "12_shader_motion_t0.png", settleSeconds: 0.05)
-        renderCurrentState(fileName: "12_shader_motion_t1.png", settleSeconds: 1.00)
-        renderCurrentState(fileName: "12_shader_motion_t2.png", settleSeconds: 1.00)
-        renderCurrentState(fileName: "12_shader_motion_t3.png", settleSeconds: 1.00)
-
         // 6. Expanded Media - Non-music (video / lecture)
         let videoTrack = makeAuditTrack(
             id: "audit-video",
@@ -365,7 +359,7 @@ enum VisualAudit {
         renderCurrentState(fileName: "09_shelf_clipboard.png", settleSeconds: 0.12)
 
         // 12. Record 6-second 30fps MP4 motion video + frame-pacing telemetry
-        let videoURL = outputURL.appendingPathComponent("shader_and_panel_motion.mp4")
+        let videoURL = outputURL.appendingPathComponent("panel_motion.mp4")
         let telemetryURL = outputURL.appendingPathComponent("frame_telemetry.json")
         recordMotionVideoAndTelemetry(
             canvasContainer: canvasContainer,
@@ -508,36 +502,14 @@ enum VisualAudit {
             _ = sema.wait(timeout: .now() + 5.0)
         }
 
-        // Compute shader & frame-pacing metrics
+        // Frame-pacing metrics
         let summary = telemetry.summary()
-        let palette = NotchOklabPalette.from(accent: brightTrack.accent, artwork: brightTrack.artwork)
-        let topSample = NotchShaderField.sampleRGB(
-            normalizedX: 0.5,
-            yFromTop: 24,
-            notchHeight: 32,
-            totalHeight: 220,
-            palette: palette,
-            phase: 1.2
-        )
-        let bodySample = NotchShaderField.sampleRGB(
-            normalizedX: 0.55,
-            yFromTop: 155,
-            notchHeight: 32,
-            totalHeight: 220,
-            palette: palette,
-            phase: 1.2
-        )
-        let contrastRatio = NotchShaderField.whiteTextContrastRatio(over: bodySample)
         let report: [String: Any] = [
             "sampleCount": summary.sampleCount,
             "meanIntervalMs": (summary.meanIntervalMs * 100).rounded() / 100,
             "meanFPS": (summary.meanFPS * 10).rounded() / 10,
             "p95IntervalMs": (summary.p95IntervalMs * 100).rounded() / 100,
-            "longFrameCount": summary.longFrameCount,
-            "isMetalAvailable": NotchMetalFlowingGradientRenderer.shared.isMetalAvailable,
-            "topNotchBlackoutMaxRGB": max(topSample.red, max(topSample.green, topSample.blue)),
-            "lowerBodyMaxRGB": (max(bodySample.red, max(bodySample.green, bodySample.blue)) * 1000).rounded() / 1000,
-            "whiteTextContrastRatio": (contrastRatio * 100).rounded() / 100
+            "longFrameCount": summary.longFrameCount
         ]
         if let jsonData = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]) {
             try? jsonData.write(to: telemetryURL)

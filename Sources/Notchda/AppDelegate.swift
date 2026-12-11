@@ -21,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NowPlayingService.isGUIProcess.withLock { $0 = true }
         NSApp.setActivationPolicy(.accessory)
 
         let panelController = NotchPanelController(model: model)
@@ -73,21 +74,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // A stable synthetic track for inspecting native desktop transitions.
             // No playback, cursor warping, timer changes, or live media metadata.
             model.nowPlaying.setAnimationPreviewTrack(0)
-            animationDemoTimer = Timer.scheduledTimer(withTimeInterval: 120, repeats: false) { _ in
-                NSApp.terminate(nil)
-            }
+            runAfter(120) { NSApp.terminate(nil) }
             return
         }
         let shouldLoopForever = CommandLine.arguments.contains("--loop")
         CGWarpMouseCursorPosition(CGPoint(x: 120, y: 520))
         model.nowPlaying.setAnimationPreviewPlaying(false)
         animationDemoStep = 0
-        animationDemoTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] timer in
-            guard let self else { return }
-            let currentStep = self.animationDemoStep
-            self.animationDemoStep += 1
-            Task { @MainActor [weak self] in
+        animationDemoTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
+            // Scheduled on the main run loop.
+            MainActor.assumeIsolated {
                 guard let self else { return }
+                let currentStep = self.animationDemoStep
+                self.animationDemoStep += 1
                 switch currentStep % 9 {
                 case 0:
                     self.model.nowPlaying.setAnimationPreviewTrack(0)
@@ -128,7 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.model.nowPlaying.setAnimationPreviewPlaying(false)
                 default:
                     if !shouldLoopForever {
-                        timer.invalidate()
+                        self.animationDemoTimer?.invalidate()
                         self.animationDemoTimer = nil
                         NSApp.terminate(nil)
                         return

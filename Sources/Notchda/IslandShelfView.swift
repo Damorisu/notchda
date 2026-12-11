@@ -103,23 +103,9 @@ struct ShelfTabView: View {
     }
 
     private func extractURLs(from providers: [NSItemProvider]) {
-        var urls: [URL] = []
-        let group = DispatchGroup()
-        for provider in providers {
-            group.enter()
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                if let url {
-                    DispatchQueue.main.async {
-                        urls.append(url)
-                    }
-                }
-                group.leave()
-            }
-        }
-        group.notify(queue: .main) {
-            if !urls.isEmpty {
-                onDropURLs(urls)
-            }
+        Task {
+            let urls = await providers.loadFileURLs()
+            if !urls.isEmpty { onDropURLs(urls) }
         }
     }
 }

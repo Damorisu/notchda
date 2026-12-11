@@ -184,11 +184,7 @@ final class NotchPanelController: NSObject {
     private let panel: NotchPanel
     private let stationarySpace = StationaryPanelSpace()
     private var cancellables = Set<AnyCancellable>()
-    private var screenObserver: NSObjectProtocol?
-    private var wakeObserver: NSObjectProtocol?
-    private var screensSleepObserver: NSObjectProtocol?
-    private var screensWakeObserver: NSObjectProtocol?
-    private var activeSpaceObserver: NSObjectProtocol?
+    private var observers: [Task<Void, Never>] = []
     private var localClickMonitor: Any?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
@@ -224,15 +220,20 @@ final class NotchPanelController: NSObject {
         refreshTargetScreen(animated: false)
     }
 
-    deinit {
+    func show() {
+        refreshTargetScreen(animated: false)
+        panel.orderFrontRegardless()
+        stationarySpace.attach(windowNumber: panel.windowNumber)
+    }
+
+    /// Explicit teardown; the controller otherwise lives for the whole process.
+    func shutdown() {
         stopFrameAnimationDrivers()
+        panel.orderOut(nil)
         panel.close()
         stationarySpace.stop()
-        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
-        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
-        if let screensSleepObserver { NSWorkspace.shared.notificationCenter.removeObserver(screensSleepObserver) }
-        if let screensWakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(screensWakeObserver) }
-        if let activeSpaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(activeSpaceObserver) }
+        observers.forEach { $0.cancel() }
+        observers.removeAll()
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
@@ -242,19 +243,6 @@ final class NotchPanelController: NSObject {
         if let localDragMonitor { NSEvent.removeMonitor(localDragMonitor) }
         if let globalMouseUpMonitor { NSEvent.removeMonitor(globalMouseUpMonitor) }
         if let localMouseUpMonitor { NSEvent.removeMonitor(localMouseUpMonitor) }
-    }
-
-    func show() {
-        refreshTargetScreen(animated: false)
-        panel.orderFrontRegardless()
-        stationarySpace.attach(windowNumber: panel.windowNumber)
-    }
-
-    func shutdown() {
-        stopFrameAnimationDrivers()
-        panel.orderOut(nil)
-        panel.close()
-        stationarySpace.stop()
     }
 
     private func configurePanel() {
@@ -313,11 +301,7 @@ final class NotchPanelController: NSObject {
                     )
                     self.updateGlobalClickMonitor(presentation: presentation)
                 }
-                if Thread.isMainThread {
-                    applyUpdate()
-                } else {
-                    DispatchQueue.main.async(execute: applyUpdate)
-                }
+                applyUpdate()
             }
             .store(in: &cancellables)
 
@@ -330,31 +314,19 @@ final class NotchPanelController: NSObject {
             }
             .store(in: &cancellables)
 
-        screenObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        observers.append(observeNotifications(NSApplication.didChangeScreenParametersNotification) { [weak self] in
             self?.refreshTargetScreen(animated: false)
             if let self { self.stationarySpace.attach(windowNumber: self.panel.windowNumber) }
             self?.model.nowPlaying.restart()
-        }
+        })
 
-        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        observers.append(observeNotifications(NSWorkspace.didWakeNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
             self?.model.nowPlaying.restart()
             self?.refreshTargetScreen(animated: false)
             if let self { self.stationarySpace.attach(windowNumber: self.panel.windowNumber) }
-        }
+        })
 
-        activeSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.activeSpaceDidChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        observers.append(observeNotifications(NSWorkspace.activeSpaceDidChangeNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
             guard let self else { return }
             // The destination Space should inherit hardware geometry, not a stale
             // expanded panel or a half-finished frame spring from the previous one.
@@ -362,24 +334,16 @@ final class NotchPanelController: NSObject {
             self.model.collapse()
             self.refreshTargetScreen(animated: false)
             self.stationarySpace.attach(windowNumber: self.panel.windowNumber)
-        }
+        })
 
-        screensSleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidSleepNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        observers.append(observeNotifications(NSWorkspace.screensDidSleepNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
             self?.stopFrameAnimationDrivers()
             self?.panel.orderOut(nil)
-        }
+        })
 
-        screensWakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.screensDidWakeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        observers.append(observeNotifications(NSWorkspace.screensDidWakeNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
             self?.show()
-        }
+        })
 
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
@@ -660,7 +624,8 @@ final class NotchPanelController: NSObject {
         }
 
         let timer = Timer(timeInterval: animationFrameInterval, repeats: true) { [weak self] _ in
-            self?.stepSpringAnimation(now: CACurrentMediaTime())
+            // Added to the main run loop below.
+            MainActor.assumeIsolated { self?.stepSpringAnimation(now: CACurrentMediaTime()) }
         }
         timer.tolerance = 0.001
         RunLoop.main.add(timer, forMode: .common)

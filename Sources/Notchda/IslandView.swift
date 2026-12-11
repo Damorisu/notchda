@@ -38,18 +38,6 @@ struct IslandRootView: View {
                 // surface never adopts a future intrinsic width or height.
                 Color.black
 
-                if model.activeTab == .media,
-                   model.presentation.usesExpandedLayout || expansion > 0.001 {
-                    IslandMediaShaderLayer(
-                        media: model.nowPlaying,
-                        settings: model.settings,
-                        notchHeight: model.geometry.physicalNotchHeight,
-                        isExpanded: model.presentation == .expanded && model.activeTab == .media,
-                        revealProgress: contentProgress
-                    )
-                    .opacity(Double(contentProgress))
-                }
-
                 CollapsedView(
                     geometry: model.geometry,
                     media: model.nowPlaying,
@@ -150,25 +138,9 @@ struct IslandRootView: View {
             let providers = info.itemProviders(for: [.fileURL])
             guard !providers.isEmpty else { return false }
 
-            var collectedURLs: [URL] = []
-            let group = DispatchGroup()
-
-            for provider in providers {
-                group.enter()
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    if let url {
-                        DispatchQueue.main.async {
-                            collectedURLs.append(url)
-                        }
-                    }
-                    group.leave()
-                }
-            }
-
-            group.notify(queue: .main) {
-                if !collectedURLs.isEmpty {
-                    model.handleDroppedURLs(collectedURLs)
-                }
+            Task {
+                let urls = await providers.loadFileURLs()
+                if !urls.isEmpty { model.handleDroppedURLs(urls) }
             }
             return true
         }
@@ -216,32 +188,7 @@ struct IslandRootView: View {
     }
 }
 
-struct IslandMediaShaderLayer: View {
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @ObservedObject var media: NowPlayingService
-    @ObservedObject var settings: AppSettings
-    let notchHeight: CGFloat
-    let isExpanded: Bool
-    let revealProgress: CGFloat
-
-    var body: some View {
-        let track = media.track
-        let accent = track?.accent ?? .fallback(for: "")
-        let cacheKey = track?.artworkIdentifier ?? track?.logicalIdentifier ?? "idle"
-        NotchShaderBackgroundView(
-            accent: accent,
-            artwork: track?.artwork,
-            cacheKey: cacheKey,
-            notchHeight: notchHeight,
-            isPlaying: track?.isPlaying ?? false,
-            isVisible: isExpanded && revealProgress > 0.35,
-            reduceMotion: settings.reduceMotion || systemReduceMotion
-        )
-        .opacity(track == nil ? 0.22 : 1.0)
-    }
-}
-
-struct HardwareNotchExclusionMask: Shape {
+nonisolated struct HardwareNotchExclusionMask: Shape {
     let geometry: NotchGeometry
 
     func path(in rect: CGRect) -> Path {
@@ -253,7 +200,7 @@ struct HardwareNotchExclusionMask: Shape {
     }
 }
 
-struct IslandShape: InsettableShape {
+nonisolated struct IslandShape: InsettableShape {
     static let expandedShoulderInset: CGFloat = 16
 
     let hasPhysicalNotch: Bool

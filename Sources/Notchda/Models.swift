@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-enum IslandPresentation: Equatable {
+nonisolated enum IslandPresentation: Equatable {
     case collapsed
     case expanded
 
@@ -24,7 +24,7 @@ enum ScreenPolicy: String, CaseIterable, Identifiable {
     }
 }
 
-enum MediaContentKind: String, Codable, Equatable, CaseIterable, Identifiable {
+nonisolated enum MediaContentKind: String, Codable, Equatable, CaseIterable, Identifiable, Sendable {
     case music
     case video
     case spokenAudio
@@ -42,7 +42,7 @@ enum MediaContentKind: String, Codable, Equatable, CaseIterable, Identifiable {
     }
 }
 
-enum MediaSourceOrnamentPolicy: String, Codable, Equatable, CaseIterable, Identifiable {
+nonisolated enum MediaSourceOrnamentPolicy: String, Codable, Equatable, CaseIterable, Identifiable, Sendable {
     case automatic
     case alwaysMusic
     case alwaysHidden
@@ -76,7 +76,7 @@ enum ShelfSubMode: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
-struct CollapsedNotchActivity: Equatable {
+nonisolated struct CollapsedNotchActivity: Equatable {
     enum WingMode: Equatable {
         case none
         case music
@@ -148,7 +148,7 @@ struct CollapsedNotchActivity: Equatable {
     }
 }
 
-struct NotchGeometry: Equatable {
+nonisolated struct NotchGeometry: Equatable {
     let screenFrame: NSRect
     let hasPhysicalNotch: Bool
     let physicalNotchWidth: CGFloat

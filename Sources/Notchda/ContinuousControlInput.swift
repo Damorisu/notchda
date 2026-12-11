@@ -9,8 +9,7 @@ final class ContinuousControlInput: ObservableObject {
     private var lastWriteTime: TimeInterval = -.infinity
     private var lastWrittenValue: Double?
     private var pending: (value: Double, write: (Double) -> Void)?
-    private var scheduledWrite: DispatchWorkItem?
-    private var generation = 0
+    private var scheduledWrite: Task<Void, Never>?
 
     init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.now = now
@@ -24,13 +23,7 @@ final class ContinuousControlInput: ObservableObject {
         if elapsed >= interval {
             flush()
         } else if scheduledWrite == nil {
-            let token = generation
-            let item = DispatchWorkItem { [weak self] in
-                guard let self, self.generation == token else { return }
-                self.flush()
-            }
-            scheduledWrite = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, interval - elapsed), execute: item)
+            scheduledWrite = runAfter(max(0, interval - elapsed)) { [weak self] in self?.flush() }
         }
     }
 
@@ -41,7 +34,6 @@ final class ContinuousControlInput: ObservableObject {
     }
 
     private func flush() {
-        generation += 1
         scheduledWrite?.cancel()
         scheduledWrite = nil
         guard let next = pending else { return }

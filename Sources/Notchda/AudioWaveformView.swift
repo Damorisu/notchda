@@ -64,9 +64,8 @@ final class WaveformLayerView: NSView {
     private var bars: [CALayer] = []
     private var laidOutSize = CGSize.zero
     private var sleeping = false
-    private var workspaceObservers: [NSObjectProtocol] = []
-    private var windowObserver: NSObjectProtocol?
-    private var powerObserver: NSObjectProtocol?
+    private var observers: [Task<Void, Never>] = []
+    private var windowObserver: Task<Void, Never>?
     private var isStopped = false
     private static let animationKey = "notchda.waveform.height"
     var animatedBarCount: Int { bars.filter { $0.animation(forKey: Self.animationKey) != nil }.count }
@@ -76,37 +75,37 @@ final class WaveformLayerView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.clear.cgColor
         setAccessibilityElement(false)
-        let center = NSWorkspace.shared.notificationCenter
-        workspaceObservers = [
-            center.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+        let workspace = NSWorkspace.shared.notificationCenter
+        observers = [
+            observeNotifications(NSWorkspace.screensDidSleepNotification, on: workspace) { [weak self] in
                 self?.sleeping = true
                 self?.updateMotion()
             },
-            center.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            observeNotifications(NSWorkspace.screensDidWakeNotification, on: workspace) { [weak self] in
                 self?.sleeping = false
+                self?.updateMotion()
+            },
+            observeNotifications(.NSProcessInfoPowerStateDidChange) { [weak self] in
                 self?.updateMotion()
             }
         ]
-        powerObserver = NotificationCenter.default.addObserver(forName: .NSProcessInfoPowerStateDidChange,
-                                                              object: nil, queue: .main) { [weak self] _ in
-            self?.updateMotion()
-        }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    deinit { stop() }
+    deinit {
+        observers.forEach { $0.cancel() }
+        windowObserver?.cancel()
+    }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
-        windowObserver = nil
-        if let window {
-            windowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
-                                                                    object: window, queue: .main) { [weak self] _ in
+        windowObserver?.cancel()
+        windowObserver = window.map { window in
+            observeNotifications(NSWindow.didChangeOcclusionStateNotification, object: window) { [weak self] in
                 self?.updateMotion()
             }
         }
@@ -144,12 +143,10 @@ final class WaveformLayerView: NSView {
     func stop() {
         isStopped = true
         bars.forEach { $0.removeAllAnimations() }
-        workspaceObservers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
-        workspaceObservers.removeAll()
-        if let windowObserver { NotificationCenter.default.removeObserver(windowObserver) }
-        if let powerObserver { NotificationCenter.default.removeObserver(powerObserver) }
+        observers.forEach { $0.cancel() }
+        observers.removeAll()
+        windowObserver?.cancel()
         windowObserver = nil
-        powerObserver = nil
     }
 
     private func updateGeometry() {

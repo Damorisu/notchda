@@ -1,11 +1,11 @@
 import AppKit
 import CryptoKit
 import Foundation
-import XCTest
+import Testing
 @testable import Notchda
 
-final class NotchGeometryTests: XCTestCase {
-    func testInfersPhysicalNotchFromAuxiliaryAreas() {
+@Suite struct NotchGeometryTests {
+    @Test func testInfersPhysicalNotchFromAuxiliaryAreas() {
         let frame = NSRect(x: 0, y: 0, width: 1_512, height: 982)
         let left = NSRect(x: 0, y: 948, width: 660, height: 34)
         let right = NSRect(x: 852, y: 948, width: 660, height: 34)
@@ -17,13 +17,13 @@ final class NotchGeometryTests: XCTestCase {
             auxiliaryRight: right
         )
 
-        XCTAssertTrue(geometry.hasPhysicalNotch)
-        XCTAssertEqual(geometry.physicalNotchWidth, 192)
-        XCTAssertEqual(geometry.physicalNotchHeight, 34)
-        XCTAssertEqual(geometry.panelFrame(for: .collapsed).maxY, frame.maxY)
+        #expect(geometry.hasPhysicalNotch)
+        #expect(geometry.physicalNotchWidth == 192)
+        #expect(geometry.physicalNotchHeight == 34)
+        #expect(geometry.panelFrame(for: .collapsed).maxY == frame.maxY)
     }
 
-    func testUsesFloatingPillWithoutNotch() {
+    @Test func testUsesFloatingPillWithoutNotch() {
         let frame = NSRect(x: 1_512, y: 0, width: 1_920, height: 1_080)
         let geometry = NotchGeometry.calculate(
             screenFrame: frame,
@@ -32,22 +32,22 @@ final class NotchGeometryTests: XCTestCase {
             auxiliaryRight: nil
         )
 
-        XCTAssertFalse(geometry.hasPhysicalNotch)
-        XCTAssertEqual(geometry.size(for: .collapsed), NSSize(width: 176, height: 38))
-        XCTAssertEqual(geometry.panelFrame(for: .collapsed).maxY, frame.maxY - 8)
+        #expect(!geometry.hasPhysicalNotch)
+        #expect(geometry.size(for: .collapsed) == NSSize(width: 176, height: 38))
+        #expect(geometry.panelFrame(for: .collapsed).maxY == frame.maxY - 8)
     }
 
-    func testRejectsSafeAreaWithoutMeaningfulGap() {
+    @Test func testRejectsSafeAreaWithoutMeaningfulGap() {
         let geometry = NotchGeometry.calculate(
             screenFrame: NSRect(x: 0, y: 0, width: 1_000, height: 700),
             safeTop: 30,
             auxiliaryLeft: NSRect(x: 0, y: 670, width: 490, height: 30),
             auxiliaryRight: NSRect(x: 510, y: 670, width: 490, height: 30)
         )
-        XCTAssertFalse(geometry.hasPhysicalNotch)
+        #expect(!geometry.hasPhysicalNotch)
     }
 
-    func testUsesSixteenInchFallbackWhenAuxiliaryAreasTemporarilyDisappear() {
+    @Test func testUsesSixteenInchFallbackWhenAuxiliaryAreasTemporarilyDisappear() {
         let geometry = NotchGeometry.calculate(
             screenFrame: NSRect(x: 0, y: 0, width: 1_728, height: 1_117),
             safeTop: 32,
@@ -55,20 +55,20 @@ final class NotchGeometryTests: XCTestCase {
             auxiliaryRight: nil
         )
 
-        XCTAssertTrue(geometry.hasPhysicalNotch)
-        XCTAssertEqual(geometry.physicalNotchWidth, 185)
-        XCTAssertEqual(geometry.physicalNotchHeight, 32)
-        XCTAssertEqual(geometry.size(for: .collapsed).width, 185)
-        XCTAssertEqual(geometry.size(for: .collapsed, mediaActive: true).width, 255)
+        #expect(geometry.hasPhysicalNotch)
+        #expect(geometry.physicalNotchWidth == 185)
+        #expect(geometry.physicalNotchHeight == 32)
+        #expect(geometry.size(for: .collapsed).width == 185)
+        #expect(geometry.size(for: .collapsed, mediaActive: true).width == 255)
         let idleFrame = geometry.panelFrame(for: .collapsed)
         let playingFrame = geometry.panelFrame(for: .collapsed, mediaActive: true)
-        XCTAssertEqual(idleFrame.midX, playingFrame.midX)
-        XCTAssertEqual(idleFrame.minX - playingFrame.minX, 35)
-        XCTAssertEqual(playingFrame.maxX - idleFrame.maxX, 35)
-        XCTAssertEqual(geometry.contentTopInset(for: .expanded), 32)
+        #expect(idleFrame.midX == playingFrame.midX)
+        #expect(idleFrame.minX - playingFrame.minX == 35)
+        #expect(playingFrame.maxX - idleFrame.maxX == 35)
+        #expect(geometry.contentTopInset(for: .expanded) == 32)
     }
 
-    func testUsesFourteenInchFallbackWhenAuxiliaryAreasTemporarilyDisappear() {
+    @Test func testUsesFourteenInchFallbackWhenAuxiliaryAreasTemporarilyDisappear() {
         let geometry = NotchGeometry.calculate(
             screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
             safeTop: 34,
@@ -76,13 +76,13 @@ final class NotchGeometryTests: XCTestCase {
             auxiliaryRight: nil
         )
 
-        XCTAssertTrue(geometry.hasPhysicalNotch)
-        XCTAssertEqual(geometry.physicalNotchWidth, 192)
-        XCTAssertEqual(geometry.physicalNotchHeight, 34)
-        XCTAssertEqual(geometry.size(for: .collapsed).width, 192)
+        #expect(geometry.hasPhysicalNotch)
+        #expect(geometry.physicalNotchWidth == 192)
+        #expect(geometry.physicalNotchHeight == 34)
+        #expect(geometry.size(for: .collapsed).width == 192)
     }
 
-    func testTailorsExpandedHeightPerActiveTab() {
+    @Test func testTailorsExpandedHeightPerActiveTab() {
         let geometry = NotchGeometry.calculate(
             screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
             safeTop: 34,
@@ -94,15 +94,15 @@ final class NotchGeometryTests: XCTestCase {
         let mediaSize = geometry.size(for: .expanded, activeTab: .media)
         let shelfSize = geometry.size(for: .expanded, activeTab: .shelf)
 
-        XCTAssertEqual(homeSize.height, 34 + 290)
-        XCTAssertEqual(mediaSize.height, 34 + 190)
-        XCTAssertEqual(shelfSize.height, 34 + 236)
-        XCTAssertLessThan(mediaSize.height, homeSize.height)
+        #expect(homeSize == NSSize(width: 480, height: 34 + 290))
+        #expect(mediaSize == NSSize(width: 480, height: 34 + 190))
+        #expect(shelfSize == NSSize(width: 480, height: 34 + 236))
+        #expect(mediaSize.height < homeSize.height)
     }
 }
 
-final class NowPlayingParsingTests: XCTestCase {
-    func testParsesYouTubeMusicTrack() throws {
+@Suite struct NowPlayingParsingTests {
+    @Test func testParsesYouTubeMusicTrack() throws {
         let envelope: [String: Any] = [
             "type": "data",
             "diff": false,
@@ -119,85 +119,76 @@ final class NowPlayingParsingTests: XCTestCase {
             ]
         ]
         let data = try JSONSerialization.data(withJSONObject: envelope)
-        let track = try XCTUnwrap(NowPlayingService.decodeStreamLine(data))
+        let track = try #require(try NowPlayingService.decodeStreamLine(data))
 
-        XCTAssertEqual(track.title, "Test Track")
-        XCTAssertEqual(track.artist, "Test Artist")
-        XCTAssertEqual(track.duration, 180)
-        XCTAssertTrue(track.isPlaying)
-        XCTAssertEqual(track.sourceName, "YouTube Music")
+        #expect(track.title == "Test Track")
+        #expect(track.artist == "Test Artist")
+        #expect(track.duration == 180)
+        #expect(track.isPlaying)
+        #expect(track.sourceName == "YouTube Music")
     }
 
-    func testTreatsEmptyPayloadAsNoMedia() throws {
+    @Test func testTreatsEmptyPayloadAsNoMedia() throws {
         let data = Data(#"{"type":"data","diff":false,"payload":{}}"#.utf8)
-        XCTAssertNil(try NowPlayingService.decodeStreamLine(data))
-        XCTAssertNil(try NowPlayingService.decodeSnapshotData(Data("null".utf8)))
+        #expect(try NowPlayingService.decodeStreamLine(data) == nil)
+        #expect(try NowPlayingService.decodeSnapshotData(Data("null".utf8)) == nil)
     }
 
-    func testDecodesOneShotArtworkRefreshSnapshot() throws {
+    @Test func testDecodesOneShotArtworkRefreshSnapshot() throws {
         let data = try JSONSerialization.data(withJSONObject: [
             "title": "Recovered Cover",
             "artist": "Artist",
             "contentItemIdentifier": "recovered-item",
             "playing": true
         ])
-        let track = try XCTUnwrap(NowPlayingService.decodeSnapshotData(data))
-        XCTAssertEqual(track.title, "Recovered Cover")
-        XCTAssertEqual(
-            track.logicalIdentifier.split(separator: "\u{1E}").last.map(String.init),
-            "Recovered Cover"
-        )
+        let track = try #require(try NowPlayingService.decodeSnapshotData(data))
+        #expect(track.title == "Recovered Cover")
+        #expect(track.logicalIdentifier.split(separator: "\u{1E}").last.map(String.init) == "Recovered Cover")
     }
 
-    func testRecognizesMediaSourceAcrossParentBundleIdentifiers() throws {
-        let spotify = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testRecognizesMediaSourceAcrossParentBundleIdentifiers() throws {
+        let spotify = try #require(NowPlayingService.track(from: [
             "title": "Spotify Track",
             "bundleIdentifier": "opaque.player",
             "parentApplicationBundleIdentifier": "com.spotify.client",
             "playing": true
         ]))
-        let appleMusic = try XCTUnwrap(NowPlayingService.track(from: [
+        let appleMusic = try #require(NowPlayingService.track(from: [
             "title": "Apple Music Track",
             "bundleIdentifier": "opaque.player",
             "parentApplicationBundleIdentifier": "com.apple.Music",
             "playing": true
         ]))
-        let genericMusicApp = try XCTUnwrap(NowPlayingService.track(from: [
+        let genericMusicApp = try #require(NowPlayingService.track(from: [
             "title": "Generic Track",
             "bundleIdentifier": "com.amazon.music",
             "playing": true
         ]))
 
-        XCTAssertEqual(spotify.sourceName, "Spotify")
-        XCTAssertEqual(appleMusic.sourceName, "Apple Music")
-        XCTAssertEqual(genericMusicApp.sourceName, "미디어 제어")
-        XCTAssertEqual(
-            MediaSourceIconResolver.preferredBundleIdentifiers(
+        #expect(spotify.sourceName == "Spotify")
+        #expect(appleMusic.sourceName == "Apple Music")
+        #expect(genericMusicApp.sourceName == "미디어 제어")
+        #expect(MediaSourceIconResolver.preferredBundleIdentifiers(
                 sourceName: spotify.sourceName,
                 bundleIdentifier: spotify.bundleIdentifier,
                 parentBundleIdentifier: spotify.parentBundleIdentifier
-            ).first,
-            "com.spotify.client"
-        )
-        XCTAssertEqual(
-            MediaSourceIconResolver.preferredBundleIdentifiers(
+            ).first == "com.spotify.client")
+        #expect(MediaSourceIconResolver.preferredBundleIdentifiers(
                 sourceName: appleMusic.sourceName,
                 bundleIdentifier: appleMusic.bundleIdentifier,
                 parentBundleIdentifier: appleMusic.parentBundleIdentifier
-            ).first,
-            "com.apple.Music"
-        )
-        XCTAssertNotNil(MediaSourceIconResolver.icon(for: genericMusicApp))
+            ).first == "com.apple.Music")
+        #expect(MediaSourceIconResolver.icon(for: genericMusicApp) != nil)
     }
 
-    func testChromePWAAndParentUseOneLogicalMediaIdentity() throws {
-        let pwa = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testChromePWAAndParentUseOneLogicalMediaIdentity() throws {
+        let pwa = try #require(NowPlayingService.track(from: [
             "title": "Same Song",
             "artist": "Artist",
             "contentItemIdentifier": "item-42",
             "bundleIdentifier": "com.google.Chrome.app.cinhimbnkkaeohfgghhklpknlkffjgod"
         ]))
-        let browserParent = try XCTUnwrap(NowPlayingService.track(
+        let browserParent = try #require(NowPlayingService.track(
             from: [
                 "title": "Same Song",
                 "artist": "Artist",
@@ -207,28 +198,25 @@ final class NowPlayingParsingTests: XCTestCase {
             reusingArtworkFrom: pwa
         ))
 
-        XCTAssertEqual(pwa.logicalIdentifier, browserParent.logicalIdentifier)
-        XCTAssertEqual(browserParent.sourceName, "YouTube Music")
-        XCTAssertEqual(
-            MediaSourceIconResolver.preferredBundleIdentifiers(
+        #expect(pwa.logicalIdentifier == browserParent.logicalIdentifier)
+        #expect(browserParent.sourceName == "YouTube Music")
+        #expect(MediaSourceIconResolver.preferredBundleIdentifiers(
                 sourceName: browserParent.sourceName,
                 bundleIdentifier: browserParent.bundleIdentifier,
                 parentBundleIdentifier: browserParent.parentBundleIdentifier
-            ).first,
-            MediaSourceIconResolver.youTubeMusicBundleIdentifier
-        )
-        XCTAssertNotNil(MediaSourceIconResolver.icon(for: browserParent))
+            ).first == MediaSourceIconResolver.youTubeMusicBundleIdentifier)
+        #expect(MediaSourceIconResolver.icon(for: browserParent) != nil)
     }
 
-    func testParsesStableIdentityAcrossPlaybackStateChanges() throws {
-        let playing = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testParsesStableIdentityAcrossPlaybackStateChanges() throws {
+        let playing = try #require(NowPlayingService.track(from: [
             "title": "Track",
             "artist": "Artist",
             "contentItemIdentifier": "content-123",
             "playing": true,
             "elapsedTimeMicros": 1_000_000
         ]))
-        let paused = try XCTUnwrap(NowPlayingService.track(from: [
+        let paused = try #require(NowPlayingService.track(from: [
             "title": "Track",
             "artist": "Artist",
             "contentItemIdentifier": "content-123",
@@ -236,11 +224,11 @@ final class NowPlayingParsingTests: XCTestCase {
             "elapsedTimeMicros": 12_000_000
         ]))
 
-        XCTAssertEqual(playing.transitionIdentifier, paused.transitionIdentifier)
-        XCTAssertTrue(playing.transitionIdentifier.contains("\u{1E}content-123\u{1E}Track\u{1D}"))
+        #expect(playing.transitionIdentifier == paused.transitionIdentifier)
+        #expect(playing.transitionIdentifier.contains("\u{1E}content-123\u{1E}Track\u{1D}"))
     }
 
-    func testDominantArtworkAccentFollowsArtworkColour() throws {
+    @Test func testDominantArtworkAccentFollowsArtworkColour() throws {
         let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: 20,
@@ -253,41 +241,41 @@ final class NowPlayingParsingTests: XCTestCase {
             bytesPerRow: 0,
             bitsPerPixel: 0
         )
-        let representation = try XCTUnwrap(bitmap)
+        let representation = try #require(bitmap)
         let blue = NSColor(calibratedRed: 0.12, green: 0.36, blue: 0.92, alpha: 1)
         for y in 0..<20 {
             for x in 0..<20 {
                 representation.setColor(blue, atX: x, y: y)
             }
         }
-        let png = try XCTUnwrap(representation.representation(using: .png, properties: [:]))
-        let accent = try XCTUnwrap(MediaAccent.dominant(from: png))
-        let artworkTrack = try XCTUnwrap(NowPlayingService.track(from: [
+        let png = try #require(representation.representation(using: .png, properties: [:]))
+        let accent = try #require(MediaAccent.dominant(from: png))
+        let artworkTrack = try #require(NowPlayingService.track(from: [
             "title": "Artwork Track",
             "artworkData": png.base64EncodedString()
         ]))
-        let missingArtwork = try XCTUnwrap(NowPlayingService.track(from: [
+        let missingArtwork = try #require(NowPlayingService.track(from: [
             "title": "Next Track"
         ]))
 
-        XCTAssertGreaterThan(accent.blue, accent.red)
-        XCTAssertGreaterThan(accent.blue, accent.green)
-        XCTAssertFalse(ArtworkPresentationPolicy.shouldReplace(
+        #expect(accent.blue > accent.red)
+        #expect(accent.blue > accent.green)
+        #expect(!(ArtworkPresentationPolicy.shouldReplace(
             current: artworkTrack,
             with: missingArtwork
-        ))
+        )))
 
         var cache = MediaArtworkMemoryCache(capacity: 8)
         _ = cache.resolve(artworkTrack)
-        let sameTrackWithoutArtwork = try XCTUnwrap(NowPlayingService.track(from: [
+        let sameTrackWithoutArtwork = try #require(NowPlayingService.track(from: [
             "title": "Artwork Track"
         ]))
         let recovered = cache.resolve(sameTrackWithoutArtwork)
-        XCTAssertEqual(recovered.artworkIdentifier, artworkTrack.artworkIdentifier)
-        XCTAssertNotNil(recovered.artwork)
-        XCTAssertFalse(recovered.artworkIsInherited)
+        #expect(recovered.artworkIdentifier == artworkTrack.artworkIdentifier)
+        #expect(recovered.artwork != nil)
+        #expect(!recovered.artworkIsInherited)
 
-        let albumArtworkTrack = try XCTUnwrap(NowPlayingService.track(from: [
+        let albumArtworkTrack = try #require(NowPlayingService.track(from: [
             "title": "Album Track One",
             "artist": "Album Artist",
             "album": "Shared Album",
@@ -295,16 +283,16 @@ final class NowPlayingParsingTests: XCTestCase {
             "artworkData": png.base64EncodedString()
         ]))
         _ = cache.resolve(albumArtworkTrack)
-        let albumSibling = try XCTUnwrap(NowPlayingService.track(from: [
+        let albumSibling = try #require(NowPlayingService.track(from: [
             "title": "Album Track Two",
             "artist": "Album Artist",
             "album": "Shared Album",
             "contentItemIdentifier": "album-two"
         ]))
-        XCTAssertNotNil(cache.resolve(albumSibling).artwork)
+        #expect(cache.resolve(albumSibling).artwork != nil)
     }
 
-    func testMergesDiffWithoutReemittingArtwork() {
+    @Test func testMergesDiffWithoutReemittingArtwork() {
         let current: [String: Any] = [
             "title": "Track",
             "playing": true,
@@ -316,20 +304,20 @@ final class NowPlayingParsingTests: XCTestCase {
         )
         let merged = NowPlayingService.applying(envelope, to: current)
 
-        XCTAssertEqual(merged["title"] as? String, "Track")
-        XCTAssertEqual(merged["artworkData"] as? String, "YWJj")
-        XCTAssertEqual(merged["playing"] as? Bool, false)
-        XCTAssertNil(merged["album"])
+        #expect(merged["title"] as? String == "Track")
+        #expect(merged["artworkData"] as? String == "YWJj")
+        #expect(merged["playing"] as? Bool == false)
+        #expect(merged["album"] == nil)
     }
 
-    func testDelayedMetadataKeepsOneLogicalItemIdentity() throws {
-        let titleOnly = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testDelayedMetadataKeepsOneLogicalItemIdentity() throws {
+        let titleOnly = try #require(NowPlayingService.track(from: [
             "title": "Next Song",
             "artist": "Previous Artist",
             "contentItemIdentifier": "next-item",
             "playing": true
         ]))
-        let corrected = try XCTUnwrap(NowPlayingService.track(from: [
+        let corrected = try #require(NowPlayingService.track(from: [
             "title": "Next Song",
             "artist": "Next Artist",
             "album": "Next Album",
@@ -337,69 +325,69 @@ final class NowPlayingParsingTests: XCTestCase {
             "playing": true
         ]))
 
-        XCTAssertEqual(titleOnly.logicalIdentifier, corrected.logicalIdentifier)
-        XCTAssertNotEqual(titleOnly.transitionIdentifier, corrected.transitionIdentifier)
+        #expect(titleOnly.logicalIdentifier == corrected.logicalIdentifier)
+        #expect(titleOnly.transitionIdentifier != corrected.transitionIdentifier)
     }
 
-    func testReusedContentIdentifierStillChangesAtTitleBoundary() throws {
-        let first = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testReusedContentIdentifierStillChangesAtTitleBoundary() throws {
+        let first = try #require(NowPlayingService.track(from: [
             "title": "First Song",
             "artist": "Artist",
             "contentItemIdentifier": "queue-wide-id"
         ]))
-        let second = try XCTUnwrap(NowPlayingService.track(from: [
+        let second = try #require(NowPlayingService.track(from: [
             "title": "Second Song",
             "artist": "Artist",
             "contentItemIdentifier": "queue-wide-id"
         ]))
 
-        XCTAssertNotEqual(first.logicalIdentifier, second.logicalIdentifier)
+        #expect(first.logicalIdentifier != second.logicalIdentifier)
     }
 
-    func testInheritedArtworkIsRemovedAtBoundedCommit() throws {
-        let old = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testInheritedArtworkIsRemovedAtBoundedCommit() throws {
+        let old = try #require(NowPlayingService.track(from: [
             "title": "Old Song",
             "contentItemIdentifier": "old",
             "artworkData": "YWJj"
         ]))
-        let inherited = try XCTUnwrap(NowPlayingService.track(
+        let inherited = try #require(NowPlayingService.track(
             from: [
                 "title": "New Song",
                 "contentItemIdentifier": "new"
             ],
             reusingArtworkFrom: old
         ))
-        XCTAssertTrue(inherited.artworkIsInherited)
+        #expect(inherited.artworkIsInherited)
 
         let stripped = inherited.discardingInheritedArtwork()
-        XCTAssertFalse(stripped.artworkIsInherited)
-        XCTAssertNil(stripped.artworkIdentifier)
-        XCTAssertNil(stripped.artworkData)
+        #expect(!stripped.artworkIsInherited)
+        #expect(stripped.artworkIdentifier == nil)
+        #expect(stripped.artworkData == nil)
     }
 
-    func testPresentationCoordinatorPublishesOnlySettledSnapshot() throws {
-        let old = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testPresentationCoordinatorPublishesOnlySettledSnapshot() async throws {
+        let old = try #require(NowPlayingService.track(from: [
             "title": "Old Song",
             "artist": "Old Artist",
             "contentItemIdentifier": "old-item",
             "artworkData": "YWJj",
             "playing": true
         ]))
-        let titleFragment = try XCTUnwrap(NowPlayingService.track(from: [
+        let titleFragment = try #require(NowPlayingService.track(from: [
             "title": "New Song",
             "artist": "Old Artist",
             "contentItemIdentifier": "new-item",
             "artworkData": "YWJj",
             "playing": true
         ]))
-        let artistFragment = try XCTUnwrap(NowPlayingService.track(from: [
+        let artistFragment = try #require(NowPlayingService.track(from: [
             "title": "New Song",
             "artist": "New Artist",
             "contentItemIdentifier": "new-item",
             "artworkData": "YWJj",
             "playing": true
         ]))
-        let complete = try XCTUnwrap(NowPlayingService.track(from: [
+        let complete = try #require(NowPlayingService.track(from: [
             "title": "New Song",
             "artist": "New Artist",
             "album": "New Album",
@@ -412,37 +400,28 @@ final class NowPlayingParsingTests: XCTestCase {
             quietInterval: 0.035,
             maximumInterval: 0.12
         )
-        let finished = expectation(description: "settled presentation")
         var commits: [NowPlayingTrack] = []
 
-        DispatchQueue.main.async {
-            coordinator.reset(to: old)
-            coordinator.onCommit = { track in
-                if let track { commits.append(track) }
-            }
-            coordinator.receive(titleFragment)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) {
-                coordinator.receive(artistFragment)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.024) {
-                coordinator.receive(complete)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                finished.fulfill()
-            }
+        coordinator.reset(to: old)
+        coordinator.onCommit = { track in
+            if let track { commits.append(track) }
         }
-
-        wait(for: [finished], timeout: 1)
-        XCTAssertEqual(commits.count, 1)
-        XCTAssertEqual(commits.first?.transitionIdentifier, complete.transitionIdentifier)
+        coordinator.receive(titleFragment)
+        try await Task.sleep(for: .seconds(0.012))
+            coordinator.receive(artistFragment)
+        try await Task.sleep(for: .seconds(0.012))
+            coordinator.receive(complete)
+        try await Task.sleep(for: .seconds(0.156))
+        #expect(commits.count == 1)
+        #expect(commits.first?.transitionIdentifier == complete.transitionIdentifier)
     }
 
-    func testPresentationCoordinatorCancelsPendingWhenReturningToCurrentTrack() throws {
-        let current = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testPresentationCoordinatorCancelsPendingWhenReturningToCurrentTrack() async throws {
+        let current = try #require(NowPlayingService.track(from: [
             "title": "Current",
             "contentItemIdentifier": "current"
         ]))
-        let next = try XCTUnwrap(NowPlayingService.track(from: [
+        let next = try #require(NowPlayingService.track(from: [
             "title": "Next",
             "contentItemIdentifier": "next"
         ]))
@@ -450,28 +429,21 @@ final class NowPlayingParsingTests: XCTestCase {
             quietInterval: 0.03,
             maximumInterval: 0.08
         )
-        let finished = expectation(description: "pending cancelled")
         var revisions: [String] = []
 
-        DispatchQueue.main.async {
-            coordinator.reset(to: current)
-            coordinator.onCommit = { track in
-                if let track { revisions.append(track.transitionIdentifier) }
-            }
-            coordinator.receive(next)
-            coordinator.receive(current)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                finished.fulfill()
-            }
+        coordinator.reset(to: current)
+        coordinator.onCommit = { track in
+            if let track { revisions.append(track.transitionIdentifier) }
         }
-
-        wait(for: [finished], timeout: 1)
-        XCTAssertEqual(revisions.last, current.transitionIdentifier)
-        XCTAssertFalse(revisions.contains(next.transitionIdentifier))
+        coordinator.receive(next)
+        coordinator.receive(current)
+        try await Task.sleep(for: .seconds(0.12))
+        #expect(revisions.last == current.transitionIdentifier)
+        #expect(!(revisions.contains(next.transitionIdentifier)))
     }
 
-    func testPresentationCoordinatorIgnoresTransientEmptySession() throws {
-        let current = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testPresentationCoordinatorIgnoresTransientEmptySession() async throws {
+        let current = try #require(NowPlayingService.track(from: [
             "title": "Current",
             "contentItemIdentifier": "current"
         ]))
@@ -480,28 +452,20 @@ final class NowPlayingParsingTests: XCTestCase {
             maximumInterval: 0.05,
             absenceInterval: 0.08
         )
-        let finished = expectation(description: "transient absence ignored")
         var committedTitles: [String?] = []
 
-        DispatchQueue.main.async {
-            coordinator.reset(to: current)
-            coordinator.onCommit = { committedTitles.append($0?.title) }
-            coordinator.receive(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) {
-                coordinator.receive(current)
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                finished.fulfill()
-            }
-        }
-
-        wait(for: [finished], timeout: 1)
-        XCTAssertFalse(committedTitles.contains(where: { $0 == nil }))
-        XCTAssertEqual(coordinator.committedTrack?.logicalIdentifier, current.logicalIdentifier)
+        coordinator.reset(to: current)
+        coordinator.onCommit = { committedTitles.append($0?.title) }
+        coordinator.receive(nil)
+        try await Task.sleep(for: .seconds(0.03))
+            coordinator.receive(current)
+        try await Task.sleep(for: .seconds(0.09))
+        #expect(!(committedTitles.contains(where: { $0 == nil })))
+        #expect(coordinator.committedTrack?.logicalIdentifier == current.logicalIdentifier)
     }
 
-    func testPresentationCoordinatorEventuallyClearsPersistentSession() throws {
-        let current = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testPresentationCoordinatorEventuallyClearsPersistentSession() async throws {
+        let current = try #require(NowPlayingService.track(from: [
             "title": "Current",
             "contentItemIdentifier": "current"
         ]))
@@ -510,62 +474,56 @@ final class NowPlayingParsingTests: XCTestCase {
             maximumInterval: 0.05,
             absenceInterval: 0.07
         )
-        let cleared = expectation(description: "persistent absence cleared")
+        var clearedFulfilled = false
 
-        DispatchQueue.main.async {
-            coordinator.reset(to: current)
-            coordinator.onCommit = { track in
-                if track == nil { cleared.fulfill() }
-            }
-            coordinator.receive(nil)
-            coordinator.receive(nil)
+        coordinator.reset(to: current)
+        coordinator.onCommit = { track in
+            if track == nil { clearedFulfilled = true }
         }
-
-        wait(for: [cleared], timeout: 1)
-        XCTAssertNil(coordinator.committedTrack)
+        coordinator.receive(nil)
+        coordinator.receive(nil)
+        #expect(await eventually { clearedFulfilled })
+        #expect(coordinator.committedTrack == nil)
     }
 
-    func testPresentationCoordinatorDoesNotWaitForDelayedArtwork() throws {
-        let old = try XCTUnwrap(NowPlayingService.track(from: [
+    @Test func testPresentationCoordinatorDoesNotWaitForDelayedArtwork() async throws {
+        let old = try #require(NowPlayingService.track(from: [
             "title": "Old",
             "contentItemIdentifier": "old",
             "artworkData": "YWJj"
         ]))
-        let nextWithoutOwnArtwork = try XCTUnwrap(NowPlayingService.track(
+        let nextWithoutOwnArtwork = try #require(NowPlayingService.track(
             from: [
                 "title": "Next",
                 "contentItemIdentifier": "next"
             ],
             reusingArtworkFrom: old
         ))
-        XCTAssertTrue(nextWithoutOwnArtwork.artworkIsInherited)
+        #expect(nextWithoutOwnArtwork.artworkIsInherited)
 
         let coordinator = MediaPresentationCoordinator(
             quietInterval: 0.02,
             maximumInterval: 0.20,
             absenceInterval: 0.08
         )
-        let committed = expectation(description: "metadata commits before artwork")
+        var committedFulfilled = false
         let startedAt = Date()
         var elapsed: TimeInterval?
 
-        DispatchQueue.main.async {
-            coordinator.reset(to: old)
-            coordinator.onCommit = { track in
-                guard track?.logicalIdentifier == nextWithoutOwnArtwork.logicalIdentifier else { return }
-                elapsed = Date().timeIntervalSince(startedAt)
-                committed.fulfill()
-            }
-            coordinator.receive(nextWithoutOwnArtwork)
+        coordinator.reset(to: old)
+        coordinator.onCommit = { track in
+            guard track?.logicalIdentifier == nextWithoutOwnArtwork.logicalIdentifier else { return }
+            elapsed = Date().timeIntervalSince(startedAt)
+            committedFulfilled = true
         }
-
-        wait(for: [committed], timeout: 1)
-        XCTAssertLessThan(elapsed ?? 1, 0.12)
+        coordinator.receive(nextWithoutOwnArtwork)
+        #expect(await eventually { committedFulfilled })
+        #expect(elapsed ?? 1 < 0.12)
     }
 
-    func testPresentationCoordinatorRapidChangesCommitLatestOnly() throws {
+    @Test func testPresentationCoordinatorRapidChangesCommitLatestOnly() async throws {
         let tracks = try ["A", "B", "C"].map { title in
-            try XCTUnwrap(NowPlayingService.track(from: [
+            try #require(NowPlayingService.track(from: [
                 "title": title,
                 "contentItemIdentifier": title.lowercased()
             ]))
@@ -575,31 +533,23 @@ final class NowPlayingParsingTests: XCTestCase {
             maximumInterval: 0.12,
             absenceInterval: 0.08
         )
-        let finished = expectation(description: "latest rapid track committed")
         var committed: [String] = []
 
-        DispatchQueue.main.async {
-            coordinator.reset(to: tracks[0])
-            coordinator.onCommit = { track in
-                if let track { committed.append(track.title) }
-            }
-            coordinator.receive(tracks[1])
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) {
-                coordinator.receive(tracks[2])
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-                finished.fulfill()
-            }
+        coordinator.reset(to: tracks[0])
+        coordinator.onCommit = { track in
+            if let track { committed.append(track.title) }
         }
-
-        wait(for: [finished], timeout: 1)
-        XCTAssertEqual(committed, ["C"])
+        coordinator.receive(tracks[1])
+        try await Task.sleep(for: .seconds(0.012))
+            coordinator.receive(tracks[2])
+        try await Task.sleep(for: .seconds(0.098))
+        #expect(committed == ["C"])
     }
 }
 
-final class MediaClassificationAndOrnamentTests: XCTestCase {
-    func testSeparatesMusicFromPodcastsAndVideos() throws {
-        let spotifySong = try XCTUnwrap(NowPlayingService.track(from: [
+@Suite struct MediaClassificationAndOrnamentTests {
+    @Test func testSeparatesMusicFromPodcastsAndVideos() throws {
+        let spotifySong = try #require(NowPlayingService.track(from: [
             "title": "Song",
             "artist": "Artist",
             "bundleIdentifier": "com.spotify.client",
@@ -607,10 +557,10 @@ final class MediaClassificationAndOrnamentTests: XCTestCase {
             "mediaType": "Music",
             "playing": true
         ]))
-        XCTAssertEqual(spotifySong.contentKind, .music)
-        XCTAssertTrue(spotifySong.showsCompactMusicOrnament())
+        #expect(spotifySong.contentKind == .music)
+        #expect(spotifySong.showsCompactMusicOrnament())
 
-        let spotifyPodcast = try XCTUnwrap(NowPlayingService.track(from: [
+        let spotifyPodcast = try #require(NowPlayingService.track(from: [
             "title": "Podcast Episode",
             "artist": "Host",
             "bundleIdentifier": "com.spotify.client",
@@ -618,23 +568,23 @@ final class MediaClassificationAndOrnamentTests: XCTestCase {
             "supportsFastForward15Seconds": true,
             "playing": true
         ]))
-        XCTAssertEqual(spotifyPodcast.contentKind, .spokenAudio)
-        XCTAssertFalse(spotifyPodcast.showsCompactMusicOrnament())
+        #expect(spotifyPodcast.contentKind == .spokenAudio)
+        #expect(!(spotifyPodcast.showsCompactMusicOrnament()))
 
-        let youtubeVideo = try XCTUnwrap(NowPlayingService.track(from: [
+        let youtubeVideo = try #require(NowPlayingService.track(from: [
             "title": "Lecture 1",
             "artist": "Channel",
             "bundleIdentifier": "com.google.Chrome",
             "mediaType": "Video",
             "playing": true
         ]))
-        XCTAssertEqual(youtubeVideo.contentKind, .video)
-        XCTAssertFalse(youtubeVideo.showsCompactMusicOrnament())
+        #expect(youtubeVideo.contentKind == .video)
+        #expect(!(youtubeVideo.showsCompactMusicOrnament()))
     }
 
-    func testMusicToNonMusicClearsCompactTrackWhileKeepingExpandedControl() throws {
+    @Test func testMusicToNonMusicClearsCompactTrackWhileKeepingExpandedControl() throws {
         let service = NowPlayingService(resources: nil, autoStart: false)
-        let song = try XCTUnwrap(NowPlayingService.track(from: [
+        let song = try #require(NowPlayingService.track(from: [
             "title": "Song",
             "contentItemIdentifier": "song-1",
             "bundleIdentifier": "com.spotify.client",
@@ -642,7 +592,7 @@ final class MediaClassificationAndOrnamentTests: XCTestCase {
             "artworkData": "YWJj",
             "playing": true
         ]))
-        let podcast = try XCTUnwrap(NowPlayingService.track(
+        let podcast = try #require(NowPlayingService.track(
             from: [
                 "title": "Podcast",
                 "contentItemIdentifier": "pod-1",
@@ -653,38 +603,38 @@ final class MediaClassificationAndOrnamentTests: XCTestCase {
             reusingArtworkFrom: song
         ))
 
-        XCTAssertNil(podcast.artworkData)
+        #expect(podcast.artworkData == nil)
         service.applySnapshotForTesting(song)
-        XCTAssertNotNil(service.compactTrack)
-        XCTAssertTrue(service.showsCompactMusicOrnament)
+        #expect(service.compactTrack != nil)
+        #expect(service.showsCompactMusicOrnament)
 
         service.applySnapshotForTesting(podcast)
-        XCTAssertEqual(service.track?.title, "Podcast")
-        XCTAssertNil(service.compactTrack)
-        XCTAssertFalse(service.showsCompactMusicOrnament)
+        #expect(service.track?.title == "Podcast")
+        #expect(service.compactTrack == nil)
+        #expect(!service.showsCompactMusicOrnament)
     }
 }
 
-final class TimerServiceTests: XCTestCase {
-    func testLaunchUsesFiveMinutesInsteadOfRestoringAnIdleFiveSecondDraft() throws {
+@Suite struct TimerServiceTests {
+    @Test func testLaunchUsesFiveMinutesInsteadOfRestoringAnIdleFiveSecondDraft() throws {
         let suiteName = "com.notchda.xctest.timer-default.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let original = TimerService(defaults: defaults, persistenceKey: "timer", soundEffectRunner: {}, observeWorkspaceWake: false)
-        XCTAssertEqual(original.formattedDialReadout, "05:00")
+        #expect(original.formattedDialReadout == "05:00")
         original.applyConfiguredDuration(5)
 
         let restored = TimerService(defaults: defaults, persistenceKey: "timer", soundEffectRunner: {}, observeWorkspaceWake: false)
-        XCTAssertEqual(restored.phase, .idle)
-        XCTAssertEqual(restored.totalDuration, 300)
-        XCTAssertEqual(restored.remainingSeconds, 300)
-        XCTAssertEqual(restored.timeInputText, "05:00")
+        #expect(restored.phase == .idle)
+        #expect(restored.totalDuration == 300)
+        #expect(restored.remainingSeconds == 300)
+        #expect(restored.timeInputText == "05:00")
     }
 
-    func testRelaunchPreservesARealFiveSecondCountdownAndPausedTimer() throws {
+    @Test func testRelaunchPreservesARealFiveSecondCountdownAndPausedTimer() throws {
         let suiteName = "com.notchda.xctest.timer-resume.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         func makeTimer() -> TimerService {
@@ -701,20 +651,20 @@ final class TimerServiceTests: XCTestCase {
         let original = makeTimer()
         original.start(duration: 5)
         let running = makeTimer()
-        XCTAssertEqual(running.phase, .running)
-        XCTAssertEqual(running.remainingSeconds, 5)
+        #expect(running.phase == .running)
+        #expect(running.remainingSeconds == 5)
         original.pause()
         let paused = makeTimer()
-        XCTAssertEqual(paused.phase, .paused)
-        XCTAssertEqual(paused.remainingSeconds, 5)
+        #expect(paused.phase == .paused)
+        #expect(paused.remainingSeconds == 5)
         original.cancel()
         running.cancel()
         paused.cancel()
     }
 
-    func testFinalTenSecondsAndWakeCompletion() throws {
+    @Test func testFinalTenSecondsAndWakeCompletion() throws {
         let suiteName = "com.notchda.xctest.timer.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         var now = Date(timeIntervalSince1970: 1_700_000_000)
@@ -731,28 +681,28 @@ final class TimerServiceTests: XCTestCase {
         )
 
         timer.start(duration: 12)
-        XCTAssertFalse(timer.isInFinalTenSeconds)
+        #expect(!timer.isInFinalTenSeconds)
 
         now.addTimeInterval(2.5)
         uptime += 2.5
         timer.tick()
-        XCTAssertEqual(timer.displayCeilingSeconds, 10)
-        XCTAssertTrue(timer.isInFinalTenSeconds)
+        #expect(timer.displayCeilingSeconds == 10)
+        #expect(timer.isInFinalTenSeconds)
 
         timer.pause()
-        XCTAssertFalse(timer.isInFinalTenSeconds)
+        #expect(!timer.isInFinalTenSeconds)
 
         timer.resume()
         now.addTimeInterval(15)
         uptime += 0.1
         timer.handleSystemWake()
-        XCTAssertEqual(timer.phase, .completed)
-        XCTAssertEqual(soundFires, 1)
+        #expect(timer.phase == .completed)
+        #expect(soundFires == 1)
     }
 
-    func testCircularDialBoundaryClampingAndInlineTimeInput() throws {
+    @Test func testCircularDialBoundaryClampingAndInlineTimeInput() throws {
         let suiteName = "com.notchda.xctest.timerdial.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let timer = TimerService(
@@ -763,63 +713,57 @@ final class TimerServiceTests: XCTestCase {
 
         // Signed angle delta across 0 / 2π boundary does not jump by ~2π
         let cwDelta = TimerService.signedAngleDeltaRadians(from: 6.20, to: 0.10)
-        XCTAssertGreaterThan(cwDelta, 0)
-        XCTAssertLessThan(cwDelta, 0.3)
+        #expect(cwDelta > 0)
+        #expect(cwDelta < 0.3)
 
         let ccwDelta = TimerService.signedAngleDeltaRadians(from: 0.10, to: 6.20)
-        XCTAssertLessThan(ccwDelta, 0)
-        XCTAssertGreaterThan(ccwDelta, -0.3)
+        #expect(ccwDelta < 0)
+        #expect(ccwDelta > -0.3)
 
         // Clamping at minimum (5s) and maximum (3600s) prevents wrap-around
-        XCTAssertEqual(
-            TimerService.durationAfterDialAngleDelta(
+        #expect(TimerService.durationAfterDialAngleDelta(
                 currentDuration: 20,
                 previousAngleRadians: 1.0,
                 currentAngleRadians: 0.0
-            ),
-            TimerService.dialMinSeconds
-        )
-        XCTAssertEqual(
-            TimerService.durationAfterDialAngleDelta(
+            ) == TimerService.dialMinSeconds)
+        #expect(TimerService.durationAfterDialAngleDelta(
                 currentDuration: 3580,
                 previousAngleRadians: 0.0,
                 currentAngleRadians: 1.0
-            ),
-            TimerService.dialMaxSeconds
-        )
+            ) == TimerService.dialMaxSeconds)
 
         // Inline center time input parsing & commit
-        XCTAssertEqual(TimerService.parseTimeInput("05:45"), 345)
-        XCTAssertEqual(TimerService.parseTimeInput("10"), 600)
-        XCTAssertNil(TimerService.parseTimeInput("08:75"))
+        #expect(TimerService.parseTimeInput("05:45") == 345)
+        #expect(TimerService.parseTimeInput("10") == 600)
+        #expect(TimerService.parseTimeInput("08:75") == nil)
         for input in ["\(Int.max)", "\(Int.max)m", "\(Int.max):00", "\(Int.max):00:00"] {
-            XCTAssertNil(TimerService.parseTimeInput(input), input)
+            #expect(TimerService.parseTimeInput(input) == nil, "\(input)")
         }
 
         timer.beginTimeTextEditing()
-        XCTAssertTrue(timer.isEditingTimeText)
-        XCTAssertTrue(timer.isUserInteracting)
+        #expect(timer.isEditingTimeText)
+        #expect(timer.isUserInteracting)
         timer.timeInputText = "invalid"
-        XCTAssertFalse(timer.commitTimeTextEditing())
-        XCTAssertNotNil(timer.timeInputError)
+        #expect(!(timer.commitTimeTextEditing()))
+        #expect(timer.timeInputError != nil)
         timer.timeInputText = "03:30"
-        XCTAssertTrue(timer.commitTimeTextEditing())
-        XCTAssertFalse(timer.isEditingTimeText)
-        XCTAssertEqual(timer.totalDuration, 210, accuracy: 0.5)
+        #expect(timer.commitTimeTextEditing())
+        #expect(!timer.isEditingTimeText)
+        #expect(abs(timer.totalDuration - (210)) <= 0.5)
     }
 }
 
-final class ControlSurfaceInteractionTests: XCTestCase {
-    func testDesktopAndFinderFileWindowHaveDifferentCompactMediaContexts() {
+@Suite struct ControlSurfaceInteractionTests {
+    @Test func testDesktopAndFinderFileWindowHaveDifferentCompactMediaContexts() {
         let frame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let folder = DesktopWindowSnapshot(ownerPID: 10, layer: 0, bounds: CGRect(x: 100, y: 100, width: 800, height: 600))
-        XCTAssertTrue(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: []))
-        XCTAssertFalse(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: [folder]))
+        #expect(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: []))
+        #expect(!(DesktopContextProbe.isDesktopActive(foregroundPID: 10, foregroundIsFinder: true, ownPID: 30, screenFrame: frame, windows: [folder])))
         let otherScreen = DesktopWindowSnapshot(ownerPID: 20, layer: 0, bounds: CGRect(x: 1800, y: 100, width: 800, height: 600))
-        XCTAssertTrue(DesktopContextProbe.isDesktopActive(foregroundPID: 20, foregroundIsFinder: false, ownPID: 30, screenFrame: frame, windows: [otherScreen]))
+        #expect(DesktopContextProbe.isDesktopActive(foregroundPID: 20, foregroundIsFinder: false, ownPID: 30, screenFrame: frame, windows: [otherScreen]))
     }
 
-    func testContinuousInputCoalescesSamplesAndFlushesTheFinalFraction() {
+    @Test func testContinuousInputCoalescesSamplesAndFlushesTheFinalFraction() {
         var time: TimeInterval = 0
         var values: [Double] = []
         let input = ContinuousControlInput(now: { time })
@@ -828,31 +772,31 @@ final class ControlSurfaceInteractionTests: XCTestCase {
         input.submit(0.372) { values.append($0) }
         time = 0.006
         input.submit(0.374) { values.append($0) }
-        XCTAssertEqual(values, [0.371])
+        #expect(values == [0.371])
         input.finish()
-        XCTAssertEqual(values, [0.371, 0.374])
+        #expect(values == [0.371, 0.374])
     }
 
-    func testHorizontalSpacesSwipesAndMomentumNeverProduceControlSteps() {
+    @Test func testHorizontalSpacesSwipesAndMomentumNeverProduceControlSteps() {
         var scroll = ControlScrollAccumulator()
-        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 8, isPrecise: true, isMomentum: false))
-        XCTAssertNil(scroll.consume(deltaX: 100, deltaY: 3, isPrecise: true, isMomentum: false))
-        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 5, isPrecise: true, isMomentum: false))
-        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 80, isPrecise: true, isMomentum: true))
-        XCTAssertNil(scroll.consume(deltaX: 0, deltaY: 7, isPrecise: true, isMomentum: false))
-        XCTAssertEqual(scroll.consume(deltaX: 0, deltaY: 5, isPrecise: true, isMomentum: false), 1)
+        #expect(scroll.consume(deltaX: 0, deltaY: 8, isPrecise: true, isMomentum: false) == nil)
+        #expect(scroll.consume(deltaX: 100, deltaY: 3, isPrecise: true, isMomentum: false) == nil)
+        #expect(scroll.consume(deltaX: 0, deltaY: 5, isPrecise: true, isMomentum: false) == nil)
+        #expect(scroll.consume(deltaX: 0, deltaY: 80, isPrecise: true, isMomentum: true) == nil)
+        #expect(scroll.consume(deltaX: 0, deltaY: 7, isPrecise: true, isMomentum: false) == nil)
+        #expect(scroll.consume(deltaX: 0, deltaY: 5, isPrecise: true, isMomentum: false) == 1)
     }
 
-    func testDragCoordinatesClampToTheControlAndPreserveAxisDirection() {
+    @Test func testDragCoordinatesClampToTheControlAndPreserveAxisDirection() {
         let size = CGSize(width: 68, height: 144)
-        XCTAssertEqual(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: -10), in: size), 1)
-        XCTAssertEqual(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 150), in: size), 0)
-        XCTAssertEqual(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 72), in: size), 0.5)
-        XCTAssertEqual(ControlSliderAxis.horizontal.fraction(at: CGPoint(x: 34, y: 72), in: size), 0.5)
-        XCTAssertNil(ControlSliderAxis.vertical.fraction(at: .zero, in: .zero))
+        #expect(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: -10), in: size) == 1)
+        #expect(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 150), in: size) == 0)
+        #expect(ControlSliderAxis.vertical.fraction(at: CGPoint(x: 34, y: 72), in: size) == 0.5)
+        #expect(ControlSliderAxis.horizontal.fraction(at: CGPoint(x: 34, y: 72), in: size) == 0.5)
+        #expect(ControlSliderAxis.vertical.fraction(at: .zero, in: .zero) == nil)
     }
 
-    func testPhysicalCameraFootprintIsTransparentInEveryPanelSize() {
+    @Test func testPhysicalCameraFootprintIsTransparentInEveryPanelSize() {
         let geometry = NotchGeometry(
             screenFrame: NSRect(x: 0, y: 0, width: 1728, height: 1117),
             hasPhysicalNotch: true,
@@ -862,42 +806,42 @@ final class ControlSurfaceInteractionTests: XCTestCase {
         for width: CGFloat in [185, 255, 460] {
             let bounds = CGRect(x: 0, y: 0, width: width, height: 312)
             let mask = HardwareNotchExclusionMask(geometry: geometry).path(in: bounds)
-            XCTAssertFalse(mask.contains(CGPoint(x: width / 2, y: 12), eoFill: true))
-            XCTAssertTrue(mask.contains(CGPoint(x: width / 2, y: 60), eoFill: true))
+            #expect(!(mask.contains(CGPoint(x: width / 2, y: 12), eoFill: true)))
+            #expect(mask.contains(CGPoint(x: width / 2, y: 60), eoFill: true))
         }
-        XCTAssertNil(NotchGeometry.fallback.hardwareCutoutRect(in: CGRect(x: 0, y: 0, width: 460, height: 280)))
+        #expect(NotchGeometry.fallback.hardwareCutoutRect(in: CGRect(x: 0, y: 0, width: 460, height: 280)) == nil)
     }
 }
 
-final class WeeklyCalendarTests: XCTestCase {
-    func testWeekBoundsAndMultiDayEventOccurrence() {
+@Suite struct WeeklyCalendarTests {
+    @Test func testWeekBoundsAndMultiDayEventOccurrence() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 9 * 3600)!
         cal.firstWeekday = 2 // Monday
 
         let dec30 = cal.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 12))!
         let bounds = CalendarService.weekBounds(containing: dec30, calendar: cal)
-        XCTAssertEqual(cal.component(.day, from: bounds.start), 28)
-        XCTAssertEqual(cal.component(.month, from: bounds.end), 1)
-        XCTAssertEqual(cal.component(.day, from: bounds.end), 4)
+        #expect(cal.component(.day, from: bounds.start) == 28)
+        #expect(cal.component(.month, from: bounds.end) == 1)
+        #expect(cal.component(.day, from: bounds.end) == 4)
 
         let service = CalendarService(calendarProvider: { cal }, nowProvider: { dec30 })
-        XCTAssertEqual(service.weekDays.count, 7)
-        XCTAssertEqual(service.weekDays.filter { $0.isToday }.count, 1)
-        XCTAssertEqual(service.weekDays.filter { $0.isSelected }.count, 1)
+        #expect(service.weekDays.count == 7)
+        #expect(service.weekDays.filter { $0.isToday }.count == 1)
+        #expect(service.weekDays.filter { $0.isSelected }.count == 1)
     }
 }
 
-final class HardwareAndTabTransitionTests: XCTestCase {
-    func testContinuousHardwarePolicyPreservesExternalFractions() {
-        XCTAssertEqual(HardwareLevelPolicy.clamp(0.374), 0.374, accuracy: 0.0001)
-        XCTAssertEqual(HardwareLevelPolicy.clamp(0.376), 0.376, accuracy: 0.0001)
-        XCTAssertEqual(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: 1), 0.385, accuracy: 0.0001)
-        XCTAssertEqual(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: -1), 0.365, accuracy: 0.0001)
+@Suite struct HardwareAndTabTransitionTests {
+    @Test func testContinuousHardwarePolicyPreservesExternalFractions() {
+        #expect(abs(HardwareLevelPolicy.clamp(0.374) - (0.374)) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.clamp(0.376) - (0.376)) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: 1) - (0.385)) <= 0.0001)
+        #expect(abs(HardwareLevelPolicy.adjustedValue(from: 0.375, direction: -1) - (0.365)) <= 0.0001)
     }
 
-    func testTopLevelTabsAndShellExpansionContinuityToHome() {
-        XCTAssertEqual(IslandExpandedTab.allCases.map(\.rawValue), ["홈", "미디어", "보관함"])
+    @Test func testTopLevelTabsAndShellExpansionContinuityToHome() {
+        #expect(IslandExpandedTab.allCases.map(\.rawValue) == ["홈", "미디어", "보관함"])
 
         let geometry = NotchGeometry(
             screenFrame: NSRect(x: 0, y: 0, width: 1_512, height: 982),
@@ -910,36 +854,16 @@ final class HardwareAndTabTransitionTests: XCTestCase {
         let shelfSize = geometry.size(for: .expanded, activity: .none, activeTab: .shelf)
         let homeSize = geometry.size(for: .expanded, activity: .none, activeTab: .home)
 
-        XCTAssertEqual(
-            IslandRootView.shellExpansion(for: collapsedSize, geometry: geometry, collapsedActivity: .none),
-            0.0,
-            accuracy: 0.0001
-        )
-        XCTAssertEqual(
-            IslandRootView.shellExpansion(for: mediaSize, geometry: geometry, collapsedActivity: .none),
-            1.0,
-            accuracy: 0.0001
-        )
-        XCTAssertEqual(
-            IslandRootView.shellExpansion(for: shelfSize, geometry: geometry, collapsedActivity: .none),
-            1.0,
-            accuracy: 0.0001
-        )
-        XCTAssertEqual(
-            IslandRootView.shellExpansion(for: homeSize, geometry: geometry, collapsedActivity: .none),
-            1.0,
-            accuracy: 0.0001
-        )
+        #expect(abs(IslandRootView.shellExpansion(for: collapsedSize, geometry: geometry, collapsedActivity: .none) - (0.0)) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: mediaSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: shelfSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
+        #expect(abs(IslandRootView.shellExpansion(for: homeSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
         // Intermediate height during .media -> .home spring transition must also stay at 1.0
         let midTransitionSize = NSSize(width: mediaSize.width, height: 248)
-        XCTAssertEqual(
-            IslandRootView.shellExpansion(for: midTransitionSize, geometry: geometry, collapsedActivity: .none),
-            1.0,
-            accuracy: 0.0001
-        )
+        #expect(abs(IslandRootView.shellExpansion(for: midTransitionSize, geometry: geometry, collapsedActivity: .none) - (1.0)) <= 0.0001)
     }
 
-    func testSelectedDayThreeOrMoreEventsPreservedForScrolling() {
+    @Test func testSelectedDayThreeOrMoreEventsPreservedForScrolling() {
         var cal = Calendar(identifier: .gregorian)
         cal.locale = Locale(identifier: "ko_KR")
         cal.firstWeekday = 1
@@ -977,95 +901,37 @@ final class HardwareAndTabTransitionTests: XCTestCase {
         let service = CalendarService(
             calendarProvider: { cal },
             nowProvider: { today },
-            customEventFetcher: { _, _, completion in
-                completion(events)
+            customEventFetcher: { _, _ in
+                events
             }
         )
         service.start()
-        XCTAssertEqual(service.selectedDateEvents.count, 3)
-        XCTAssertEqual(service.selectedDateEvents.map(\.id), ["ev-1", "ev-2", "ev-3"])
+        #expect(service.selectedDateEvents.count == 3)
+        #expect(service.selectedDateEvents.map(\.id) == ["ev-1", "ev-2", "ev-3"])
     }
 }
 
-final class ShaderAndSpringTests: XCTestCase {
-    func testOklabShaderPaletteAndTopNotchBlackoutInvariant() {
-        let whiteAccent = MediaAccent(red: 1.0, green: 1.0, blue: 1.0)
-        let palette = NotchOklabPalette.from(accent: whiteAccent)
-        XCTAssertLessThanOrEqual(palette.primary.L, 0.45)
-        XCTAssertLessThanOrEqual(palette.primary.chroma, 0.145)
-
-        let notchHeight: CGFloat = 34
-        for y: CGFloat in [0, 15, 34, 44] {
-            let rgb = NotchShaderField.sampleRGB(
-                normalizedX: 0.5,
-                yFromTop: y,
-                notchHeight: notchHeight,
-                totalHeight: 222,
-                palette: palette,
-                phase: 1.0
-            )
-            XCTAssertEqual(rgb.red, 0, accuracy: 0.0001)
-            XCTAssertEqual(rgb.green, 0, accuracy: 0.0001)
-            XCTAssertEqual(rgb.blue, 0, accuracy: 0.0001)
-        }
-
-        // Visible FlowingGradient in lower media body & WCAG contrast >= 4.5:1
-        let vibrantPalette = NotchOklabPalette.from(accent: MediaAccent(red: 0.92, green: 0.34, blue: 0.18))
-        let rgb = NotchShaderField.sampleRGB(
-            normalizedX: 0.55,
-            yFromTop: 155,
-            notchHeight: notchHeight,
-            totalHeight: 222,
-            palette: vibrantPalette,
-            phase: 1.2
-        )
-        XCTAssertGreaterThan(max(rgb.red, max(rgb.green, rgb.blue)), 0.14)
-        XCTAssertGreaterThanOrEqual(
-            NotchShaderField.whiteTextContrastRatio(over: rgb),
-            4.5
-        )
-
+@Suite struct PanelSpringTests {
+    @Test func testSpringKeepsTopEdgeAndCenterWhileExpanding() {
         // Critically-damped spring preserves velocity across mid-flight reversal
         let collapsed = NSRect(x: 650, y: 948, width: 212, height: 34)
         let expanded = NSRect(x: 526, y: 692, width: 460, height: 290)
         var animator = PanelFrameSpringAnimator(initialFrame: collapsed)
         animator.retarget(to: expanded, targetExpanded: true)
         let mid = animator.step(dt: 0.07)
-        XCTAssertGreaterThan(mid.width, collapsed.width)
-        XCTAssertLessThan(mid.width, expanded.width)
-        XCTAssertEqual(mid.maxY, collapsed.maxY, accuracy: 0.01)
-        XCTAssertEqual(mid.midX, collapsed.midX, accuracy: 0.01)
+        #expect(mid.width > collapsed.width)
+        #expect(mid.width < expanded.width)
+        #expect(abs(mid.maxY - (collapsed.maxY)) <= 0.01)
+        #expect(abs(mid.midX - (collapsed.midX)) <= 0.01)
         animator.retarget(to: collapsed, targetExpanded: false)
         let reversed = animator.step(dt: 1.0 / 120.0)
         // Preserved outward velocity carries the first reversed step past `mid`
         // instead of snapping back toward the collapsed width.
-        XCTAssertGreaterThanOrEqual(reversed.width, mid.width)
-        XCTAssertLessThan(reversed.width, mid.width + 20)
+        #expect(reversed.width >= mid.width)
+        #expect(reversed.width < mid.width + 20)
     }
 
-    func testShaderPhaseAnimatesAndSpringKeepsVelocityOnReversal() {
-        let notchHeight: CGFloat = 34
-        let vibrantPalette = NotchOklabPalette.from(accent: MediaAccent(red: 0.92, green: 0.34, blue: 0.18))
-        // Visible lower-body FlowingGradient & WCAG >= 4.5:1 white text contrast
-        let sample0 = NotchShaderField.sampleRGB(
-            normalizedX: 0.56,
-            yFromTop: 155,
-            notchHeight: notchHeight,
-            totalHeight: 222,
-            palette: vibrantPalette,
-            phase: 0.0
-        )
-        let sample1 = NotchShaderField.sampleRGB(
-            normalizedX: 0.56,
-            yFromTop: 155,
-            notchHeight: notchHeight,
-            totalHeight: 222,
-            palette: vibrantPalette,
-            phase: 1.2
-        )
-        let delta = abs(sample0.red - sample1.red) + abs(sample0.green - sample1.green) + abs(sample0.blue - sample1.blue)
-        XCTAssertGreaterThan(delta, 0.01)
-
+    @Test func testSpringKeepsPositionAndVelocityOnReversal() {
         // Critically-damped spring mid-flight reversal continuity
         let collapsed = NSRect(x: 650, y: 948, width: 212, height: 34)
         let expanded = NSRect(x: 526, y: 692, width: 460, height: 290)
@@ -1074,16 +940,16 @@ final class ShaderAndSpringTests: XCTestCase {
         let mid = spring.step(dt: 0.05)
         let preVel = spring.widthSpring.velocity
         spring.retarget(to: collapsed, targetExpanded: false)
-        XCTAssertEqual(spring.currentFrame.width, mid.width, accuracy: 0.001)
-        XCTAssertEqual(spring.widthSpring.velocity, preVel, accuracy: 0.001)
+        #expect(abs(spring.currentFrame.width - (mid.width)) <= 0.001)
+        #expect(abs(spring.widthSpring.velocity - (preVel)) <= 0.001)
         let next = spring.step(dt: 1.0 / 120.0)
-        XCTAssertGreaterThan(next.width, mid.width)
-        XCTAssertLessThan(spring.widthSpring.velocity, preVel)
+        #expect(next.width > mid.width)
+        #expect(spring.widthSpring.velocity < preVel)
     }
 }
 
-final class ClipboardServiceTests: XCTestCase {
-    func testEncryptedClipboardStoreAndFiltering() throws {
+@Suite struct ClipboardServiceTests {
+    @Test func testEncryptedClipboardStoreAndFiltering() throws {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("NotchdaXCTestClipboard-\(UUID().uuidString)", isDirectory: true)
         defer { try? fm.removeItem(at: tempDir) }
@@ -1104,14 +970,14 @@ final class ClipboardServiceTests: XCTestCase {
             observeSystemEvents: false
         )
 
-        XCTAssertTrue(service.ingestClipboardCandidate(rawText: "EncryptedToken-12345"))
-        XCTAssertFalse(service.ingestClipboardCandidate(
+        #expect(service.ingestClipboardCandidate(rawText: "EncryptedToken-12345"))
+        #expect(!(service.ingestClipboardCandidate(
             rawText: "SecretPass",
             pasteboardTypeRawValues: ["org.nspasteboard.ConcealedType"]
-        ))
+        )))
 
         let rawDisk = try Data(contentsOf: fileURL)
-        XCTAssertNil(rawDisk.range(of: Data("EncryptedToken-12345".utf8)))
-        XCTAssertEqual(try store.load().count, 1)
+        #expect(rawDisk.range(of: Data("EncryptedToken-12345".utf8)) == nil)
+        #expect(try store.load().count == 1)
     }
 }

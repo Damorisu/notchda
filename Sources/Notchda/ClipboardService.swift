@@ -152,13 +152,13 @@ final class ClipboardService: ObservableObject {
     private let store: ClipboardEncryptedStore
     private let pasteboard: NSPasteboard
     private let nowProvider: () -> Date
-    private var pollTimer: Timer?
+    private var pollTask: Task<Void, Never>?
     private var hasStarted = false
-    var isPolling: Bool { pollTimer?.isValid == true }
+    var isPolling: Bool { pollTask != nil }
     private var lastObservedChangeCount: Int
     private var lastSelfWrittenChangeCount: Int?
     private var lastSelfWrittenContent: String?
-    private var lockObservers: [NSObjectProtocol] = []
+    private var lockObservers: [Task<Void, Never>] = []
 
     init(
         settings: AppSettings = .shared,
@@ -197,11 +197,8 @@ final class ClipboardService: ObservableObject {
     }
 
     deinit {
-        pollTimer?.invalidate()
-        let dnc = DistributedNotificationCenter.default()
-        for obs in lockObservers {
-            dnc.removeObserver(obs)
-        }
+        pollTask?.cancel()
+        lockObservers.forEach { $0.cancel() }
     }
 
     var isEnabled: Bool {
@@ -249,8 +246,8 @@ final class ClipboardService: ObservableObject {
 
     func stop() {
         hasStarted = false
-        pollTimer?.invalidate()
-        pollTimer = nil
+        pollTask?.cancel()
+        pollTask = nil
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -270,10 +267,10 @@ final class ClipboardService: ObservableObject {
     }
 
     func requestAccessibilityPermissionPrompt() -> Bool {
-        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        let options = [promptKey: true] as CFDictionary
-        let trusted = AXIsProcessTrustedWithOptions(options)
-        return trusted
+        // The value of `kAXTrustedCheckOptionPrompt`; the global itself is not
+        // concurrency-safe to read under Swift 6.
+        let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+        return AXIsProcessTrustedWithOptions(options)
     }
 
     /// Inspects the pasteboard or synthetic test input and records it if eligible.
@@ -505,17 +502,11 @@ final class ClipboardService: ObservableObject {
     // MARK: - Private
 
     private func updatePollingTimer() {
-        pollTimer?.invalidate()
-        pollTimer = nil
+        pollTask?.cancel()
+        pollTask = nil
         guard hasStarted, settings.clipboardHistoryEnabled,
               !settings.clipboardHistoryPaused, !isScreenLocked else { return }
-
-        let timer = Timer(timeInterval: 0.65, repeats: true) { [weak self] _ in
-            self?.pollSystemPasteboard()
-        }
-        timer.tolerance = 0.12
-        RunLoop.main.add(timer, forMode: .common)
-        pollTimer = timer
+        pollTask = runEvery(0.65) { [weak self] in self?.pollSystemPasteboard() }
     }
 
     private func pollSystemPasteboard() {
@@ -556,31 +547,21 @@ final class ClipboardService: ObservableObject {
     }
 
     private func setupScreenLockObservers() {
-        let dnc = DistributedNotificationCenter.default()
-        let lockedObs = dnc.addObserver(
-            forName: NSNotification.Name("com.apple.screenIsLocked"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
+        let center = DistributedNotificationCenter.default()
+        lockObservers = [
+            observeNotifications(Notification.Name("com.apple.screenIsLocked"), on: center) { [weak self] in
                 self?.isScreenLocked = true
                 self?.updatePollingTimer()
-            }
-        }
-        let unlockedObs = dnc.addObserver(
-            forName: NSNotification.Name("com.apple.screenIsUnlocked"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.isScreenLocked = false
-                self?.pruneExpiredAndExcessItems()
+            },
+            observeNotifications(Notification.Name("com.apple.screenIsUnlocked"), on: center) { [weak self] in
+                guard let self else { return }
+                self.isScreenLocked = false
+                self.pruneExpiredAndExcessItems()
                 // Do not collect content copied while the screen was locked.
-                self?.lastObservedChangeCount = self?.pasteboard.changeCount ?? 0
-                self?.updatePollingTimer()
+                self.lastObservedChangeCount = self.pasteboard.changeCount
+                self.updatePollingTimer()
             }
-        }
-        lockObservers = [lockedObs, unlockedObs]
+        ]
     }
 
     static func classifyKind(of text: String) -> ClipboardItemKind {

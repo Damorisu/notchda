@@ -7,39 +7,33 @@ import QuartzCore
 enum PerformanceAudit {
     static func run(model: AppState) {
         model.acceptsPointerHover = false
-        measure(model: model, expanded: false) {
-            measure(model: model, expanded: true) {
-                NSApp.terminate(nil)
-            }
+        Task {
+            await measure(model: model, expanded: false)
+            await measure(model: model, expanded: true)
+            NSApp.terminate(nil)
         }
     }
 
-    private static func measure(model: AppState, expanded: Bool, completion: @escaping () -> Void) {
+    private static func measure(model: AppState, expanded: Bool) async {
         model.activeTab = .media
         model.setAnimationPreviewExpanded(expanded)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            let renderer = NotchMetalFlowingGradientRenderer.shared
-            let start = cpuSeconds()
-            let startedAt = CACurrentMediaTime()
-            let gpuFrames = renderer.presentedFrameCount
-            let imageFrames = renderer.imageFrameCount
-            DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
-                let wall = CACurrentMediaTime() - startedAt
-                let cpu = max(0, cpuSeconds() - start) / max(wall, 0.001) * 100
-                let bars = NSApp.windows.reduce(0) { total, window in
-                    total + (window.contentView.map(animatedBarCount(in:)) ?? 0)
-                }
-                let stateValid = model.presentation.usesExpandedLayout == expanded
-                    && model.nowPlaying.isPlaying
-                    && (expanded || model.collapsedActivity == .music)
-                print(String(format: "PERFORMANCE state=%@ valid=%@ cpu=%.2f%% seconds=%.2f animatedBars=%d gpuFrames=%d imageReadbacks=%d",
-                             expanded ? "expanded-media" : "collapsed-music", stateValid.description,
-                             cpu, wall, bars, renderer.presentedFrameCount - gpuFrames,
-                             renderer.imageFrameCount - imageFrames))
-                fflush(stdout)
-                completion()
-            }
+        try? await Task.sleep(for: .seconds(3))
+
+        let start = cpuSeconds()
+        let startedAt = CACurrentMediaTime()
+        try? await Task.sleep(for: .seconds(8))
+        let wall = CACurrentMediaTime() - startedAt
+        let cpu = max(0, cpuSeconds() - start) / max(wall, 0.001) * 100
+        let bars = NSApp.windows.reduce(0) { total, window in
+            total + (window.contentView.map(animatedBarCount(in:)) ?? 0)
         }
+        let stateValid = model.presentation.usesExpandedLayout == expanded
+            && model.nowPlaying.isPlaying
+            && (expanded || model.collapsedActivity == .music)
+        print(String(format: "PERFORMANCE state=%@ valid=%@ cpu=%.2f%% seconds=%.2f animatedBars=%d",
+                     expanded ? "expanded-media" : "collapsed-music", stateValid.description,
+                     cpu, wall, bars))
+        fflush(stdout)
     }
 
     private static func animatedBarCount(in view: NSView) -> Int {

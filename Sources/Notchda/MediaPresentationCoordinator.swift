@@ -12,9 +12,9 @@ final class MediaPresentationCoordinator {
     private(set) var committedTrack: NowPlayingTrack?
     private var candidateTrack: NowPlayingTrack?
     private var hasCandidate = false
-    private var quietWorkItem: DispatchWorkItem?
-    private var maximumWorkItem: DispatchWorkItem?
-    private var absenceWorkItem: DispatchWorkItem?
+    private var quietTask: Task<Void, Never>?
+    private var maximumTask: Task<Void, Never>?
+    private var absenceTask: Task<Void, Never>?
 
     init(
         quietInterval: TimeInterval = 0.035,
@@ -26,15 +26,7 @@ final class MediaPresentationCoordinator {
         self.absenceInterval = max(absenceInterval, quietInterval)
     }
 
-    deinit {
-        quietWorkItem?.cancel()
-        maximumWorkItem?.cancel()
-        absenceWorkItem?.cancel()
-    }
-
     func receive(_ incomingTrack: NowPlayingTrack?) {
-        precondition(Thread.isMainThread)
-
         // Browser players briefly publish an empty session while skipping,
         // switching renderer processes, or handling repeated transport input.
         // Keep the last coherent pixels during that gap, but let the service
@@ -43,8 +35,8 @@ final class MediaPresentationCoordinator {
             receiveAbsence()
             return
         }
-        absenceWorkItem?.cancel()
-        absenceWorkItem = nil
+        absenceTask?.cancel()
+        absenceTask = nil
 
         if sameVisualSnapshot(incomingTrack, committedTrack), !hasCandidate {
             commitImmediately(incomingTrack)
@@ -75,40 +67,31 @@ final class MediaPresentationCoordinator {
         hasCandidate = true
         scheduleQuietCommit()
 
-        if maximumWorkItem == nil || candidateItemChanged {
+        if maximumTask == nil || candidateItemChanged {
             scheduleMaximumCommit()
         }
     }
 
     func reset(to track: NowPlayingTrack?) {
-        precondition(Thread.isMainThread)
         cancelPending()
         committedTrack = track
         onCommit?(track)
     }
 
     private func scheduleQuietCommit() {
-        quietWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            self?.commitCandidate()
-        }
-        quietWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + quietInterval, execute: item)
+        quietTask?.cancel()
+        quietTask = runAfter(quietInterval) { [weak self] in self?.commitCandidate() }
     }
 
     private func scheduleMaximumCommit() {
-        maximumWorkItem?.cancel()
-        let item = DispatchWorkItem { [weak self] in
-            self?.commitCandidate()
-        }
-        maximumWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + maximumInterval, execute: item)
+        maximumTask?.cancel()
+        maximumTask = runAfter(maximumInterval) { [weak self] in self?.commitCandidate() }
     }
 
     private func receiveAbsence() {
         // Repeated empty stream snapshots describe the same absence. Do not
         // keep pushing the deadline forward forever when playback really ends.
-        if hasCandidate, candidateTrack == nil, absenceWorkItem != nil { return }
+        if hasCandidate, candidateTrack == nil, absenceTask != nil { return }
 
         guard committedTrack != nil || hasCandidate else {
             commitImmediately(nil)
@@ -118,14 +101,12 @@ final class MediaPresentationCoordinator {
         cancelPending()
         candidateTrack = nil
         hasCandidate = true
-        let item = DispatchWorkItem { [weak self] in
+        absenceTask = runAfter(absenceInterval) { [weak self] in
             guard let self, self.hasCandidate, self.candidateTrack == nil else { return }
             self.cancelPending()
             self.committedTrack = nil
             self.onCommit?(nil)
         }
-        absenceWorkItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + absenceInterval, execute: item)
     }
 
     private func commitCandidate() {
@@ -142,12 +123,12 @@ final class MediaPresentationCoordinator {
     }
 
     private func cancelPending() {
-        quietWorkItem?.cancel()
-        maximumWorkItem?.cancel()
-        absenceWorkItem?.cancel()
-        quietWorkItem = nil
-        maximumWorkItem = nil
-        absenceWorkItem = nil
+        quietTask?.cancel()
+        maximumTask?.cancel()
+        absenceTask?.cancel()
+        quietTask = nil
+        maximumTask = nil
+        absenceTask = nil
         candidateTrack = nil
         hasCandidate = false
     }

@@ -19,7 +19,7 @@ enum SelfCheck {
         checkQuickSettingsAndAudioOutput(failures: &failures)
         checkClipboardHistoryAndEncryption(failures: &failures)
         checkTabTransitionAndCalendarScroll(failures: &failures)
-        checkShaderAndTopNotchBlackout(failures: &failures)
+        checkPanelSpring(failures: &failures)
 
         if failures.isEmpty {
             print("SELF-CHECK PASSED")
@@ -1484,8 +1484,8 @@ enum SelfCheck {
         let calService = CalendarService(
             calendarProvider: { cal },
             nowProvider: { today },
-            customEventFetcher: { _, _, completion in
-                completion(threeEvents)
+            customEventFetcher: { _, _ in
+                threeEvents
             }
         )
         calService.start()
@@ -1497,71 +1497,7 @@ enum SelfCheck {
         )
     }
 
-    private static func checkShaderAndTopNotchBlackout(failures: inout [String]) {
-        let brightAccent = MediaAccent(red: 0.98, green: 0.95, blue: 0.92)
-        let palette = NotchOklabPalette.from(accent: brightAccent)
-        expect(palette.primary.L <= 0.45 && palette.secondary.L <= 0.45, "shader Oklab palette caps luminance for bright album covers", failures: &failures)
-        expect(palette.primary.chroma <= 0.145, "shader Oklab palette caps chroma to prevent neon clipping", failures: &failures)
-
-        // Top notch seamless blackout invariant: y <= notchHeight + 10pt must have 0 shader alpha -> pure #000000 RGB
-        let notchHeight: CGFloat = 34
-        for testY: CGFloat in [0, 12, 24, 34, 44] {
-            let alpha = NotchShaderField.topNotchBlackoutAlpha(yFromTop: testY, notchHeight: notchHeight, totalHeight: 222)
-            let rgb = NotchShaderField.sampleRGB(
-                normalizedX: 0.5,
-                yFromTop: testY,
-                notchHeight: notchHeight,
-                totalHeight: 222,
-                palette: palette,
-                phase: 2.5
-            )
-            expect(
-                alpha == 0 && rgb.red == 0 && rgb.green == 0 && rgb.blue == 0,
-                "shader top edge at y=\(testY) remains 100% pure black (#000000) for physical notch continuity",
-                failures: &failures
-            )
-        }
-
-        // Visible FlowingGradient in lower media body & WCAG text contrast >= 4.5:1
-        let vibrantAccent = MediaAccent(red: 0.92, green: 0.34, blue: 0.18)
-        let vibrantPalette = NotchOklabPalette.from(accent: vibrantAccent)
-        let sampleTimestamps: [Double] = [0.0, 0.8, 1.6, 2.4]
-        var sampledColors: [(red: Double, green: Double, blue: Double)] = []
-        for t in sampleTimestamps {
-            let rgb = NotchShaderField.sampleRGB(
-                normalizedX: 0.56,
-                yFromTop: 155,
-                notchHeight: notchHeight,
-                totalHeight: 222,
-                palette: vibrantPalette,
-                phase: t
-            )
-            sampledColors.append(rgb)
-            let maxChannel = max(rgb.red, max(rgb.green, rgb.blue))
-            expect(maxChannel > 0.14, "FlowingGradient at t=\(t) is unmistakably visible on screen (maxChannel=\(maxChannel))", failures: &failures)
-            let contrast = NotchShaderField.whiteTextContrastRatio(over: rgb)
-            expect(contrast >= 4.5, "WCAG contrast ratio with primary white text >= 4.5:1 at t=\(t) (got \(contrast))", failures: &failures)
-        }
-        if sampledColors.count >= 2 {
-            let diff01 = abs(sampledColors[0].red - sampledColors[1].red)
-                + abs(sampledColors[0].green - sampledColors[1].green)
-                + abs(sampledColors[0].blue - sampledColors[1].blue)
-            let diff12 = abs(sampledColors[1].red - sampledColors[2].red)
-                + abs(sampledColors[1].green - sampledColors[2].green)
-                + abs(sampledColors[1].blue - sampledColors[2].blue)
-            expect(diff01 > 0.01 && diff12 > 0.01, "FlowingGradient evolves visibly across t=0.0, 0.8, 1.6, 2.4", failures: &failures)
-        }
-
-        // Phase continuity across pause/resume (never resets to 0)
-        let interpolator = NotchShaderPhaseInterpolator(initialPalette: vibrantPalette)
-        _ = interpolator.step(now: 10.0, isAnimatingPhase: true)
-        _ = interpolator.step(now: 10.08, isAnimatingPhase: true)
-        _ = interpolator.step(now: 10.16, isAnimatingPhase: true)
-        let playingPhase = interpolator.phase
-        expect(playingPhase > 0.1, "shader phase advances while playing", failures: &failures)
-        _ = interpolator.step(now: 10.24, isAnimatingPhase: false)
-        expect(interpolator.phase == playingPhase, "shader phase never resets or jumps backward on pause", failures: &failures)
-
+    private static func checkPanelSpring(failures: inout [String]) {
         // Critically-damped panel spring velocity continuity on mid-flight reversal
         let collapsedFrame = NSRect(x: 650, y: 948, width: 212, height: 34)
         let expandedFrame = NSRect(x: 526, y: 692, width: 460, height: 290)
@@ -1576,32 +1512,6 @@ enum SelfCheck {
         expect(abs(spring.currentFrame.width - midFrame.width) < 0.001 && abs(spring.widthSpring.velocity - preReversalVelocity) < 0.001, "panel spring preserves exact position and velocity at reversal instant", failures: &failures)
         let afterReversalFrame = spring.step(dt: 1.0 / 120.0)
         expect(afterReversalFrame.width > midFrame.width && abs(afterReversalFrame.width - midFrame.width) < 18.0 && spring.widthSpring.velocity < preReversalVelocity, "panel spring preserves position and velocity on mid-flight reversal without jumping", failures: &failures)
-
-        // Activity policy pauses timeline when collapsed, non-media tab, reduce motion, low power, or system sleep
-        expect(
-            !NotchShaderActivityPolicy.shouldAnimate(
-                presentation: .collapsed,
-                activeTab: .media,
-                isPlaying: true,
-                reduceMotion: false,
-                isLowPowerMode: false,
-                isSystemSleeping: false
-            ),
-            "shader timeline stops when notch is collapsed",
-            failures: &failures
-        )
-        expect(
-            !NotchShaderActivityPolicy.shouldAnimate(
-                presentation: .expanded,
-                activeTab: .home,
-                isPlaying: true,
-                reduceMotion: false,
-                isLowPowerMode: false,
-                isSystemSleeping: false
-            ),
-            "shader timeline stops on non-media tabs",
-            failures: &failures
-        )
     }
 
     private static func expect(

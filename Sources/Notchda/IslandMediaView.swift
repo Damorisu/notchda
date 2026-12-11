@@ -31,16 +31,10 @@ struct AlbumArtworkView: View {
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fill)
             } else {
-                let palette = NotchOklabPalette.from(accent: track.accent)
-                let primaryRGB = palette.primary.toSRGB()
-                let secondaryRGB = palette.secondary.toSRGB()
                 shape
                     .fill(
                         LinearGradient(
-                            colors: [
-                                Color(red: primaryRGB.red, green: primaryRGB.green, blue: primaryRGB.blue),
-                                Color(red: secondaryRGB.red, green: secondaryRGB.green, blue: secondaryRGB.blue)
-                            ],
+                            colors: [track.accent.color, track.accent.color.opacity(0.55)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )

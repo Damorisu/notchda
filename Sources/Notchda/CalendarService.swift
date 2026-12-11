@@ -3,7 +3,8 @@ import Combine
 import EventKit
 import Foundation
 
-struct CalendarEventItem: Identifiable, Equatable {
+/// `calendarColor` is an immutable copy taken from EventKit.
+nonisolated struct CalendarEventItem: Identifiable, Equatable, @unchecked Sendable {
     let id: String
     let title: String
     let startDate: Date
@@ -131,11 +132,8 @@ struct CalendarWeekDay: Identifiable, Equatable {
 }
 
 final class CalendarService: ObservableObject {
-    typealias AsyncEventFetcher = (
-        _ weekStart: Date,
-        _ weekEnd: Date,
-        _ completion: @escaping ([CalendarEventItem]) -> Void
-    ) -> Void
+    /// Fixture events for tests and `--visual-audit`, replacing EventKit.
+    typealias EventFetcher = (_ weekStart: Date, _ weekEnd: Date) -> [CalendarEventItem]
 
     @Published private(set) var weekDays: [CalendarWeekDay] = []
     @Published private(set) var selectedDate: Date
@@ -152,17 +150,17 @@ final class CalendarService: ObservableObject {
     private let eventStore = EKEventStore()
     private var calendarProvider: () -> Calendar
     private let nowProvider: () -> Date
-    private var customEventFetcher: AsyncEventFetcher?
-    private var storeObserver: NSObjectProtocol?
-    private var activeObserver: NSObjectProtocol?
-    private var localeObserver: NSObjectProtocol?
+    private var customEventFetcher: EventFetcher?
+    private var storeObserver: Task<Void, Never>?
+    private var activeObserver: Task<Void, Never>?
+    private var localeObserver: Task<Void, Never>?
     private var hasStarted = false
     private(set) var queryGeneration: UInt64 = 0
 
     init(
         calendarProvider: @escaping () -> Calendar = { Calendar.autoupdatingCurrent },
         nowProvider: @escaping () -> Date = { Date() },
-        customEventFetcher: AsyncEventFetcher? = nil
+        customEventFetcher: EventFetcher? = nil
     ) {
         self.calendarProvider = calendarProvider
         self.nowProvider = nowProvider
@@ -184,15 +182,9 @@ final class CalendarService: ObservableObject {
     }
 
     deinit {
-        if let storeObserver {
-            NotificationCenter.default.removeObserver(storeObserver)
-        }
-        if let activeObserver {
-            NotificationCenter.default.removeObserver(activeObserver)
-        }
-        if let localeObserver {
-            NotificationCenter.default.removeObserver(localeObserver)
-        }
+        storeObserver?.cancel()
+        activeObserver?.cancel()
+        localeObserver?.cancel()
     }
 
     // MARK: - Week & Date Math
@@ -366,25 +358,13 @@ final class CalendarService: ObservableObject {
         hasStarted = true
         rebuildWeekStrip(with: weekEvents)
         checkAuthorization()
-        storeObserver = NotificationCenter.default.addObserver(
-            forName: .EKEventStoreChanged,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        storeObserver = observeNotifications(.EKEventStoreChanged) { [weak self] in
             self?.refreshEvents()
         }
-        activeObserver = NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        activeObserver = observeNotifications(NSApplication.didBecomeActiveNotification) { [weak self] in
             self?.checkAuthorization()
         }
-        localeObserver = NotificationCenter.default.addObserver(
-            forName: NSLocale.currentLocaleDidChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
+        localeObserver = observeNotifications(NSLocale.currentLocaleDidChangeNotification) { [weak self] in
             guard let self else { return }
             self.rebuildWeekStrip(with: self.weekEvents)
             self.refreshEvents()
@@ -473,29 +453,20 @@ final class CalendarService: ObservableObject {
         let queryEnd = bounds.end
 
         if let customEventFetcher {
-            customEventFetcher(queryStart, queryEnd) { [weak self] fetched in
-                let applyBlock = {
-                    guard let self, expectedGeneration == self.queryGeneration else { return }
-                    self.rebuildWeekStrip(with: fetched)
-                }
-                if Thread.isMainThread {
-                    applyBlock()
-                } else {
-                    DispatchQueue.main.async(execute: applyBlock)
-                }
-            }
+            rebuildWeekStrip(with: customEventFetcher(queryStart, queryEnd))
             return
         }
 
+        // EKEventStore is safe to query from a background thread.
+        nonisolated(unsafe) let store = eventStore
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            guard let self else { return }
-            let predicate = self.eventStore.predicateForEvents(
+            let predicate = store.predicateForEvents(
                 withStart: queryStart,
                 end: queryEnd,
                 calendars: nil
             )
 
-            let fetched = self.eventStore.events(matching: predicate)
+            let fetched = store.events(matching: predicate)
                 .sorted { $0.startDate < $1.startDate }
                 .enumerated()
                 .map { index, ekEvent in
