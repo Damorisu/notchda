@@ -356,31 +356,25 @@ struct MediaView: View {
     var body: some View {
         let transitionAllowed = !settings.reduceMotion
             && !systemReduceMotion
-            && model.presentation == .expanded && model.activeTab == .media && !model.hardware.showsAudioDevices
+            && model.presentation == .expanded
 
         GeometryReader { proxy in
             ZStack(alignment: .topTrailing) {
-                AudioOutputDeviceList(hardware: model.hardware)
-                    .islandCard(fill: .black.opacity(0.42))
-                    .environment(\.outputDeviceSurface, true)
-                    .environment(\.outputDeviceReduceMotion, settings.reduceMotion)
-                    .frame(maxWidth: .infinity)
-                    .scaleEffect(model.hardware.showsAudioDevices ? 1 : 0.88, anchor: UnitPoint(
-                        x: 1 - 15 / max(1, proxy.size.width),
-                        y: (Self.artworkSize - 15) / max(1, proxy.size.height)))
-                    .modifier(RetainedIslandContent(visible: model.hardware.showsAudioDevices,
-                        interactive: mediaTabActive && model.hardware.showsAudioDevices,
-                        animation: deviceAnimation))
-                Group {
-                    if let track = trackTransition.displayedTrack ?? media.track {
-                        player(track)
-                    } else {
-                        emptyState
-                    }
+                if model.hardware.showsAudioDevices {
+                    AudioOutputDeviceList(hardware: model.hardware)
+                        .islandCard(fill: .black.opacity(0.42))
+                        .environment(\.outputDeviceSurface, true)
+                        .environment(\.outputDeviceReduceMotion, settings.reduceMotion)
+                        .frame(maxWidth: .infinity)
+                        .transition(.scale(scale: 0.88, anchor: UnitPoint(
+                            x: 1 - 15 / max(1, proxy.size.width),
+                            y: (Self.artworkSize - 15) / max(1, proxy.size.height)
+                        )).combined(with: .opacity))
+                } else if let track = trackTransition.displayedTrack ?? media.track {
+                    player(track)
+                } else {
+                    emptyState
                 }
-                .modifier(RetainedIslandContent(visible: !model.hardware.showsAudioDevices,
-                    interactive: mediaTabActive && !model.hardware.showsAudioDevices,
-                    animation: deviceAnimation))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
@@ -419,14 +413,6 @@ struct MediaView: View {
         .onChange(of: media.transportRevision) {
             animateTransportResponse(animated: transitionAllowed)
         }
-    }
-
-    private var mediaTabActive: Bool {
-        model.presentation.usesExpandedLayout && model.activeTab == .media
-    }
-
-    private var deviceAnimation: Animation {
-        settings.reduceMotion || systemReduceMotion ? .linear(duration: 0) : .spring(response: 0.24, dampingFraction: 0.86)
     }
 
     private static let artworkSize: CGFloat = 96
@@ -583,7 +569,7 @@ struct MediaView: View {
         } label: {
             AudioWaveformView(
                 isPlaying: track.isPlaying && media.isPlaying,
-                isVisible: mediaTabActive && !model.hardware.showsAudioDevices,
+                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media,
                 barCount: 14, tint: accent, glowRadius: 2,
                 reduceMotion: settings.reduceMotion, style: settings.visualizationStyle,
                 trackSeed: SyntheticBands.seed(track.transitionIdentifier),

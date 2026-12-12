@@ -9,8 +9,6 @@ struct ShelfTabView: View {
     let settings: AppSettings
     let onDropURLs: ([URL]) -> Void
     @State private var isDropTargeted = false
-    @Environment(\.islandTabActive) private var tabActive
-    @Environment(\.islandReduceMotion) private var reduceMotion
 
     private static let columnCount = 4
     private static let footerHeight: CGFloat = 28
@@ -30,24 +28,23 @@ struct ShelfTabView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Group {
+        Group {
+            switch model.shelfSubMode {
+            case .files:
                 if shelf.items.isEmpty {
                     emptyDropZone
                 } else {
                     filesGrid
                 }
+            case .clipboard:
+                ClipboardShelfView(
+                    model: model,
+                    clipboard: clipboard,
+                    settings: settings
+                )
             }
-            .modifier(RetainedIslandContent(visible: model.shelfSubMode == .files,
-                interactive: tabActive && model.shelfSubMode == .files,
-                animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
-                rise: reduceMotion ? 0 : IslandDesignTokens.contentRise))
-            ClipboardShelfView(model: model, clipboard: clipboard, settings: settings)
-                .modifier(RetainedIslandContent(visible: model.shelfSubMode == .clipboard,
-                    interactive: tabActive && model.shelfSubMode == .clipboard,
-                    animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
-                    rise: reduceMotion ? 0 : IslandDesignTokens.contentRise))
         }
+        .transition(IslandDesignTokens.contentTransition)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
@@ -56,14 +53,13 @@ struct ShelfTabView: View {
     }
 
     private struct ShelfDropInteraction: ViewModifier {
-        @Environment(\.islandTabActive) private var tabActive
         @Environment(\.auditImageRendering) private var auditImageRendering
         @Binding var targeted: Bool
         let model: AppState
         let receive: ([NSItemProvider]) -> Void
 
         func body(content: Content) -> some View {
-            if auditImageRendering || model.isReadmeDemo || !tabActive {
+            if auditImageRendering || model.isReadmeDemo {
                 content
             } else {
                 content.onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
