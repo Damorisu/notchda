@@ -476,6 +476,7 @@ struct CircularTimerDialView: View {
                         .monospacedDigit()
                         .foregroundStyle(IslandDesignTokens.primaryText)
                         .frame(width: 38, height: 18)
+                        .background(TextInputRegion())
                         .background(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(IslandDesignTokens.controlFill)

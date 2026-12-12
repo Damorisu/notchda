@@ -270,18 +270,20 @@ private struct TabSelectionGlass: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        content.background {
-            if selected {
-                if #available(macOS 26, *), !reduceTransparency {
-                    Capsule().fill(.clear)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .glassEffectID("tab-selection", in: namespace)
-                        .glassEffectTransition(.matchedGeometry)
-                } else {
+        if selected {
+            if #available(macOS 26, *), !reduceTransparency {
+                content
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffectID("tab-selection", in: namespace)
+                    .glassEffectTransition(.matchedGeometry)
+            } else {
+                content.background {
                     Capsule().fill(IslandDesignTokens.selectedFill)
                         .matchedGeometryEffect(id: "tab-selection", in: namespace)
                 }
             }
+        } else {
+            content
         }
     }
 }

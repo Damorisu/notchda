@@ -232,6 +232,37 @@ final class NotchPanel: NSPanel {
     weak var model: AppState?
     override var canBecomeKey: Bool { keyInputAllowed && model?.presentation == .expanded }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            let textInput = contentView.map { TextInputRegion.contains(event.locationInWindow, in: $0) } ?? false
+            keyInputAllowed = textInput
+            if textInput { makeKey() }
+            else {
+                makeFirstResponder(nil)
+                model?.timer.cancelTimeTextEditing()
+                if isKeyWindow { resignKey() }
+            }
+        }
+        super.sendEvent(event)
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        reportKeyState()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        reportKeyState()
+    }
+
+    private func reportKeyState() {
+        guard model?.isQAScene == true else { return }
+        print("KEY \(isKeyWindow ? 1 : 0)")
+        fflush(stdout)
+    }
+
 }
 
 private struct PanelLayoutInput: Equatable {
@@ -424,15 +455,9 @@ final class NotchPanelController: NSObject {
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
             if let self, event.window === self.panel {
-                let point = self.panel.contentView?.convert(event.locationInWindow, from: nil) ?? .zero
-                var hit = self.panel.contentView?.hitTest(point)
-                var textInput = false
-                while let view = hit {
-                    if view is NSTextField || view is NSTextView { textInput = true; break }
-                    hit = view.superview
-                }
-                self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: textInput, timerEditing: self.model.timer.isEditingTimeText, keyboardNavigation: false)
-                if textInput { self.panel.makeKey() }
+                self.panel.keyInputAllowed = self.panel.contentView.map {
+                    TextInputRegion.contains(event.locationInWindow, in: $0)
+                } ?? false
             }
             self?.model.keyboardNavigation = false
             self?.handleGlobalClick(at: NSEvent.mouseLocation)
@@ -442,9 +467,13 @@ final class NotchPanelController: NSObject {
         updateGlobalClickMonitor()
 
         panelObservations.append(Notchda.observe({ [model] in model.timer.isEditingTimeText }) { [weak self] editing in
-            guard let self, editing else { return }
-            self.panel.keyInputAllowed = true
-            self.panel.makeKey()
+            guard let self else { return }
+            self.panel.keyInputAllowed = editing || self.model.keyboardNavigation
+            if editing { self.panel.makeKey() }
+            else if !self.model.keyboardNavigation {
+                self.panel.makeFirstResponder(nil)
+                self.panel.resignKey()
+            }
         })
         globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.model.presentation == .expanded,
@@ -479,6 +508,11 @@ final class NotchPanelController: NSObject {
                     self.model.clipboard.selectPreviousItem()
                     return nil
                 case 36, 76: // Return / Enter
+                    if self.panel.firstResponder is NSTextView {
+                        self.panel.makeFirstResponder(nil)
+                        self.panel.keyInputAllowed = false
+                        self.panel.resignKey()
+                    }
                     if let item = self.model.clipboard.selectedItem {
                         if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
                             self.model.clipboard.pasteItem(
@@ -618,6 +652,9 @@ final class NotchPanelController: NSObject {
 
         guard model.presentation == .expanded, !shellContains(point) else { return }
         model.keyboardNavigation = false
+        panel.keyInputAllowed = false
+        panel.makeFirstResponder(nil)
+        if panel.isKeyWindow { panel.resignKey() }
         if model.timer.isEditingTimeText {
             model.timer.cancelTimeTextEditing()
             panel.makeFirstResponder(nil)
@@ -794,5 +831,24 @@ nonisolated enum PanelHitRegion {
         let local = CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y)
         return IslandShape(hasPhysicalNotch: physicalNotch, expansion: 1)
             .path(in: CGRect(origin: .zero, size: frame.size)).contains(local)
+    }
+}
+
+/// Marks SwiftUI text fields without depending on private hosting view classes.
+struct TextInputRegion: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context: Context) {}
+    static func contains(_ windowPoint: NSPoint, in view: NSView) -> Bool {
+        containsLocalPoint(view.convert(windowPoint, from: nil), in: view)
+    }
+    private static func containsLocalPoint(_ point: NSPoint, in view: NSView) -> Bool {
+        guard !view.isHidden, view.alphaValue > 0 else { return false }
+        if view is Marker, view.bounds.intersection(view.visibleRect).contains(point) { return true }
+        return view.subviews.contains {
+            containsLocalPoint($0.convert(point, from: view), in: $0)
+        }
     }
 }
