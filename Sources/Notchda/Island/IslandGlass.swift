@@ -267,7 +267,12 @@ extension View {
             if role != .prominent { shape.fill(.black.opacity(0.48)) }
         }
         .background(shape.fill(role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : .white.opacity(0.12)))
-        .overlay(shape.stroke(LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+        .overlay {
+            Image(decorative: VerticalGradientTexture.controlRim, scale: 1)
+                .resizable().interpolation(.high)
+                .mask { shape.stroke(.white, lineWidth: 0.75) }
+                .allowsHitTesting(false)
+        }
         .overlay(shape.stroke(.white.opacity(role == .selected ? 0.38 : 0), lineWidth: 0.75))
     }
 }
@@ -324,6 +329,8 @@ nonisolated enum VerticalGradientTexture {
     static let media = image(white: 0, stops: [(0, 1), (0.22, 0.68), (0.52, 0.42), (0.80, 0.24), (1, 0.14)])
     static let mediaHigh = image(white: 0, stops: [(0, 1), (0.22, 0.68), (0.52, 0.62), (0.80, 0.54), (1, 0.48)])
     static let rim = image(white: 1, stops: [(0, 0), (1, 1)])
+    static let controlRim = image(white: 1, stops: [(0, 0.28), (1, 0.06)])
+    static let outputCardRim = image(white: 1, stops: [(0, 0.30), (1, 0.05)])
     static let ambientMask = image(white: 0, stops: [(0, 1), (0.5, 0.55), (1, 0.22)])
 
     private static func image(white: Double, stops: [(Double, Double)]) -> CGImage {

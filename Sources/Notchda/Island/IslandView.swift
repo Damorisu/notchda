@@ -90,7 +90,12 @@ private struct IslandCardSurface: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         if outputDeviceSurface {
             content.background(shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : contrast == .increased ? .black.opacity(0.60) : fill))
-                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
+                .overlay {
+                    Image(decorative: VerticalGradientTexture.outputCardRim, scale: 1)
+                        .resizable().interpolation(.high)
+                        .mask { shape.strokeBorder(.white, lineWidth: 0.5) }
+                        .allowsHitTesting(false)
+                }
                 .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
                     lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
         } else {
