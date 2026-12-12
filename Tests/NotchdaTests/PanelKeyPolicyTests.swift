@@ -27,3 +27,14 @@ import Testing
     #expect(marker.hitTest(NSPoint(x: 5, y: 5)) == nil)
     withExtendedLifetime(window) {}
 }
+
+@Test func searchSessionSurvivesTimerObserverAndEndsExplicitly() {
+    _ = NSApplication.shared
+    let panel = NotchPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+    panel.inputFocus = .search
+    panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: panel.inputFocus != .none, timerEditing: false, keyboardNavigation: false)
+    #expect(panel.keyInputAllowed)
+    panel.endInputSession()
+    #expect(panel.inputFocus == .none)
+    #expect(!panel.keyInputAllowed)
+}

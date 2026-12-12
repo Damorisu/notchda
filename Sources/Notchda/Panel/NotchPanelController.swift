@@ -229,6 +229,20 @@ struct TabSwipeTracker {
 
 final class NotchPanel: NSPanel {
     var keyInputAllowed = false
+    var inputFocus: PanelInputFocus = .none {
+        didSet {
+            guard oldValue != inputFocus, model?.isQAScene == true else { return }
+            print("FOCUS \(inputFocus.rawValue)")
+            fflush(stdout)
+        }
+    }
+
+    func endInputSession() {
+        inputFocus = .none
+        keyInputAllowed = false
+        makeFirstResponder(nil)
+        if isKeyWindow { resignKey() }
+    }
     weak var model: AppState?
     override var canBecomeKey: Bool { keyInputAllowed && model?.presentation == .expanded }
     override var canBecomeMain: Bool { false }
@@ -236,8 +250,9 @@ final class NotchPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown || event.type == .rightMouseDown {
             let textInput = contentView.map { TextInputRegion.contains(event.locationInWindow, in: $0) } ?? false
-            keyInputAllowed = textInput
-            if textInput { makeKey() }
+            if textInput { inputFocus = model?.timer.isEditingTimeText == true ? .timer : .search }
+            keyInputAllowed = textInput || inputFocus != .none
+            if keyInputAllowed { makeKey() }
             else {
                 makeFirstResponder(nil)
                 model?.timer.cancelTimeTextEditing()
@@ -389,6 +404,8 @@ final class NotchPanelController: NSObject {
         panel.registerForDraggedTypes([.fileURL])
     }
 
+    private var lastInputTab: IslandExpandedTab?
+
     private func observeChanges() {
         panelObservations.append(Notchda.observe({ [model] in
             PanelLayoutInput(
@@ -401,7 +418,12 @@ final class NotchPanelController: NSObject {
             guard let self else { return }
             let presentation = input.presentation
             self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.firstResponder is NSTextView, timerEditing: self.model.timer.isEditingTimeText, keyboardNavigation: self.model.keyboardNavigation)
-            if presentation == .collapsed { self.panel.keyInputAllowed = false }
+            if presentation == .collapsed || self.lastInputTab != input.activeTab {
+                self.panel.endInputSession()
+                self.model.timer.cancelTimeTextEditing()
+            }
+            self.lastInputTab = input.activeTab
+            self.panel.keyInputAllowed = self.panel.keyInputAllowed || self.panel.inputFocus != .none
             if presentation == .collapsed, self.panel.isKeyWindow {
                 self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
@@ -468,9 +490,11 @@ final class NotchPanelController: NSObject {
 
         panelObservations.append(Notchda.observe({ [model] in model.timer.isEditingTimeText }) { [weak self] editing in
             guard let self else { return }
-            self.panel.keyInputAllowed = editing || self.model.keyboardNavigation
+            if editing { self.panel.inputFocus = .timer }
+            else if self.panel.inputFocus == .timer { self.panel.inputFocus = .none }
+            self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.inputFocus != .none, timerEditing: editing, keyboardNavigation: self.model.keyboardNavigation)
             if editing { self.panel.makeKey() }
-            else if !self.model.keyboardNavigation {
+            else if !self.panel.keyInputAllowed {
                 self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
             }
@@ -488,6 +512,7 @@ final class NotchPanelController: NSObject {
             guard let self, self.model.presentation == .expanded else { return event }
             if event.keyCode == 48 { self.model.keyboardNavigation = true; self.panel.keyInputAllowed = true; self.panel.makeKey() }
             if event.keyCode == 53 {
+                self.panel.endInputSession()
                 if self.model.timer.isEditingTimeText {
                     self.model.timer.cancelTimeTextEditing()
                     return nil
@@ -509,9 +534,7 @@ final class NotchPanelController: NSObject {
                     return nil
                 case 36, 76: // Return / Enter
                     if self.panel.firstResponder is NSTextView {
-                        self.panel.makeFirstResponder(nil)
-                        self.panel.keyInputAllowed = false
-                        self.panel.resignKey()
+                        self.panel.endInputSession()
                     }
                     if let item = self.model.clipboard.selectedItem {
                         if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
@@ -652,6 +675,7 @@ final class NotchPanelController: NSObject {
 
         guard model.presentation == .expanded, !shellContains(point) else { return }
         model.keyboardNavigation = false
+        panel.inputFocus = .none
         panel.keyInputAllowed = false
         panel.makeFirstResponder(nil)
         if panel.isKeyWindow { panel.resignKey() }
@@ -852,3 +876,5 @@ struct TextInputRegion: NSViewRepresentable {
         }
     }
 }
+
+nonisolated enum PanelInputFocus: String { case search, timer, none }
