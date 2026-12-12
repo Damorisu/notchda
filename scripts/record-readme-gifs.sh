@@ -75,7 +75,7 @@ for SCENE in "${SCENES[@]}"; do
         media) SECONDS_LONG=10 ;;
         volume) SECONDS_LONG=8 ;;
         tabs|shelf|calendar|devices) SECONDS_LONG=7 ;;
-        viz) SECONDS_LONG=12 ;;
+        viz) SECONDS_LONG=16 ;;
         controls) SECONDS_LONG=9 ;;
     esac
     echo "${SCENE}: ${SECONDS_LONG}s, crop=${RECT}, output=${OUTPUT}/${SCENE}.gif"
