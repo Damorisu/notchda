@@ -42,7 +42,7 @@ Apple Music, Spotify and YouTube Music have dedicated source badges and music wi
 | Podcasts, including Apple Podcasts | Playback and 15-second skips |
 | Other Now Playing apps | App icon and controls based on the reported content type |
 
-Album art and its gradient blend across track changes without interrupting the media view. Click the audio graph to cycle through Mirror Peak, Dot Matrix and Jelly Wave; the selected style is saved. Graphs use synthetic rhythms by default. Optional live sound response requires macOS 14.2 or later and System Audio Recording permission.
+Album art and its gradient blend across track changes without interrupting the media view. Click the audio graph to cycle through Mirror Peak, Dot Matrix, Jelly Wave and Wave Line; the selected style is saved. Wave Line is a smooth, flowing wave that responds to loudness, dynamic range and tempo. Graphs use synthetic rhythms by default. Optional live sound response requires macOS 14.2 or later and System Audio Recording permission.
 
 Choose an audio output device inside the media view, or open the AirPlay picker for wireless routes. Scrolling the device list never changes volume.
 
