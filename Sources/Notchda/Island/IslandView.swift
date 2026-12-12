@@ -113,6 +113,12 @@ struct IslandRootView: View {
                     .opacity(contentProgress)
                 }
 
+                if model.activeTab == .home && expansion > 0.001 {
+                    HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
+                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette)
+                        .opacity(contentProgress)
+                }
+
                 CollapsedView(
                     geometry: model.geometry,
                     media: model.nowPlaying,

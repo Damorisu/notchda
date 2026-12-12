@@ -331,6 +331,8 @@ final class AppState {
         }
     }
 
+    var auditHomePalette: HomePalette?
+    var auditDropTargeted = false
     var interactionPreview = 0
     private var isButtonInteractionActive = false
     private var isMenuInteractionActive = false
