@@ -191,6 +191,9 @@ try:
                 launch(scene, bg, 'keyboard')
                 call(pointer, 'tab'); time.sleep(.2)
                 capture(scene, bg, 'keyboard', 'tab', 'Keyboard focus follows the control shape')
+                for step in range(2, 13):
+                    call(pointer, 'tab'); time.sleep(.1)
+                    capture(scene, bg, f'keyboard-{step}', 'tab', 'Keyboard traversal includes dial and history rows')
             for mode in ['contrast', 'opaque']:
                 launch(scene, bg, mode)
                 capture(scene, bg, mode, 'panel', 'Accessibility surface and text remain readable')

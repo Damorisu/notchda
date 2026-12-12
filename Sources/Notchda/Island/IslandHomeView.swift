@@ -236,6 +236,7 @@ struct HomeTabCardView: View {
 }
 
 struct HomeTimerBarView: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     @Environment(\.islandContrast) private var contrast
     @Namespace private var timerMorph
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
@@ -280,7 +281,9 @@ struct HomeTimerBarView: View {
                 ? IslandDesignTokens.urgentTint.opacity(0.48)
                 : IslandDesignTokens.hairline
         )
-        .background(TimerEditingKeyFocus(editing: timer.isEditingTimeText))
+        .background {
+            if !auditImageRendering { TimerEditingKeyFocus(editing: timer.isEditingTimeText) }
+        }
         .onDisappear {
             // A lingering edit or drag would keep blocking auto-collapse.
             if timer.isDraggingDial { timer.endDialInteraction(commit: false) }
@@ -505,18 +508,16 @@ struct CircularTimerDialView: View {
                             isTimeFieldFocused.wrappedValue = false
                         }
                 } else {
-                    Button(action: onCenterTap) {
-                        Text(timer.phase == .completed ? "완료" : timer.formattedDialReadout)
-                            .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(timer.isDraggingDial ? tint : IslandDesignTokens.primaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(width: radius * 1.3, height: radius * 1.3)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
-                    .help("클릭해 시간 입력 · 테두리를 드래그해 조절")
+                    Text(timer.phase == .completed ? "완료" : timer.formattedDialReadout)
+                        .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(timer.isDraggingDial ? tint : IslandDesignTokens.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: radius * 1.3, height: radius * 1.3)
+                        .contentShape(Circle())
+                        .onTapGesture(count: 2, perform: onCenterTap)
+                        .help("드래그·스크롤로 조절 · 더블클릭해 시간 입력")
                 }
             }
             .frame(width: size, height: size)
@@ -527,7 +528,7 @@ struct CircularTimerDialView: View {
                         guard !timer.isEditingTimeText else { return }
                         let dx = Double(gesture.location.x - center.x)
                         let dy = Double(gesture.location.y - center.y)
-                        // Ignore clicks near the center button so center tap opens inline mm:ss editing cleanly
+                        // Keep ring dragging separate from center text editing
                         guard hypot(dx, dy) >= Double(radius * 0.55) else { return }
                         let angle = atan2(dy, dx)
                         if !timer.isDraggingDial {
@@ -560,6 +561,8 @@ struct CircularTimerDialView: View {
         }
         .accessibilityLabel("원형 타이머 다이얼")
         .accessibilityValue(timer.formattedDialReadout)
+        .accessibilityAction(named: "시간 입력", onCenterTap)
+        .onKeyPress(.return) { onCenterTap(); return .handled }
         .accessibilityAdjustableAction { timer.stepDuration(by: $0 == .increment ? 1 : -1) }
     }
 }

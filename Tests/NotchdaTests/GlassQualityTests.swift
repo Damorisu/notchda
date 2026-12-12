@@ -18,6 +18,33 @@ struct GlassQualityTests {
         }
     }
 
+    @Test func defaultBackdropKeepsActiveDarkPopoverMaterial() throws {
+        let backdrop = IslandGlassBackdrop()
+        let view = try #require(backdrop.makeBackdrop() as? NSVisualEffectView)
+        #expect(view.material == .popover)
+        #expect(view.state == .active)
+        #expect(view.blendingMode == .behindWindow)
+        #expect(view.appearance?.name == .darkAqua)
+    }
+
+    @Test func rowHoverOverlayRemainsVisibleAboveOpaqueBackground() throws {
+        func pixels(_ preview: InteractionPreview) throws -> [UInt8] {
+            let content = Color(white: 0.25)
+                .frame(width: 212, height: 28)
+                .modifier(IslandRowFeedback())
+                .environment(\.interactionPreview, preview)
+                .environment(\.islandReduceMotion, true)
+            let image = try #require(ImageRenderer(content: content).cgImage)
+            let data = try #require(image.dataProvider?.data)
+            return Array(UnsafeBufferPointer(start: CFDataGetBytePtr(data), count: CFDataGetLength(data)))
+        }
+        let base = try pixels(.none)
+        let hover = try pixels(.hovered)
+        #expect(base.count == hover.count)
+        let difference = zip(base, hover).map { abs(Int($0) - Int($1)) }.max() ?? 0
+        #expect(difference >= 20)
+    }
+
     @Test func windowBleedPreservesShellSizeAndTopAnchor() {
         let geometry = NotchGeometry.fallback
         for tab in IslandExpandedTab.allCases {

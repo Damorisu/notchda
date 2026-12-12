@@ -141,3 +141,5 @@ command line compiler. `--dry-run` opens no GUI and creates no output files.
 
 Validate without capture with `swift test --parallel` and
 `python3 -m unittest discover -s scripts/tests`.
+
+The image audit uses a deterministic black scrim at 0.38 opacity in place of the native backdrop, retaining the white-background target near RGB 158 before local wells. It validates content, masks, contrast and shape composition; native blur and key/non-key pixel equality require window captures. The timer center enters text editing on double-click or keyboard Return; an outside click cancels the draft before collapse and releases key status.

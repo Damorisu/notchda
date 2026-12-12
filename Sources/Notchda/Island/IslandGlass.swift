@@ -5,7 +5,9 @@ import SwiftUI
 struct IslandGlassBackdrop: NSViewRepresentable {
     var cornerRadius: CGFloat = 28
 
-    func makeNSView(context: Context) -> NSView {
+    func makeNSView(context: Context) -> NSView { makeBackdrop() }
+
+    func makeBackdrop() -> NSView {
         let arguments = ProcessInfo.processInfo.arguments
         let index = arguments.firstIndex(of: "--glass-backdrop")
         let glass = index.map { arguments.indices.contains($0 + 1) && arguments[$0 + 1] == "glass" } ?? false
@@ -49,7 +51,7 @@ struct IslandBodyBackdrop: View {
                     Color.black.frame(height: headerHeight)
                 } else {
                     Group {
-                        if auditImageRendering { Color.black.opacity(0.08) }
+                        if auditImageRendering { Color.black.opacity(0.38) }
                         else { IslandGlassBackdrop(cornerRadius: (hasPhysicalNotch ? 12 : 19) + (hasPhysicalNotch ? 16 : 9) * expansion) }
                     }
                     .padding(.horizontal, shoulderInset)
@@ -160,12 +162,19 @@ struct IslandRowFeedback: ViewModifier {
     var cornerRadius: CGFloat = 10
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
+    @Environment(\.interactionPreview) private var preview
     @State private var hovered = false
     @GestureState private var pressed = false
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(.white.opacity(hovered ? 0.07 : 0)))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(.white.opacity(hovered || preview == .hovered ? 0.09 : 0))
+                    .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(.white.opacity(hovered || preview == .hovered ? 0.24 : 0), lineWidth: 0.75))
+                    .allowsHitTesting(false)
+            }
             .scaleEffect(pressed && !systemReduceMotion && !reduceMotion ? 0.96 : 1)
             .brightness(pressed ? 0.04 : 0)
             .animation(systemReduceMotion || reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
@@ -197,7 +206,7 @@ struct IslandKeyboardFocus<S: InsettableShape>: ViewModifier {
     }
 }
 
-/// The scrim is sampled in shell coordinates, with a fourteen point ear feather.
+/// The scrim is sampled in shell coordinates, with an eighteen point ear feather.
 struct EllipticalNotchScrim: View {
     let headerHeight: CGFloat
     var hasPhysicalNotch = true
@@ -212,12 +221,12 @@ struct EllipticalNotchScrim: View {
                 let width = max(1, Int(size.width.rounded(.up)))
                 let height = max(1, Int(size.height.rounded(.up)))
                 let bodyHeight = max(1, size.height - headerHeight)
-                let ay = bodyHeight * 0.88
-                let ax = max(1, size.width - shoulderInset * 2) * 0.58
+                let ay = bodyHeight * 0.92
+                let ax = max(1, size.width - shoulderInset * 2) * 0.68
                 var pixels = [UInt8](repeating: 0, count: width * height * 4)
                 for y in 0..<height {
                     let dy = max(0, CGFloat(y) - (hasPhysicalNotch ? headerHeight : headerHeight * 0.5))
-                    let t = min(1, max(0, CGFloat(y) - headerHeight) / 14)
+                    let t = min(1, max(0, CGFloat(y) - headerHeight) / 18)
                     let feather = 1 - t * t * (3 - 2 * t)
                     for x in 0..<width {
                         let d = min(1, hypot((CGFloat(x) - size.width / 2) / ax, dy / ay))

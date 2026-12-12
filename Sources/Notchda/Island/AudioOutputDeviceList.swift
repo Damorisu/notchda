@@ -29,7 +29,7 @@ struct AudioOutputDeviceList: View {
                                 }
                             }
                             .padding(8)
-                            .contentShape(Rectangle())
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
                         .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
                         .qaControl("device-\(device.id)")

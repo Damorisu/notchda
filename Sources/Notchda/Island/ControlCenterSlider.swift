@@ -127,7 +127,7 @@ struct ControlCenterSlider: View {
 
             // 마스크로 아이콘 색을 채움 경계에서 반전한다. 오프스크린 `cacheDisplay` 캡처는 마스크를 그리지 않는다.
             ZStack {
-                Color.white
+                LinearGradient(colors: [.white.opacity(0.95), .white.opacity(0.86)], startPoint: .top, endPoint: .bottom)
                 surfaceContent(tint: Color.black.opacity(0.84))
             }
             .frame(width: size.width, height: size.height)
@@ -141,10 +141,20 @@ struct ControlCenterSlider: View {
         .frame(width: size.width, height: size.height)
         .clipShape(shape)
         .overlay {
-            shape.strokeBorder(
-                contrast == .increased ? .white.opacity(0.50) : isKeyboardFocused && keyboardNavigation ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.hairline,
-                lineWidth: contrast == .increased || (isKeyboardFocused && keyboardNavigation) ? 1 : IslandDesignTokens.hairlineWidth
-            )
+            shape.strokeBorder(.black.opacity(0.18), lineWidth: 0.5)
+                .overlay(shape.strokeBorder(
+                    LinearGradient(colors: [.white.opacity(0.22), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            if isKeyboardFocused && keyboardNavigation {
+                shape.strokeBorder(.black.opacity(0.45), lineWidth: 3.5)
+                    .overlay(shape.strokeBorder(.white.opacity(0.85), lineWidth: 2))
+                    .padding(-2)
+                    .allowsHitTesting(false)
+            } else if contrast == .increased {
+                shape.strokeBorder(.white.opacity(0.50), lineWidth: 1).allowsHitTesting(false)
+            }
         }
         .overlay(alignment: isVertical ? .top : .trailing) {
             if state.lastWriteFailed {

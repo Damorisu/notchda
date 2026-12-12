@@ -214,24 +214,15 @@ enum VisualAudit {
         model.geometry = geometry
         model.volumeHUDDuration = 0.6
 
-        // Populate deterministic clipboard items
-        _ = clipboard.ingestClipboardCandidate(
-            rawText: "테스트 클립 1",
-            sourceBundleID: "com.apple.Safari",
-            sourceAppName: "Safari"
-        )
-        _ = clipboard.ingestClipboardCandidate(
-            rawText: "테스트 클립 2",
-            sourceBundleID: "com.apple.Terminal",
-            sourceAppName: "Terminal"
-        )
-
-        // Populate deterministic shelf items
-        let readmeURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("README.md")
-        let packageURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("Package.swift")
-        model.shelf.addURLs([readmeURL, packageURL])
+        // Populate fixtures without file-system or pasteboard access.
+        for index in 1...24 {
+            _ = clipboard.ingestClipboardCandidate(
+                rawText: "테스트 클립 \(index)",
+                sourceBundleID: "com.apple.Terminal",
+                sourceAppName: "Terminal"
+            )
+        }
+        model.shelf.setPreviewItems()
 
         let windowSize = NSSize(width: 560, height: 360)
         let hostWindow = NSWindow(
@@ -361,6 +352,9 @@ enum VisualAudit {
         )
         nowPlaying.applySnapshotForTesting(brightTrack)
         renderCurrentState(fileName: "04_media_bright_cover.png", settleSeconds: 0.32)
+        canvasContainer.brightBackground = true
+        renderCurrentState(fileName: "04d_media_white_background.png", settleSeconds: 0.32)
+        canvasContainer.brightBackground = false
 
         // 4b. Capture the empty timer ear, then restore the timer and show the volume HUD.
         timer.cancel()
@@ -441,7 +435,7 @@ enum VisualAudit {
         for tab in IslandExpandedTab.allCases {
             model.activeTab = tab
             model.shelfSubMode = .clipboard
-            for mode in ["contrast", "opaque", "motion", "hover", "pressed"] {
+            for mode in ["normal", "contrast", "opaque", "motion", "hover", "pressed"] {
                 canvasContainer.increasedContrast = mode == "contrast"
                 canvasContainer.reducedTransparency = mode == "opaque"
                 canvasContainer.reducedMotion = mode == "motion"

@@ -56,7 +56,7 @@ nonisolated enum IslandDesignTokens {
     @MainActor static var contentTransition: AnyTransition {
         .asymmetric(
             insertion: .opacity.combined(with: .offset(y: contentRise)),
-            removal: .opacity
+            removal: .opacity.animation(.easeOut(duration: 0.14))
         )
     }
 }
@@ -93,7 +93,7 @@ private struct IslandCardSurface: ViewModifier {
                 shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : contrast == .increased ? .black.opacity(0.60) : fill)
             }
         }
-            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
             .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
                                         lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
     }
@@ -172,16 +172,17 @@ struct IslandRootView: View {
                 }
 
                 IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: expansion)
-                    .stroke(.black.opacity(0.28 * expansion), lineWidth: 0.5)
+                    .stroke(.black.opacity(0.28 * expansion), lineWidth: 0.75)
                     .allowsHitTesting(false)
 
                 IslandShape(
                     hasPhysicalNotch: model.geometry.hasPhysicalNotch,
                     expansion: expansion
                 )
+                .inset(by: 0.75)
                 .stroke(
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white.opacity(0.24 * expansion), location: 0.25), .init(color: .white.opacity(0.14 * expansion), location: 0.72), .init(color: .white.opacity(0.28 * expansion), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: contrast == .increased ? 1 : 0.75
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white.opacity(0.46 * expansion), location: 0.18), .init(color: .white.opacity(0.18 * expansion), location: 0.55), .init(color: .white.opacity(0.40 * expansion), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1
                 )
                 .allowsHitTesting(false)
             }

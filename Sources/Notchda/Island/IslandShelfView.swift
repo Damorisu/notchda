@@ -3,6 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ShelfTabView: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
     @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     let model: AppState
@@ -101,30 +103,32 @@ struct ShelfTabView: View {
             Array(items[$0..<min($0 + Self.columnCount, items.count)])
         }
         let lastRowIsFull = rows.last?.count == Self.columnCount
-        return VStack(spacing: IslandDesignTokens.spacing) {
-            ScrollView(.vertical, showsIndicators: false) {
-                Grid(horizontalSpacing: IslandDesignTokens.spacing, verticalSpacing: IslandDesignTokens.spacing) {
-                    ForEach(rows.indices, id: \.self) { index in
-                        GridRow {
-                            ForEach(rows[index]) { item in
-                                fileTile(item, iconSize: tileHeight > 120 ? 48 : 32)
-                                    .frame(height: tileHeight)
-                            }
-                            if index == rows.count - 1, !lastRowIsFull {
-                                addMoreDropTile
-                                    .frame(height: tileHeight)
-                                    .gridCellColumns(Self.columnCount - rows[index].count)
-                            }
-                        }
+        let grid = Grid(horizontalSpacing: IslandDesignTokens.spacing, verticalSpacing: IslandDesignTokens.spacing) {
+            ForEach(rows.indices, id: \.self) { index in
+                GridRow {
+                    ForEach(rows[index]) { item in
+                        fileTile(item, iconSize: tileHeight > 120 ? 48 : 32)
+                            .frame(height: tileHeight)
                     }
-                    if lastRowIsFull {
-                        GridRow {
-                            addMoreDropTile
-                                .frame(height: tileHeight)
-                                .gridCellColumns(Self.columnCount)
-                        }
+                    if index == rows.count - 1, !lastRowIsFull {
+                        addMoreDropTile
+                            .frame(height: tileHeight)
+                            .gridCellColumns(Self.columnCount - rows[index].count)
                     }
                 }
+            }
+            if lastRowIsFull {
+                GridRow {
+                    addMoreDropTile
+                        .frame(height: tileHeight)
+                        .gridCellColumns(Self.columnCount)
+                }
+            }
+        }
+        return VStack(spacing: IslandDesignTokens.spacing) {
+            Group {
+                if auditImageRendering { grid }
+                else { ScrollView(.vertical, showsIndicators: false) { grid } }
             }
             .frame(maxHeight: .infinity, alignment: .top)
 
@@ -140,7 +144,8 @@ struct ShelfTabView: View {
                         .foregroundStyle(IslandTextStyle.secondary)
                         .padding(.horizontal, 10)
                         .frame(height: Self.footerHeight)
-                        .background(Capsule().fill(.black.opacity(0.48)))
+                        .background(Capsule().fill(reduceTransparency ? Color(red: 24/255, green: 26/255, blue: 31/255) : .black.opacity(0.48)))
+                        .overlay(Capsule().strokeBorder(.white.opacity(reduceTransparency ? 0.18 : 0), lineWidth: 1))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(IslandInteractionButtonStyle())
@@ -176,10 +181,10 @@ struct ShelfTabView: View {
     private var dropTileBackground: some View {
         let shape = RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous)
         return shape
-            .fill(.black.opacity(isDropTargeted ? 0.42 : 0.24))
+            .fill(.black.opacity(isDropTargeted || contrast == .increased ? 0.42 : 0.24))
             .overlay(
                 shape.strokeBorder(
-                    isDropTargeted ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.subtleBorder,
+                    contrast == .increased ? .white.opacity(0.42) : isDropTargeted ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.subtleBorder,
                     style: StrokeStyle(lineWidth: 1, dash: [4, 4])
                 )
             )
@@ -439,6 +444,7 @@ struct ClipboardShelfView: View {
 }
 
 private struct ClipboardRowView: View {
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
     @Environment(\.islandContrast) private var contrast
     let item: ClipboardHistoryItem
     let isSelected: Bool
@@ -475,11 +481,11 @@ private struct ClipboardRowView: View {
         .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
-                .fill(.black.opacity(contrast == .increased ? 0.66 : isSelected ? 0.56 : 0.48))
+                .fill(reduceTransparency ? Color(red: 24/255, green: 26/255, blue: 31/255) : .black.opacity(contrast == .increased ? 0.66 : isSelected ? 0.56 : 0.48))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(isSelected ? 0.12 : 0)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(contrast == .increased ? 0.42 : isSelected ? 0.26 : 0), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(reduceTransparency ? 0.18 : contrast == .increased ? 0.42 : isSelected ? 0.26 : 0), lineWidth: 1))
         )
-        .contentShape(Rectangle())
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { isHovered = $0 }
         // The double tap must be declared first or the single tap swallows it.
         .onTapGesture(count: 2, perform: onCopy)

@@ -593,6 +593,11 @@ final class NotchPanelController: NSObject {
         }
 
         guard model.presentation == .expanded, !panel.frame.contains(point) else { return }
+        if model.timer.isEditingTimeText {
+            model.timer.cancelTimeTextEditing()
+            panel.makeFirstResponder(nil)
+            panel.resignKey()
+        }
         model.collapse()
     }
 
