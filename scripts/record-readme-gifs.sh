@@ -57,13 +57,19 @@ X=$(( ORIGIN_X + (SCREEN_WIDTH - CAPTURE_WIDTH) / 2 ))
 RECT="${X},${ORIGIN_Y},${CAPTURE_WIDTH},${CAPTURE_HEIGHT}"
 APP_PID=''
 WORK=''
+CURSOR_POSITION=()
 cleanup() {
+    if (( ${#CURSOR_POSITION} == 2 )); then "${WORK}/recording-cursor" "${CURSOR_POSITION[@]}" || true; fi
     if [[ -n "$APP_PID" ]]; then kill "$APP_PID" 2>/dev/null || true; fi
     if [[ -n "$WORK" ]]; then /bin/rm -rf "$WORK"; fi
 }
 trap cleanup EXIT INT TERM
 if (( ! DRY_RUN )); then WORK="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/notchda-record.XXXXXX")"; fi
 if (( ! DRY_RUN )); then /usr/bin/swiftc -module-cache-path "${WORK}/module-cache" "$CONVERTER" -o "${WORK}/make-gif"; fi
+if (( ! DRY_RUN )) && [[ -z "$RECORDINGS" ]]; then
+    /usr/bin/swiftc -module-cache-path "${WORK}/module-cache" "${PROJECT_DIR}/scripts/recording-cursor.swift" -o "${WORK}/recording-cursor"
+    CURSOR_POSITION=(${=$("${WORK}/recording-cursor")})
+fi
 for SCENE in "${SCENES[@]}"; do
     case "$SCENE" in
         media) SECONDS_LONG=10 ;;
