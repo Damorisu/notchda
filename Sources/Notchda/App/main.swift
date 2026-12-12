@@ -32,6 +32,10 @@ if CommandLine.arguments.contains("--dry-timeline"),
     let dir = CommandLine.arguments[idx + 1]
     Darwin.exit(MainActor.assumeIsolated { VisualAudit.run(outputDirectoryPath: dir) })
 } else {
+    if CommandLine.arguments.contains("--motion-audit"), NSScreen.screens.isEmpty {
+        fputs("MOTION unavailable reason=no-display\n", stderr)
+        Darwin.exit(1)
+    }
     let application = NSApplication.shared
     let delegate = AppDelegate()
     application.delegate = delegate
