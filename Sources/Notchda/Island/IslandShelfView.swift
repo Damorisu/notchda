@@ -9,6 +9,8 @@ struct ShelfTabView: View {
     let settings: AppSettings
     let onDropURLs: ([URL]) -> Void
     @State private var isDropTargeted = false
+    @Environment(\.islandTabActive) private var tabActive
+    @Environment(\.islandReduceMotion) private var reduceMotion
 
     private static let columnCount = 4
     private static let footerHeight: CGFloat = 28
@@ -28,23 +30,24 @@ struct ShelfTabView: View {
     }
 
     var body: some View {
-        Group {
-            switch model.shelfSubMode {
-            case .files:
+        ZStack(alignment: .topLeading) {
+            Group {
                 if shelf.items.isEmpty {
                     emptyDropZone
                 } else {
                     filesGrid
                 }
-            case .clipboard:
-                ClipboardShelfView(
-                    model: model,
-                    clipboard: clipboard,
-                    settings: settings
-                )
             }
+            .modifier(RetainedIslandContent(visible: model.shelfSubMode == .files,
+                interactive: tabActive && model.shelfSubMode == .files,
+                animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
+                rise: reduceMotion ? 0 : IslandDesignTokens.contentRise))
+            ClipboardShelfView(model: model, clipboard: clipboard, settings: settings)
+                .modifier(RetainedIslandContent(visible: model.shelfSubMode == .clipboard,
+                    interactive: tabActive && model.shelfSubMode == .clipboard,
+                    animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
+                    rise: reduceMotion ? 0 : IslandDesignTokens.contentRise))
         }
-        .transition(IslandDesignTokens.contentTransition)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
@@ -186,8 +189,7 @@ struct ShelfTabView: View {
 }
 
 struct ClipboardShelfView: View {
-    @Environment(\.islandTabActive) private var tabActive
-        @Environment(\.auditImageRendering) private var auditImageRendering
+    @Environment(\.auditImageRendering) private var auditImageRendering
     let model: AppState
     @Bindable var clipboard: ClipboardService
     let settings: AppSettings
