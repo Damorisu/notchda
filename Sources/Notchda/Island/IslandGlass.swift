@@ -10,7 +10,7 @@ struct IslandGlassBackdrop: NSViewRepresentable {
         if #available(macOS 26, *), !visual {
             let view = NSGlassEffectView()
             view.style = .regular
-            view.tintColor = NSColor.black.withAlphaComponent(0.65)
+            view.tintColor = NSColor.black.withAlphaComponent(0.50)
             return view
         }
         let view = NSVisualEffectView()
@@ -44,7 +44,7 @@ struct IslandBodyBackdrop: View {
                 if !reduceTransparency {
                     Group {
                         if auditImageRendering {
-                            Color.clear
+                            Color.black.opacity(0.50)
                         } else {
                             IslandGlassBackdrop()
                         }
@@ -52,11 +52,16 @@ struct IslandBodyBackdrop: View {
                         .overlay {
                             LinearGradient(stops: [
                                 .init(color: .black, location: 0),
-                                .init(color: .black.opacity(0.75), location: 0.25),
-                                .init(color: .black.opacity(contrast == .increased ? 0.78 : 0.55), location: 0.5),
-                                .init(color: .black.opacity(contrast == .increased ? 0.65 : 0.35), location: 0.75),
-                                .init(color: .black.opacity(contrast == .increased ? 0.55 : 0.22), location: 1)
+                                .init(color: .black.opacity(0.68), location: 0.22),
+                                .init(color: .black.opacity(contrast == .increased ? 0.62 : 0.42), location: 0.52),
+                                .init(color: .black.opacity(contrast == .increased ? 0.54 : 0.24), location: 0.80),
+                                .init(color: .black.opacity(contrast == .increased ? 0.48 : 0.14), location: 1)
                             ], startPoint: .top, endPoint: .bottom)
+                        }
+                         .overlay { ProceduralGrain().opacity(0.035).blendMode(.overlay) }
+                        .overlay(alignment: .top) {
+                            LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.06), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(height: 0.5)
                         }
                         .frame(height: max(0, proxy.size.height - headerHeight))
                         .offset(y: headerHeight)
