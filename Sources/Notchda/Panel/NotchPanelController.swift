@@ -298,6 +298,7 @@ private struct PanelLayoutInput: Equatable {
 
 final class NotchPanelController: NSObject {
     private let model: AppState
+    private let motionAudit = CommandLine.arguments.contains("--motion-audit")
     private let panel: NotchPanel
     private let stationarySpace = StationaryPanelSpace()
     private var panelObservations: [ObservationLoop] = []
@@ -569,8 +570,10 @@ final class NotchPanelController: NSObject {
             return event
         }
 
-        globalMouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
-            self?.handleGlobalMouseDown()
+        if !motionAudit {
+            globalMouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+                self?.handleGlobalMouseDown()
+            }
         }
 
         localMouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
@@ -578,9 +581,11 @@ final class NotchPanelController: NSObject {
             return event
         }
 
-        globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.handleGlobalDrag(at: NSEvent.mouseLocation)
+        if !motionAudit {
+            globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.handleGlobalDrag(at: NSEvent.mouseLocation)
+                }
             }
         }
 
@@ -589,9 +594,11 @@ final class NotchPanelController: NSObject {
             return event
         }
 
-        globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.handleGlobalMouseUp(at: NSEvent.mouseLocation)
+        if !motionAudit {
+            globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.handleGlobalMouseUp(at: NSEvent.mouseLocation)
+                }
             }
         }
 
@@ -659,7 +666,7 @@ final class NotchPanelController: NSObject {
 
     private func updateGlobalClickMonitor(presentation: IslandPresentation? = nil) {
         let activePresentation = presentation ?? model.presentation
-        let shouldMonitor = activePresentation == .expanded || model.settings.screenPolicy == .activeDisplay
+        let shouldMonitor = !motionAudit && (activePresentation == .expanded || model.settings.screenPolicy == .activeDisplay)
         if shouldMonitor, globalClickMonitor == nil {
             globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
                 [weak self] _ in
@@ -674,6 +681,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalClick(at point: NSPoint) {
+        guard !motionAudit else { return }
         if model.presentation == .collapsed,
            shellContains(point),
            model.timer.isActive {
@@ -701,6 +709,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalMouseDown() {
+        guard !motionAudit else { return }
         dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
         activeDragSessionHasFiles = false
     }
@@ -763,6 +772,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalDrag(at point: NSPoint) {
+        guard !motionAudit else { return }
         guard checkDragHasFiles() else { return }
 
         if model.presentation == .collapsed {
@@ -774,6 +784,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalMouseUp(at point: NSPoint) {
+        guard !motionAudit else { return }
         model.scheduleDesktopContextRefresh()
         dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
         activeDragSessionHasFiles = false
@@ -837,6 +848,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func updatePointerRouting() {
+        guard !motionAudit else { return }
         let point = NSEvent.mouseLocation
         let inside = shellContains(point)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }

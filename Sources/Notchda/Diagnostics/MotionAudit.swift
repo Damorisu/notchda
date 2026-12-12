@@ -5,6 +5,13 @@ import SwiftUI
 /// Main-run-loop display callbacks measure delivered frames, including main-thread stalls.
 /// This is not a substitute for compositor/GPU hitch measurements from an attached trace.
 final class MotionAudit: NSObject {
+    private let model: AppState
+
+    init(model: AppState) {
+        self.model = model
+        super.init()
+    }
+
     private var link: CADisplayLink?
     private var start = 0.0
     private var previous = 0.0
@@ -89,7 +96,7 @@ final class MotionAudit: NSObject {
             PreparedMotionSignal.animationWillStart = nil
             link?.invalidate()
             link = nil
-            print("MOTION \(name) ERROR animation-start boundary missing")
+            print("MOTION \(name) ERROR animation-start boundary missing presentation=\(model.presentation) activeTab=\(model.activeTab) presentedTab=\(model.presentedTab) devices=\(model.hardware.showsAudioDevices)")
             fflush(stdout)
             return
         }
@@ -116,7 +123,7 @@ final class MotionAudit: NSObject {
         model.presentation = .collapsed
         model.activeTab = .home
         Task {
-            let audit = MotionAudit()
+            let audit = MotionAudit(model: model)
             // Permit attaching a profiler before the first expansion.
             try? await Task.sleep(for: .seconds(3))
             for round in 1...3 {
