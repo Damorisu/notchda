@@ -98,6 +98,7 @@ struct IslandRootView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let shellSize = model.geometry.size(for: model.presentation, activity: model.collapsedActivity, activeTab: model.activeTab)
         GeometryReader { proxy in
             let expansion = shellExpansion(for: proxy.size)
             let ornamentReveal = compactOrnamentReveal(for: proxy.size)
@@ -144,12 +145,12 @@ struct IslandRootView: View {
                 .opacity(compactOpacity)
                 .allowsHitTesting(false)
 
-                if !model.auditBackgroundOnly && (model.presentation.usesExpandedLayout || expansion > 0.001) {
+                if !model.auditBackgroundOnly {
                     ExpandedIslandView(
                         model: model,
                         contentRevealProgress: contentProgress
                     )
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+                    .frame(width: NotchGeometry.expandedWidth, height: model.geometry.headerHeight + NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
                     .offset(y: IslandDesignTokens.contentRise * (1 - contentProgress))
                     .opacity(contentProgress)
                     .allowsHitTesting(contentProgress > 0.92)
@@ -171,11 +172,14 @@ struct IslandRootView: View {
                 hasPhysicalNotch: model.geometry.hasPhysicalNotch,
                 expansion: expansion
             ))
-            .shadow(
-                color: .black.opacity(shadowOpacity),
-                radius: 8 + 6 * expansion,
-                y: 3 + 4 * expansion
-            )
+            .background {
+                let silhouette = IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: expansion)
+                silhouette.fill(.black)
+                    .shadow(color: .black.opacity(shadowOpacity), radius: 8 + 6 * expansion, y: 3 + 4 * expansion)
+                    .overlay { silhouette.fill(.black).blendMode(.destinationOut) }
+                    .compositingGroup()
+                    .allowsHitTesting(false)
+            }
             // The camera cutout belongs to the display, not to a Space's window snapshot.
             // Keep that footprint transparent, including shadows, and paint nothing at idle.
             .mask {
@@ -184,9 +188,11 @@ struct IslandRootView: View {
             }
             .opacity(isHardwareOnly ? 0 : 1)
         }
-        .contentShape(Rectangle())
+        .frame(width: shellSize.width, height: shellSize.height, alignment: .top)
+        .animation(model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.14) : IslandDesignTokens.spring, value: shellSize)
+        .contentShape(IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: model.presentation.usesExpandedLayout ? 1 : 0))
         .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
-        .onHover(perform: model.hoverChanged)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.interactionPreview, model.interactionPreview)
         .environment(\.keyboardNavigation, model.keyboardNavigation)
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
@@ -208,7 +214,7 @@ struct IslandRootView: View {
         let model: AppState
 
         func body(content: Content) -> some View {
-            if auditImageRendering || model.isReadmeDemo {
+            if auditImageRendering || (model.isReadmeDemo && !model.isQAScene) {
                 content
             } else {
                 content

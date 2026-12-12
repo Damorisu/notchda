@@ -264,15 +264,12 @@ final class NotchPanelController: NSObject {
     private var activeDragSessionHasFiles = false
     private var isExpandedForDrag = false
 
-    private var springAnimator: PanelFrameSpringAnimator
-    private var displayLink: CADisplayLink?
-    private var fallbackAnimationTimer: Timer?
-    private var lastAnimationTickTime: TimeInterval?
+    private var pointerTimer: Timer?
+    private var pointerInsideShell: Bool?
 
     init(model: AppState) {
         self.model = model
-        let initialFrame = NotchGeometry.fallback.panelFrame(for: .collapsed)
-        self.springAnimator = PanelFrameSpringAnimator(initialFrame: initialFrame)
+        let initialFrame = NotchGeometry.fallback.fixedHostPanelFrame()
         self.panel = NotchPanel(
             contentRect: initialFrame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -289,12 +286,20 @@ final class NotchPanelController: NSObject {
     func show() {
         refreshTargetScreen(animated: false)
         panel.orderFrontRegardless()
+        if pointerTimer == nil || pointerTimer?.isValid == false {
+            let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePointerRouting() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            pointerTimer = timer
+        }
+        updatePointerRouting()
         stationarySpace.attach(windowNumber: panel.windowNumber)
     }
 
     /// Explicit teardown; the controller otherwise lives for the whole process.
     func shutdown() {
-        stopFrameAnimationDrivers()
+        pointerTimer?.invalidate()
         panel.orderOut(nil)
         panel.close()
         stationarySpace.stop()
@@ -322,6 +327,11 @@ final class NotchPanelController: NSObject {
         hostingView.wantsLayer = true
         hostingView.layer?.masksToBounds = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        hostingView.containsInteractivePoint = { [weak self, weak hostingView] point in
+            guard let self, let hostingView else { return false }
+            let screenPoint = self.panel.convertPoint(toScreen: hostingView.convert(point, to: nil))
+            return self.activeShellScreenRect().contains(screenPoint)
+        }
         panel.contentView = hostingView
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -362,11 +372,6 @@ final class NotchPanelController: NSObject {
                 self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
             }
-            self.setPanelFrame(
-                input.geometry.panelFrame(for: presentation, activity: input.activity, activeTab: input.activeTab),
-                animated: true,
-                targetExpanded: presentation.usesExpandedLayout
-            )
             self.updateGlobalClickMonitor(presentation: presentation)
         })
 
@@ -405,7 +410,7 @@ final class NotchPanelController: NSObject {
         })
 
         observers.append(observeNotifications(NSWorkspace.screensDidSleepNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
-            self?.stopFrameAnimationDrivers()
+            self?.pointerTimer?.invalidate()
             self?.panel.orderOut(nil)
         })
 
@@ -596,7 +601,7 @@ final class NotchPanelController: NSObject {
 
     private func handleGlobalClick(at point: NSPoint) {
         if model.presentation == .collapsed,
-           panel.frame.contains(point),
+           activeShellScreenRect().contains(point),
            model.timer.isActive {
             model.openTimerControls()
             return
@@ -604,11 +609,11 @@ final class NotchPanelController: NSObject {
 
         if model.settings.screenPolicy == .activeDisplay,
            model.presentation == .collapsed,
-           !panel.frame.contains(point) {
+           !activeShellScreenRect().contains(point) {
             refreshTargetScreen(animated: true)
         }
 
-        guard model.presentation == .expanded, !panel.frame.contains(point) else { return }
+        guard model.presentation == .expanded, !activeShellScreenRect().contains(point) else { return }
         model.keyboardNavigation = false
         if model.timer.isEditingTimeText {
             model.timer.cancelTimeTextEditing()
@@ -685,7 +690,7 @@ final class NotchPanelController: NSObject {
         if model.presentation == .collapsed {
             isExpandedForDrag = true
             model.expandForDrop()
-        } else if model.activeTab != .shelf && panel.frame.insetBy(dx: -50, dy: -50).contains(point) {
+        } else if model.activeTab != .shelf && activeShellScreenRect().insetBy(dx: -50, dy: -50).contains(point) {
             model.expandForDrop()
         }
     }
@@ -697,7 +702,7 @@ final class NotchPanelController: NSObject {
 
         if isExpandedForDrag {
             isExpandedForDrag = false
-            let activeTargetFrame = panel.frame.union(
+            let activeTargetFrame = activeShellScreenRect().union(
                 model.geometry.panelFrame(
                     for: .expanded,
                     activity: model.collapsedActivity,
@@ -716,16 +721,14 @@ final class NotchPanelController: NSObject {
         if model.geometry != geometry { model.geometry = geometry }
         model.scheduleDesktopContextRefresh()
         model.hardware.updatePreferredScreen(screen)
-        setPanelFrame(
-            geometry.panelFrame(
-                for: model.presentation,
-                activity: model.collapsedActivity,
-                activeTab: model.activeTab
-            ),
-            animated: animated,
-            targetExpanded: model.presentation.usesExpandedLayout
-        )
+        let frame = geometry.fixedHostPanelFrame()
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
         panel.contentView?.layer?.contentsScale = screen.backingScaleFactor
+        if model.isQAScene {
+            let notch = geometry.panelFrame(for: .collapsed, activity: model.collapsedActivity)
+            print(QAScene.controlLine(id: "notch", rect: notch, desktopTop: NSScreen.screens.first?.frame.maxY ?? 0))
+            fflush(stdout)
+        }
     }
 
     private func targetScreen() -> NSScreen? {
@@ -746,95 +749,29 @@ final class NotchPanelController: NSObject {
         }
     }
 
-    private func setPanelFrame(_ frame: NSRect, animated: Bool, targetExpanded: Bool) {
-        let reduceMotion = model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard animated, !reduceMotion else {
-            stopFrameAnimationDrivers()
-            springAnimator.snap(to: frame)
-            if panel.frame != frame {
-                panel.setFrame(frame, display: true)
-            }
-            return
-        }
-
-        // Preserve any in-flight position & velocity when retargeting mid-animation
-        if displayLink == nil && fallbackAnimationTimer == nil {
-            springAnimator.snap(to: panel.frame)
-        }
-        springAnimator.retarget(to: frame, targetExpanded: targetExpanded)
-        if springAnimator.isSettled {
-            stopFrameAnimationDrivers()
-            if panel.frame != frame {
-                panel.setFrame(frame, display: true)
-            }
-            return
-        }
-        startFrameAnimationDriversIfNeeded()
+    private func activeShellScreenRect() -> NSRect {
+        model.geometry.panelFrame(for: model.presentation, activity: model.collapsedActivity, activeTab: model.activeTab)
     }
 
-    private func startFrameAnimationDriversIfNeeded() {
-        guard displayLink == nil && fallbackAnimationTimer == nil else { return }
-        lastAnimationTickTime = CACurrentMediaTime()
-
-        if let screen = panel.screen ?? NSScreen.main {
-            let link = screen.displayLink(target: self, selector: #selector(handleDisplayLinkTick(_:)))
-            link.add(to: .main, forMode: .common)
-            displayLink = link
-            return
+    private func updatePointerRouting() {
+        let point = NSEvent.mouseLocation
+        let shell = activeShellScreenRect()
+        let inside = shell.contains(point)
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+        if pointerInsideShell != inside {
+            pointerInsideShell = inside
+            model.hoverChanged(inside)
         }
-
-        let timer = Timer(timeInterval: animationFrameInterval, repeats: true) { [weak self] _ in
-            // Added to the main run loop below.
-            MainActor.assumeIsolated { self?.stepSpringAnimation(now: CACurrentMediaTime()) }
-        }
-        timer.tolerance = 0.001
-        RunLoop.main.add(timer, forMode: .common)
-        fallbackAnimationTimer = timer
-    }
-
-    private func stopFrameAnimationDrivers() {
-        displayLink?.invalidate()
-        displayLink = nil
-        fallbackAnimationTimer?.invalidate()
-        fallbackAnimationTimer = nil
-        lastAnimationTickTime = nil
-    }
-
-    @objc private func handleDisplayLinkTick(_ link: CADisplayLink) {
-        stepSpringAnimation(now: CACurrentMediaTime())
-    }
-
-    private func stepSpringAnimation(now: TimeInterval) {
-        let dt: Double
-        if let last = lastAnimationTickTime {
-            dt = min(max(now - last, 1.0 / 240.0), 0.050)
-        } else {
-            dt = animationFrameInterval
-        }
-        lastAnimationTickTime = now
-
-        let nextFrame = springAnimator.step(dt: dt)
-        panel.setFrame(nextFrame, display: true)
-
-        if springAnimator.isSettled {
-            let finalFrame = springAnimator.targetFrame
-            stopFrameAnimationDrivers()
-            if panel.frame != finalFrame {
-                panel.setFrame(finalFrame, display: true)
-            }
-        }
-    }
-
-    private var animationFrameInterval: TimeInterval {
-        let framesPerSecond = panel.screen?.maximumFramesPerSecond
-            ?? NSScreen.main?.maximumFramesPerSecond
-            ?? 60
-        return 1.0 / Double(max(60, framesPerSecond))
     }
 }
 
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    var containsInteractivePoint: ((NSPoint) -> Bool)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let containsInteractivePoint, !containsInteractivePoint(point) { return nil }
+        return super.hitTest(point)
+    }
 }
 
 nonisolated enum PanelKeyPolicy {

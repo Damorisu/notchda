@@ -52,10 +52,11 @@ struct QASceneTests {
     @Test func modelsRemainInteractiveAndPinned() {
         for scene in QASceneOptions.scenes {
             let model = QAScene.makeModel(.init(scene: scene))
-            #expect(model.isQAScene && model.isReadmeDemo && model.acceptsPointerHover)
-            #expect(model.presentation == .expanded)
+            #expect(model.isQAScene && model.acceptsPointerHover)
+            #expect(model.isReadmeDemo == (scene != "collapsed"))
+            #expect(model.presentation == (scene == "collapsed" ? .collapsed : .expanded))
             model.hoverChanged(false)
-            #expect(model.presentation == .expanded)
+            #expect(model.presentation == (scene == "collapsed" ? .collapsed : .expanded))
             #expect(model.hardware.audioDevices.count > 10)
             #expect(model.clipboard.visibleItems.count > 10)
         }

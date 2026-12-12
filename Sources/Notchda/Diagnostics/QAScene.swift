@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 nonisolated struct QASceneOptions: Equatable {
-    static let scenes = ["home", "media", "shelf-files", "shelf-clips", "devices"]
+    static let scenes = ["collapsed", "home", "media", "shelf-files", "shelf-clips", "devices"]
     static let backdrops = ["none", "light", "dark", "art"]
     let scene: String
     var backdrop = "none"
@@ -42,8 +42,9 @@ enum QAScene {
     static func makeModel(_ options: QASceneOptions) -> AppState {
         let model = ReadmeDemo.makeModel(scene: .controls, qa: true)
         model.isQAScene = true
+        if options.scene == "collapsed" { model.isReadmeDemo = false }
         model.acceptsPointerHover = true
-        model.activeTab = options.scene == "home" ? .home : options.scene.hasPrefix("shelf") ? .shelf : .media
+        model.activeTab = ["collapsed", "home"].contains(options.scene) ? .home : options.scene.hasPrefix("shelf") ? .shelf : .media
         model.auditHomePalette = .dusk
         model.auditHomeRain = false
         model.shelf.setPreviewItems()
@@ -53,7 +54,7 @@ enum QAScene {
             model.clipboard.selectedItemID = model.clipboard.visibleItems.first?.id
         }
         model.hardware.showsAudioDevices = options.scene == "devices"
-        model.setAnimationPreviewExpanded(true)
+        model.setAnimationPreviewExpanded(options.scene != "collapsed")
         return model
     }
 

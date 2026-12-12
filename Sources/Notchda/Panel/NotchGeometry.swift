@@ -32,6 +32,14 @@ nonisolated struct NotchGeometry: Equatable {
         physicalNotchHeight: 0
     )
 
+    static let panelShadowHorizontalPadding: CGFloat = 20
+    static let panelShadowBottomPadding: CGFloat = 24
+    func fixedHostPanelFrame() -> NSRect {
+        let width = Self.expandedWidth + 2 * Self.panelShadowHorizontalPadding
+        let height = headerHeight + (IslandExpandedTab.allCases.map(Self.contentHeight).max() ?? 264) + Self.panelShadowBottomPadding
+        return NSRect(x: screenFrame.midX - width / 2, y: screenFrame.maxY - height - (hasPhysicalNotch ? 0 : 8), width: width, height: height)
+    }
+
     func compactGraphFrame(panelWidth: CGFloat, wingWidth: CGFloat, revealProgress: CGFloat) -> CGRect {
         let width = min(26, max(0, wingWidth - 9))
         let inward = 10 * (1 - min(1, max(0, revealProgress)))
