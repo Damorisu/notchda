@@ -49,6 +49,11 @@ struct ShelfTabView: View {
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background {
+            ShelfContextBackground(clipboard: model.shelfSubMode == .clipboard,
+                                   targeted: isDropTargeted || model.auditDropTargeted,
+                                   reduceMotion: settings.reduceMotion)
+        }
         .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
             if model.shelfSubMode != .files {
                 model.shelfSubMode = .files
