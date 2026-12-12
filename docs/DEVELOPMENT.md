@@ -112,3 +112,32 @@ reports a rejected switch without changing the checkmark. Live AirPlay discovery
 is available through the route-picker row. See [refresh and rendering notes](performance-output.md).
 
 The recorder parks the cursor in the lower screen corner before capture and restores its original position on exit, including interrupted runs.
+
+## Interactive quality captures
+
+`Notchda --qa-scene <home|media|shelf-files|shelf-clips|devices>` holds the panel
+expanded with working pointer input, synthetic fixtures, memory stores and mock
+hardware. Weather is clear and the Home palette stays at dusk. `--backdrop
+none|light|dark|art` selects desktop, document, dark or blurred colour backgrounds;
+each preserves the hardware notch silhouette. `--duration SECONDS` defaults to 60;
+closing stdin also exits. Keep stdin open for a manual review. After expansion,
+stdout emits `READY` and `CONTROL <id> x y w h` in global top-left screen points.
+Control rectangles update as the layout changes.
+
+```bash
+./scripts/ux-capture.sh --out /tmp/ux-review --dry-run
+./scripts/ux-capture.sh --out /tmp/ux-review --app .build/debug/Notchda home media
+./scripts/ux-capture.sh --out /tmp/ux-review --backdrop light,dark,art,none shelf-clips devices
+```
+
+The default is all five scenes on `light,dark,none`, using the recorder's centered
+800×360pt region. Eight step types cover baseline, hover, held press, 0.3 s after
+release, 1.5 s after release, outside click, tab transition and list scrolling.
+Each visible primary control gets its own reset scene; scrolling applies to clips
+and devices. PNG names and expected results are listed in `manifest.md`.
+The cursor is restored on completion or interruption. Actual capture requires a
+graphical login, Screen Recording and Accessibility permissions, Python 3 and the
+command line compiler. `--dry-run` opens no GUI and creates no output files.
+
+Validate without capture with `swift test --parallel` and
+`python3 -m unittest discover -s scripts/tests`.
