@@ -51,6 +51,13 @@ nonisolated enum IslandDesignTokens {
 
     // Motion
     static let spring = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    static let shellExpandSpring = Animation.spring(response: 0.36, dampingFraction: 0.82, blendDuration: 0.08)
+    static let shellCollapseSpring = Animation.spring(response: 0.32, dampingFraction: 0.94, blendDuration: 0.06)
+    static let tabHeightSpring = Animation.spring(response: 0.30, dampingFraction: 0.88, blendDuration: 0.06)
+    static let wingSpring = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.06)
+    static let tabCapsuleSpring = Animation.spring(response: 0.30, dampingFraction: 0.78, blendDuration: 0.05)
+    static let controlPressSpring = Animation.spring(response: 0.20, dampingFraction: 0.72)
+    static let reduceMotionAnimation = Animation.easeOut(duration: 0.14)
     static let contentRise: CGFloat = 4
     /// Content crossfade with a short rise.
     @MainActor static var contentTransition: AnyTransition {
@@ -151,7 +158,9 @@ struct IslandRootView: View {
                         contentRevealProgress: contentProgress
                     )
                     .frame(width: NotchGeometry.expandedWidth, height: model.geometry.headerHeight + NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
-                    .offset(y: IslandDesignTokens.contentRise * (1 - contentProgress))
+                    .scaleEffect(x: reducedMotion ? 1 : 0.92 + 0.08 * contentProgress,
+                                 y: reducedMotion ? 1 : 0.88 + 0.12 * contentProgress, anchor: .top)
+                    .offset(y: reducedMotion ? 0 : IslandDesignTokens.contentRise * (1 - contentProgress))
                     .opacity(contentProgress)
                     .allowsHitTesting(contentProgress > 0.92)
                     .accessibilityHidden(contentProgress < 0.92)
@@ -189,12 +198,15 @@ struct IslandRootView: View {
             .opacity(isHardwareOnly ? 0 : 1)
         }
         .frame(width: shellSize.width, height: shellSize.height, alignment: .top)
-        .animation(model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.14) : IslandDesignTokens.spring, value: shellSize)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.wingSpring, value: model.collapsedActivity)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.activeTab)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : model.presentation.usesExpandedLayout ? IslandDesignTokens.shellExpandSpring : IslandDesignTokens.shellCollapseSpring, value: model.presentation)
         .contentShape(IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: model.presentation.usesExpandedLayout ? 1 : 0))
         .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.interactionPreview, model.interactionPreview)
         .environment(\.keyboardNavigation, model.keyboardNavigation)
+        .environment(\.islandReduceMotion, reducedMotion)
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
@@ -207,6 +219,10 @@ struct IslandRootView: View {
         // Keep SwiftUI glass controls in the same active, non-key appearance.
         .environment(\.controlActiveState, .active)
         .environment(\.colorScheme, .dark)
+    }
+
+    private var reducedMotion: Bool {
+        model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     private struct IslandNativeInteractions: ViewModifier {
@@ -434,6 +450,7 @@ struct ExpandedIslandView: View {
     let model: AppState
     let contentRevealProgress: CGFloat
 
+    @Environment(\.islandReduceMotion) private var reduceMotion
     @State private var visitedTabs: Set<IslandExpandedTab> = []
     var body: some View {
         VStack(spacing: 0) {
@@ -444,6 +461,8 @@ struct ExpandedIslandView: View {
                         tabContent(tab)
                             .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
                             .opacity(model.activeTab == tab ? 1 : 0)
+                            .offset(x: reduceMotion || model.activeTab == tab ? 0 :
+                                (IslandExpandedTab.allCases.firstIndex(of: tab)! < IslandExpandedTab.allCases.firstIndex(of: model.activeTab)! ? -12 : 12))
                             .allowsHitTesting(model.activeTab == tab && model.presentation.usesExpandedLayout)
                             .accessibilityHidden(model.activeTab != tab || !model.presentation.usesExpandedLayout)
                             .zIndex(model.activeTab == tab ? 1 : 0)
@@ -455,6 +474,7 @@ struct ExpandedIslandView: View {
             .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.activeTab)
         .onAppear { visitedTabs.insert(model.activeTab) }
         .onChange(of: model.activeTab) { old, new in visitedTabs.insert(old); visitedTabs.insert(new) }
     }
@@ -468,8 +488,13 @@ struct ExpandedIslandView: View {
     }
 }
 
+private struct IslandReduceMotionKey: EnvironmentKey { static let defaultValue = false }
 private struct IslandTabActiveKey: EnvironmentKey { static let defaultValue = true }
 extension EnvironmentValues {
+    var islandReduceMotion: Bool {
+        get { self[IslandReduceMotionKey.self] }
+        set { self[IslandReduceMotionKey.self] = newValue }
+    }
     var islandTabActive: Bool {
         get { self[IslandTabActiveKey.self] }
         set { self[IslandTabActiveKey.self] = newValue }

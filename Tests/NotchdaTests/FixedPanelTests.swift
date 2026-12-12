@@ -21,3 +21,11 @@ import Testing
         #expect(abs(CGFloat(sample) / 65535 - expected) <= 0.5 / 65535 + 1e-12)
     }
 }
+
+@Test func transparentShouldersAndMarginsPassThrough() {
+    let frame = CGRect(x: 400, y: 600, width: 480, height: 294)
+    #expect(PanelHitRegion.contains(CGPoint(x: 640, y: 740), frame: frame, physicalNotch: true, expanded: true))
+    for point in [CGPoint(x: 400, y: 600), CGPoint(x: 879, y: 601), CGPoint(x: 399, y: 740), CGPoint(x: 640, y: 599)] {
+        #expect(!PanelHitRegion.contains(point, frame: frame, physicalNotch: true, expanded: true))
+    }
+}

@@ -85,11 +85,12 @@ private struct IslandControlGlass<S: Shape>: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
     let shape: S
     let fill: Color
+    let interactive: Bool
 
     func body(content: Content) -> some View {
         Group {
             if #available(macOS 26, *), !reduceTransparency {
-                content.glassEffect(.regular, in: shape)
+                content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
             } else {
                 content.background(shape.fill(fill))
             }
@@ -99,11 +100,12 @@ private struct IslandControlGlass<S: Shape>: ViewModifier {
 }
 
 private struct IslandControlGroup: ViewModifier {
+    let spacing: CGFloat
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         if #available(macOS 26, *), !reduceTransparency {
-            GlassEffectContainer(spacing: 8) { content }
+            GlassEffectContainer(spacing: spacing) { content }
         } else {
             content
         }
@@ -111,12 +113,12 @@ private struct IslandControlGroup: ViewModifier {
 }
 
 extension View {
-    func islandControlGlass<S: Shape>(_ shape: S, fill: Color = IslandDesignTokens.controlFill) -> some View {
-        modifier(IslandControlGlass(shape: shape, fill: fill))
+    func islandControlGlass<S: Shape>(_ shape: S, fill: Color = IslandDesignTokens.controlFill, interactive: Bool = true) -> some View {
+        modifier(IslandControlGlass(shape: shape, fill: fill, interactive: interactive))
     }
 
-    func islandControlGroup() -> some View {
-        modifier(IslandControlGroup())
+    func islandControlGroup(spacing: CGFloat = IslandDesignTokens.spacing) -> some View {
+        modifier(IslandControlGroup(spacing: spacing))
     }
 }
 
@@ -178,6 +180,7 @@ struct IslandInteractionButtonStyle<S: InsettableShape>: ButtonStyle {
         let focusShape: S
         @Environment(\.isFocused) private var focused
         @Environment(\.keyboardNavigation) private var keyboardNavigation
+        @Environment(\.islandReduceMotion) private var reduceMotion
         @State private var hovered = false
         @Environment(\.isEnabled) private var enabled
         @Environment(\.interactionPreview) private var preview
@@ -188,9 +191,10 @@ struct IslandInteractionButtonStyle<S: InsettableShape>: ButtonStyle {
                 .frame(minWidth: 28, minHeight: 28)
                 .contentShape(Rectangle())
                 .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == .hovered || down) ? (down ? 0.10 : 0.07) : 0)))
-                .scaleEffect(down ? 0.96 : 1)
+                .scaleEffect(reduceMotion ? 1 : down ? 0.96 : 1)
                 .brightness(down ? 0.04 : 0)
-                .animation(.easeOut(duration: 0.12), value: hovered)
+                .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.controlPressSpring, value: down)
+                .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.controlPressSpring, value: hovered)
                 .onHover { hovered = $0 }
                 .focusEffectDisabled()
                 .overlay {

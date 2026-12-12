@@ -87,6 +87,7 @@ private struct EarCapsuleBackground: ViewModifier {
 struct IslandTabCapsule: View {
     let model: AppState
     @Namespace private var selection
+    @Environment(\.islandReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
@@ -94,7 +95,7 @@ struct IslandTabCapsule: View {
                 let isSelected = model.activeTab == tab
                 Button {
                     guard model.activeTab != tab else { return }
-                    withAnimation(IslandDesignTokens.spring) { model.activeTab = tab }
+                    withAnimation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring) { model.activeTab = tab }
                 } label: {
                     Image(systemName: tab.symbolName)
                         .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
@@ -115,7 +116,8 @@ struct IslandTabCapsule: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .islandControlGroup()
+        .islandControlGroup(spacing: 0)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring, value: model.activeTab)
         .modifier(EarCapsuleBackground())
     }
 }
@@ -267,14 +269,19 @@ private struct TabSelectionGlass: ViewModifier {
     let namespace: Namespace.ID
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    @ViewBuilder func body(content: Content) -> some View {
-        if selected {
-            if #available(macOS 26, *), !reduceTransparency {
-                content.glassEffect(in: .capsule)
-                    .glassEffectID("tab-selection", in: namespace)
-            } else {
-                content.background(Capsule().fill(IslandDesignTokens.selectedFill))
+    func body(content: Content) -> some View {
+        content.background {
+            if selected {
+                if #available(macOS 26, *), !reduceTransparency {
+                    Capsule().fill(.clear)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                        .glassEffectID("tab-selection", in: namespace)
+                        .glassEffectTransition(.matchedGeometry)
+                } else {
+                    Capsule().fill(IslandDesignTokens.selectedFill)
+                        .matchedGeometryEffect(id: "tab-selection", in: namespace)
+                }
             }
-        } else { content }
+        }
     }
 }

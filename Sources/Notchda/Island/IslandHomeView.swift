@@ -63,6 +63,7 @@ struct CalendarSpotlightView: View {
             navButton(symbol: "chevron.right", help: "다음 주") { calendar.moveWeek(by: 1) }
         }
         .frame(height: 28)
+        .islandControlGroup(spacing: 4)
     }
 
     private func navButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -265,7 +266,7 @@ struct HomeTimerBarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .islandControlGroup()
+            .islandControlGroup(spacing: 6)
         }
         .padding(IslandDesignTokens.spacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

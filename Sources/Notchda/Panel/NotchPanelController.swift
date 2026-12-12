@@ -229,7 +229,8 @@ struct TabSwipeTracker {
 
 final class NotchPanel: NSPanel {
     var keyInputAllowed = false
-    override var canBecomeKey: Bool { keyInputAllowed }
+    weak var model: AppState?
+    override var canBecomeKey: Bool { keyInputAllowed && model?.presentation == .expanded }
     override var canBecomeMain: Bool { false }
 }
 
@@ -320,6 +321,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func configurePanel() {
+        panel.model = model
         let hostingView = FirstMouseHostingView(rootView: IslandRootView(model: model))
         hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: panel.contentLayoutRect.size)
@@ -330,7 +332,7 @@ final class NotchPanelController: NSObject {
         hostingView.containsInteractivePoint = { [weak self, weak hostingView] point in
             guard let self, let hostingView else { return false }
             let screenPoint = self.panel.convertPoint(toScreen: hostingView.convert(point, to: nil))
-            return self.activeShellScreenRect().contains(screenPoint)
+            return self.shellContains(screenPoint)
         }
         panel.contentView = hostingView
         panel.backgroundColor = .clear
@@ -368,6 +370,7 @@ final class NotchPanelController: NSObject {
             guard let self else { return }
             let presentation = input.presentation
             self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.firstResponder is NSTextView, timerEditing: self.model.timer.isEditingTimeText, keyboardNavigation: self.model.keyboardNavigation)
+            if presentation == .collapsed { self.panel.keyInputAllowed = false }
             if presentation == .collapsed, self.panel.isKeyWindow {
                 self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
@@ -601,7 +604,7 @@ final class NotchPanelController: NSObject {
 
     private func handleGlobalClick(at point: NSPoint) {
         if model.presentation == .collapsed,
-           activeShellScreenRect().contains(point),
+           shellContains(point),
            model.timer.isActive {
             model.openTimerControls()
             return
@@ -609,11 +612,11 @@ final class NotchPanelController: NSObject {
 
         if model.settings.screenPolicy == .activeDisplay,
            model.presentation == .collapsed,
-           !activeShellScreenRect().contains(point) {
+           !shellContains(point) {
             refreshTargetScreen(animated: true)
         }
 
-        guard model.presentation == .expanded, !activeShellScreenRect().contains(point) else { return }
+        guard model.presentation == .expanded, !shellContains(point) else { return }
         model.keyboardNavigation = false
         if model.timer.isEditingTimeText {
             model.timer.cancelTimeTextEditing()
@@ -753,10 +756,14 @@ final class NotchPanelController: NSObject {
         model.geometry.panelFrame(for: model.presentation, activity: model.collapsedActivity, activeTab: model.activeTab)
     }
 
+    private func shellContains(_ point: NSPoint) -> Bool {
+        PanelHitRegion.contains(point, frame: activeShellScreenRect(), physicalNotch: model.geometry.hasPhysicalNotch,
+            expanded: model.presentation.usesExpandedLayout)
+    }
+
     private func updatePointerRouting() {
         let point = NSEvent.mouseLocation
-        let shell = activeShellScreenRect()
-        let inside = shell.contains(point)
+        let inside = shellContains(point)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
         if pointerInsideShell != inside {
             pointerInsideShell = inside
@@ -777,5 +784,15 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 nonisolated enum PanelKeyPolicy {
     static func allows(textInput: Bool, timerEditing: Bool, keyboardNavigation: Bool) -> Bool {
         textInput || timerEditing || keyboardNavigation
+    }
+}
+
+nonisolated enum PanelHitRegion {
+    static func contains(_ point: NSPoint, frame: NSRect, physicalNotch: Bool, expanded: Bool) -> Bool {
+        guard frame.contains(point) else { return false }
+        if !expanded { return true }
+        let local = CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y)
+        return IslandShape(hasPhysicalNotch: physicalNotch, expansion: 1)
+            .path(in: CGRect(origin: .zero, size: frame.size)).contains(local)
     }
 }

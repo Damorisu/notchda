@@ -493,7 +493,7 @@ struct MediaView: View {
                             model.hardware.showsAudioDevices = true
                         }
                     }
-                    .islandControlGroup()
+                    .islandControlGroup(spacing: 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -827,8 +827,8 @@ struct MediaControlButton: View {
             Image(systemName: symbol)
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
-                .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .foregroundStyle(controlForeground(prominent: prominent))
+                .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Circle())
         }
         .buttonStyle(IslandInteractionButtonStyle())

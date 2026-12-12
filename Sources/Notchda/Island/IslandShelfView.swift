@@ -265,7 +265,7 @@ struct ClipboardShelfView: View {
         .padding(.leading, 11)
         .padding(.trailing, 9)
         .frame(height: Self.searchHeight)
-        .islandControlGlass(Capsule(), fill: IslandDesignTokens.cardFill)
+        .islandControlGlass(Capsule(), fill: IslandDesignTokens.cardFill, interactive: false)
         .overlay(Capsule().strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth))
     }
 
@@ -348,6 +348,7 @@ struct ClipboardShelfView: View {
                     model.pasteClipboardItem(item)
                 }
             }
+            .islandControlGroup(spacing: 6)
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
