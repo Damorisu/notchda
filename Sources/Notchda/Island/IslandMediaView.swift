@@ -356,7 +356,7 @@ struct MediaView: View {
     var body: some View {
         let transitionAllowed = !settings.reduceMotion
             && !systemReduceMotion
-            && model.presentation == .expanded
+            && model.presentation == .expanded && model.activeTab == .media
 
         GeometryReader { proxy in
             ZStack(alignment: .topTrailing) {

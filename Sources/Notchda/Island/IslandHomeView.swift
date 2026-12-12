@@ -237,6 +237,7 @@ struct HomeTabCardView: View {
 }
 
 struct HomeTimerBarView: View {
+    @Environment(\.islandTabActive) private var tabActive
     let timer: TimerService
     @FocusState private var isTimeFieldFocused: Bool
 
@@ -275,6 +276,12 @@ struct HomeTimerBarView: View {
                 ? IslandDesignTokens.urgentTint.opacity(0.48)
                 : IslandDesignTokens.hairline
         )
+        .onChange(of: tabActive) { _, active in
+            if !active {
+                if timer.isDraggingDial { timer.endDialInteraction(commit: false) }
+                if timer.isEditingTimeText { timer.cancelTimeTextEditing() }
+            }
+        }
         .onDisappear {
             // A lingering edit or drag would keep blocking auto-collapse.
             if timer.isDraggingDial { timer.endDialInteraction(commit: false) }

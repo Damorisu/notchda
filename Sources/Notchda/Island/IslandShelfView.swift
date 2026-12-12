@@ -53,13 +53,14 @@ struct ShelfTabView: View {
     }
 
     private struct ShelfDropInteraction: ViewModifier {
+        @Environment(\.islandTabActive) private var tabActive
         @Environment(\.auditImageRendering) private var auditImageRendering
         @Binding var targeted: Bool
         let model: AppState
         let receive: ([NSItemProvider]) -> Void
 
         func body(content: Content) -> some View {
-            if auditImageRendering || model.isReadmeDemo {
+            if auditImageRendering || model.isReadmeDemo || !tabActive {
                 content
             } else {
                 content.onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
@@ -185,7 +186,8 @@ struct ShelfTabView: View {
 }
 
 struct ClipboardShelfView: View {
-    @Environment(\.auditImageRendering) private var auditImageRendering
+    @Environment(\.islandTabActive) private var tabActive
+        @Environment(\.auditImageRendering) private var auditImageRendering
     let model: AppState
     @Bindable var clipboard: ClipboardService
     let settings: AppSettings

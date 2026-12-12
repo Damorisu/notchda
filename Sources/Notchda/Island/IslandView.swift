@@ -455,12 +455,15 @@ struct ExpandedIslandView: View, Equatable {
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
             ZStack(alignment: .top) {
-                StableTabContent(model: model, tab: model.activeTab)
-                    .equatable()
-                    .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
-                    .id(model.activeTab)
-                    .transition(reduceMotion ? .opacity : IslandDesignTokens.contentTransition)
-                    .environment(\.islandTabActive, model.presentation.usesExpandedLayout)
+                ForEach(IslandExpandedTab.allCases, id: \.self) { tab in
+                    StableTabContent(model: model, tab: tab)
+                        .equatable()
+                        .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
+                        .modifier(RetainedIslandContent(visible: tab == model.activeTab,
+                            interactive: tab == model.activeTab && model.presentation.usesExpandedLayout,
+                            animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring,
+                            rise: reduceMotion ? 0 : IslandDesignTokens.contentRise))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .top)
             .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
@@ -472,6 +475,46 @@ struct ExpandedIslandView: View, Equatable {
         if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }
     }
 
+}
+
+/// Retain layout and local state while matching asymmetric insertion/removal motion.
+struct RetainedIslandContent: ViewModifier {
+    let visible: Bool
+    let interactive: Bool
+    let animation: Animation
+    var rise: CGFloat = 0
+    @State private var opacity: Double
+    @State private var offset: CGFloat
+
+    init(visible: Bool, interactive: Bool, animation: Animation, rise: CGFloat = 0) {
+        self.visible = visible
+        self.interactive = interactive
+        self.animation = animation
+        self.rise = rise
+        _opacity = State(initialValue: visible ? 1 : 0)
+        _offset = State(initialValue: visible ? 0 : rise)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(opacity)
+            .offset(y: offset)
+            .allowsHitTesting(interactive)
+            .disabled(!interactive)
+            .accessibilityHidden(!interactive)
+            .environment(\.islandTabActive, interactive)
+            .onChange(of: visible) { _, shown in
+                withAnimation(animation, completionCriteria: .removed) {
+                    opacity = shown ? 1 : 0
+                    if shown { offset = 0 }
+                } completion: {
+                    guard !visible else { return }
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) { offset = rise }
+                }
+            }
+    }
 }
 
 private struct StableTabContent: View, Equatable {
