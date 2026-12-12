@@ -355,6 +355,7 @@ final class NotchPanelController: NSObject {
 
     /// Explicit teardown; the controller otherwise lives for the whole process.
     func shutdown() {
+        model.resetTransientInteractions()
         pointerTimer?.invalidate()
         panel.orderOut(nil)
         panel.close()

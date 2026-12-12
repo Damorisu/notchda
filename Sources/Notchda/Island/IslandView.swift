@@ -237,7 +237,6 @@ struct IslandRootView: View {
                 content
             } else {
                 content
-                    .onDisappear { model.resetTransientInteractions() }
                     .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
                     .contextMenu {
                         Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
