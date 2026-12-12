@@ -17,6 +17,7 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
     @State private var incoming: Selection?
     @State private var latest: Selection
     @State private var moving = false
+    @State private var preparationRevision = 0
 
     init(selection: Selection, animation: Animation, rise: CGFloat = 0,
          interactive: Bool = true, animate: Bool = true,
@@ -50,6 +51,14 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
                     .environment(\.islandTabActive, interactive && visible)
                     .onAppear {
                         if entering { start(item) }
+                        else if animate, incoming == nil { didStart(item) }
+                    }
+                    .background {
+                        if !animate {
+                            ContentLayoutCommit(selection: item) {
+                                if incoming == nil, displayed == item, selection == item { didStart(item) }
+                            }
+                        }
                     }
             }
         }
@@ -66,20 +75,32 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
     }
 
     private func prepare(_ next: Selection) {
+        if !animate {
+            guard next != displayed || incoming != nil else { return }
+            // Hidden content needs no crossfade or appearance-driven staging.
+            // Its layout probe acknowledges the newly mounted tree before reveal.
+            withoutAnimation {
+                preparationRevision += 1
+                displayed = next
+                incoming = nil
+                moving = false
+            }
+            return
+        }
         guard incoming == nil, next != displayed else { return }
         withoutAnimation { incoming = next }
     }
 
     private func start(_ next: Selection) {
+        let revision = preparationRevision
         // onAppear occurs in the mount pass. Yield so this pass commits before motion.
         DispatchQueue.main.async {
-            guard incoming == next, !moving else { return }
+            guard preparationRevision == revision, incoming == next, !moving else { return }
             if !animate {
                 withoutAnimation {
                     displayed = next
                     incoming = nil
                     moving = false
-                    didStart(next)
                 }
                 DispatchQueue.main.async { prepare(latest) }
                 return
@@ -90,6 +111,7 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
                 moving = true
                 didStart(next)
             } completion: {
+                guard preparationRevision == revision else { return }
                 withoutAnimation {
                     displayed = next
                     incoming = nil
@@ -104,4 +126,37 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
 /// The audit installs a one-shot observer at the actual animation boundary.
 enum PreparedMotionSignal {
     static var animationWillStart: (() -> Void)?
+}
+
+/// A one-shot fence for each mounted selection, including content clipped while collapsed.
+/// Force the hosting tree's layout before reporting readiness; opacity/onAppear alone
+/// do not guarantee that AppKit-backed controls have finished their layout pass.
+private struct ContentLayoutCommit<Selection: Hashable>: NSViewRepresentable {
+    let selection: Selection
+    let ready: () -> Void
+    final class Coordinator {
+        var selection: Selection?
+        var revision = 0
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> NSView { Marker() }
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.revision += 1 }
+    func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
+        guard coordinator.selection != selection else { return }
+        coordinator.selection = selection
+        coordinator.revision += 1
+        let revision = coordinator.revision
+        DispatchQueue.main.async { [weak view] in
+            guard let view, coordinator.revision == revision else { return }
+            var root = view
+            while let parent = root.superview { root = parent }
+            root.layoutSubtreeIfNeeded()
+            guard coordinator.revision == revision else { return }
+            ready()
+        }
+    }
 }

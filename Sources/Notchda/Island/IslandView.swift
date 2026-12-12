@@ -475,7 +475,6 @@ struct ExpandedIslandView: View, Equatable {
         .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.presentedTab)
         .onAppear {
             model.contentPreparationAvailable = true
-            model.contentPrepared(for: model.activeTab)
         }
     }
     private func reportBodyChanges() {

@@ -478,7 +478,9 @@ final class AppState {
         } completion: { [weak self] in
             guard let self, self.presentationRevision == revision,
                   next == .collapsed, self.presentation == .collapsed else { return }
-            self.updateDefaultTabOnExpand()
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { self.updateDefaultTabOnExpand() }
         }
     }
 
