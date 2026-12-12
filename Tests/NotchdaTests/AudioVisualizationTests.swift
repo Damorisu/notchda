@@ -85,6 +85,19 @@ import Testing
             view.stop()
         }
     }
+    @Test func expandedGraphsFitAndStayStoppedUnderReduceMotion() {
+        for style in AudioVisualizationStyle.allCases {
+            let view = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 56))
+            view.configure(playing: true, visible: true, count: 14, color: .cyan, glow: 2,
+                           reduceMotion: true, style: style, seed: 17)
+            view.layoutSubtreeIfNeeded()
+            #expect(!view.renderedBounds.isEmpty)
+            #expect(view.bounds.contains(view.renderedBounds))
+            #expect(view.animatedBarCount == 0)
+            #expect(view.renderedFrameCount == 0)
+            view.stop()
+        }
+    }
     @Test func graphNeverCrossesTheNotchDuringReveal() {
         for notchWidth in [185.0, 192.0] {
             let geometry = NotchGeometry(screenFrame: .zero, hasPhysicalNotch: true,
@@ -125,6 +138,10 @@ import Testing
             #expect(model.settings.visualizationStyle == AudioVisualizationStyle.allCases[index / 2])
             #expect(!model.settings.reactsToAudio)
             #expect(model.presentation.usesExpandedLayout == (index % 2 == 1))
+        }
+        for (index, event) in events.dropFirst().enumerated() where index % 2 == 1 {
+            let next = index + 2 < events.count ? events[index + 2].time : ReadmeDemoScene.viz.duration
+            #expect(next - event.time >= 3)
         }
         #expect(ReadmeDemo.validArguments(["Notchda", "--readme-demo", "viz", "--no-backdrop"]))
     }

@@ -19,7 +19,7 @@ private struct NativeAudioWaveformView: NSViewRepresentable {
                        color: NSColor(source.tint), glow: source.glowRadius,
                        reduceMotion: source.reduceMotion || systemReduceMotion,
                        style: source.style, seed: source.trackSeed, bundle: source.bundleID,
-                       capture: source.reactsToAudio)
+                       capture: source.reactsToAudio, palette: source.palette)
     }
     static func dismantleNSView(_ view: WaveformLayerView, coordinator: ()) { view.stop() }
 }
@@ -28,6 +28,19 @@ final class WaveformLayerView: NSView {
     private let gradient = CAGradientLayer()
     private let shape = CAShapeLayer()
     private let caps = CAShapeLayer()
+    private let unlit = CAShapeLayer()
+    private let bassGlow = CAShapeLayer()
+    private var gridSize = CGSize.zero
+    private let reflection = CAShapeLayer()
+    private let ribbons = [CAShapeLayer(), CAShapeLayer()]
+    private let edgeFade = CAGradientLayer()
+    private var columns = 6
+    private var phase: Double = 0
+    private var glow: CGFloat = 0
+    private var tint = NSColor.white
+    private var albumColors: [NSColor] = []
+    private(set) var renderedFrameCount = 0
+    private(set) static var totalRenderedFrameCount = 0
     private var displayLink: CADisplayLink?
     private var capture: AnyObject?
     private var captureFailed = false
@@ -44,7 +57,10 @@ final class WaveformLayerView: NSView {
     private var wantsCapture = false
     private var observers: [Task<Void, Never>] = []
     private var windowObserver: Task<Void, Never>?
-    var animatedBarCount: Int { displayLink == nil ? 0 : 6 }
+    var motionStatus: String {
+        "playing=\(playing),visible=\(visible),window=\(window?.isVisible == true),hidden=\(isHiddenOrHasHiddenAncestor),occluded=\(window?.occlusionState.contains(.visible) != true),reduceMotion=\(reduced),sleeping=\(sleeping),lowPower=\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
+    }
+    var animatedBarCount: Int { displayLink == nil ? 0 : columns }
     var renderedBounds: CGRect { shape.path?.boundingBoxOfPath ?? .null }
 
     override init(frame: NSRect) {
@@ -53,7 +69,19 @@ final class WaveformLayerView: NSView {
         gradient.mask = shape
         gradient.startPoint = CGPoint(x: 0, y: 0)
         gradient.endPoint = CGPoint(x: 1, y: 1)
+        bassGlow.shadowRadius = 3
+        bassGlow.shadowOpacity = 0.2
+        bassGlow.shadowOffset = .zero
+        layer?.addSublayer(bassGlow)
+        layer?.addSublayer(unlit)
+        layer?.addSublayer(reflection)
         layer?.addSublayer(gradient)
+        ribbons.forEach { layer?.addSublayer($0) }
+        edgeFade.colors = [NSColor.clear.cgColor, NSColor.white.cgColor, NSColor.white.cgColor, NSColor.clear.cgColor]
+        edgeFade.locations = [0, 0.08, 0.92, 1]
+        edgeFade.startPoint = CGPoint(x: 0, y: 0.5)
+        edgeFade.endPoint = CGPoint(x: 1, y: 0.5)
+        layer?.mask = edgeFade
         caps.fillColor = NSColor.white.cgColor
         layer?.addSublayer(caps)
         let workspace = NSWorkspace.shared.notificationCenter
@@ -71,14 +99,19 @@ final class WaveformLayerView: NSView {
         windowObserver?.cancel()
         windowObserver = window.map { observeNotifications(NSWindow.didChangeOcclusionStateNotification, object: $0) { [weak self] in self?.updateMotion() } }
         updateMotion()
+        // Attachment can precede window visibility. Retry after AppKit commits it.
+        DispatchQueue.main.async { [weak self] in self?.updateMotion() }
     }
     override func viewDidHide() { super.viewDidHide(); updateMotion() }
     override func viewDidUnhide() { super.viewDidUnhide(); updateMotion() }
-    override func layout() { super.layout(); render() }
+    override func layout() { super.layout(); updateMotion(); render() }
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties(); updateMotion()
+    }
 
     func configure(playing: Bool, visible: Bool, count: Int, color: NSColor, glow: CGFloat,
                    reduceMotion: Bool, style: AudioVisualizationStyle = .mirrorPeak,
-                   seed: UInt64 = 0, bundle: String = "", capture: Bool = false) {
+                   seed: UInt64 = 0, bundle: String = "", capture: Bool = false, palette: NotchOklabPalette? = nil) {
         if !hasConfigured || self.seed != seed {
             dynamics = VisualizationDynamics()
             dynamics.advance(SyntheticBands.values(time: 0.27, seed: seed))
@@ -87,10 +120,23 @@ final class WaveformLayerView: NSView {
         if self.seed != seed || self.bundle != bundle || wantsCapture != capture {
             stopCapture(); captureFailed = false; silence = AudioSilenceFallback()
         }
+        columns = count >= 12 ? 14 : 6
+        self.tint = color; self.glow = glow
         self.playing = playing; self.visible = visible; reduced = reduceMotion
         self.style = style; self.seed = seed; self.bundle = bundle; wantsCapture = capture
-        gradient.colors = [color.blended(withFraction: 0.38, of: .white)!.cgColor, color.cgColor,
-                           color.blended(withFraction: 0.22, of: .black)!.cgColor]
+        albumColors = palette.map { palette in
+            [palette.primary, palette.secondary, palette.tertiary].map { value in
+                let rgb = value.toLinearRGB()
+                func encode(_ value: Double) -> Double {
+                    value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055
+                }
+                return NSColor(srgbRed: encode(rgb.red), green: encode(rgb.green), blue: encode(rgb.blue), alpha: 1)
+            }
+        } ?? []
+        gradient.colors = albumColors.isEmpty ? [color.blended(withFraction: 0.38, of: .white)!.cgColor, color.cgColor,
+                           color.blended(withFraction: 0.22, of: .black)!.cgColor] : albumColors.map(\.cgColor)
+        bassGlow.fillColor = color.withAlphaComponent(0.12).cgColor
+        bassGlow.shadowColor = color.cgColor
         updateMotion(); render()
     }
     func stop() {
@@ -132,6 +178,9 @@ final class WaveformLayerView: NSView {
             if silence.update(bands: live, dt: 1 / 30) { stopCapture(); captureFailed = true }
             else if (live.max() ?? 0) >= 0.008 { bands = live }
         }
+        phase += 1 / 30
+        renderedFrameCount += 1
+        Self.totalRenderedFrameCount += 1
         dynamics.advance(bands)
         MediaBassPulseBus.publish(seed: seed, bass: dynamics.levels[0])
         render()
@@ -139,46 +188,96 @@ final class WaveformLayerView: NSView {
     private func render() {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let path = CGMutablePath(), peakPath = CGMutablePath()
-        let width = bounds.width / 6
+        let offPath = CGMutablePath(), reflected = CGMutablePath()
+        let rebuildGrid = unlit.path == nil || gridSize != bounds.size
+        let large = columns == 14
+        let width = bounds.width / CGFloat(columns)
         let height = bounds.height * 0.92
+        func level(_ values: [Double], _ index: Int) -> Double {
+            let position = Double(index) * 5 / Double(columns - 1)
+            let lower = Int(position), upper = min(5, lower + 1)
+            return values[lower] + (values[upper] - values[lower]) * (position - Double(lower))
+        }
         switch style {
         case .mirrorPeak:
-            for i in 0..<6 {
-                let amplitude = max(0.12, dynamics.levels[i]) * height / 2
+            let baseline = large ? bounds.height * 0.30 : bounds.midY
+            for i in 0..<columns {
+                let amplitude = max(0.12, level(dynamics.levels, i)) * height * (large ? 0.67 : 0.5)
                 let x = CGFloat(i) * width + 0.6
-                path.addRoundedRect(in: CGRect(x: x, y: bounds.midY - amplitude, width: max(1, width - 1.2), height: amplitude * 2), cornerWidth: 0.8, cornerHeight: 0.8)
-                let peak = max(0.12, dynamics.peaks[i]) * height / 2
-                for sign in [-1.0, 1.0] {
-                    peakPath.addRect(CGRect(x: x, y: bounds.midY + sign * peak - 0.4, width: max(1, width - 1.2), height: 0.8))
-                }
+                let barWidth = max(1, width - (large ? 3 : 1.2))
+                path.addRoundedRect(in: CGRect(x: x, y: large ? baseline : baseline - amplitude, width: barWidth, height: large ? amplitude : amplitude * 2), cornerWidth: 1, cornerHeight: 1)
+                if large { reflected.addRect(CGRect(x: x, y: max(0, baseline - amplitude * 0.35), width: barWidth, height: amplitude * 0.35)) }
+                let peak = max(0.12, level(dynamics.peaks, i)) * height * (large ? 0.67 : 0.5)
+                peakPath.addRect(CGRect(x: x, y: min(bounds.height - 1, baseline + peak), width: barWidth, height: 0.8))
+                if !large { peakPath.addRect(CGRect(x: x, y: baseline - peak, width: barWidth, height: 0.8)) }
             }
         case .dotMatrix:
-            let cellWidth = bounds.width / 5, cellHeight = bounds.height / 6
-            for x in 0..<5 {
-                let lit = max(1, Int(ceil(dynamics.levels[x] * 6)))
-                for y in 0..<lit {
-                    path.addRoundedRect(in: CGRect(x: CGFloat(x) * cellWidth + 0.5, y: CGFloat(y) * cellHeight + 0.4, width: cellWidth - 1, height: cellHeight - 0.8), cornerWidth: 0.4, cornerHeight: 0.4)
+            let rows = large ? 8 : 6
+            let dotColumns = large ? 14 : 5
+            let cellWidth = bounds.width / CGFloat(dotColumns)
+            let cellHeight = bounds.height / CGFloat(rows)
+            for x in 0..<dotColumns {
+                let lit = max(1, Int(ceil(level(dynamics.levels, x) * Double(rows))))
+                let peak = min(rows - 1, max(0, Int(level(dynamics.peaks, x) * Double(rows))))
+                for y in 0..<rows {
+                    let rect = CGRect(x: CGFloat(x) * cellWidth + 0.5, y: CGFloat(y) * cellHeight + 0.4, width: cellWidth - 1, height: cellHeight - 0.8)
+                    if rebuildGrid { offPath.addRoundedRect(in: rect, cornerWidth: 0.6, cornerHeight: 0.6) }
+                    if y < lit {
+                        if large { path.addRect(rect) }
+                        else { path.addRoundedRect(in: rect, cornerWidth: 0.6, cornerHeight: 0.6) }
+                    }
+                    if y == peak {
+                        if large { peakPath.addRect(rect) }
+                        else { peakPath.addRoundedRect(in: rect, cornerWidth: 0.6, cornerHeight: 0.6) }
+                    }
                 }
             }
         case .jellyWave:
-            let points = (0..<6).map { CGPoint(x: CGFloat($0) * bounds.width / 5, y: bounds.midY + max(0.1, dynamics.levels[$0]) * height / 2) }
-            path.move(to: points[0])
-            for i in 1..<6 {
-                let previous = points[i - 1], current = points[i], mid = (previous.x + current.x) / 2
-                path.addCurve(to: current, control1: CGPoint(x: mid, y: previous.y), control2: CGPoint(x: mid, y: current.y))
-            }
-            for i in stride(from: 5, through: 0, by: -1) {
-                let current = CGPoint(x: points[i].x, y: bounds.height - points[i].y)
-                if i == 5 { path.addLine(to: current) }
-                else {
-                    let previous = CGPoint(x: points[i + 1].x, y: bounds.height - points[i + 1].y), mid = (previous.x + current.x) / 2
-                    path.addCurve(to: current, control1: CGPoint(x: mid, y: previous.y), control2: CGPoint(x: mid, y: current.y))
+            break
+        }
+        func ribbon(_ index: Int) -> CGPath {
+            let result = CGMutablePath()
+            let steps = 24
+            for side in [1.0, -1.0] {
+                let indices = side > 0 ? Array(0...steps) : Array((0...steps).reversed())
+                for i in indices {
+                    let x = Double(i) / Double(steps)
+                    let envelope = sin(x * .pi)
+                    let wave = sin(x * .pi * 3 + phase * 2.4 + Double(index) * 1.9)
+                    let center = bounds.midY + envelope * wave * height * 0.19
+                    let thickness = height * (0.07 + dynamics.levels[index * 2] * 0.17) * (0.3 + 0.7 * envelope)
+                    let point = CGPoint(x: x * bounds.width, y: center + side * thickness)
+                    if i == 0 && side > 0 { result.move(to: point) } else { result.addLine(to: point) }
                 }
             }
-            path.closeSubpath()
+            result.closeSubpath()
+            return result
         }
+        if style == .jellyWave { path.addPath(ribbon(0)) }
         CATransaction.begin(); CATransaction.setDisableActions(true)
+        edgeFade.frame = bounds
         gradient.frame = bounds; shape.frame = bounds; shape.path = path
+        gradient.opacity = style == .jellyWave ? 0.55 : 1
+        unlit.frame = bounds
+        if style == .dotMatrix && rebuildGrid { unlit.path = offPath; gridSize = bounds.size }
+        unlit.isHidden = style != .dotMatrix
+        unlit.fillColor = tint.withAlphaComponent(0.065).cgColor
+        reflection.frame = bounds; reflection.path = reflected
+        reflection.fillColor = tint.withAlphaComponent(0.16).cgColor
+        for (index, layer) in ribbons.enumerated() {
+            layer.frame = bounds
+            layer.path = style == .jellyWave ? ribbon(index + 1) : nil
+            let ribbonColor = albumColors.isEmpty ? tint : albumColors[index + 1]
+            layer.fillColor = ribbonColor.withAlphaComponent(0.32).cgColor
+            layer.compositingFilter = "screenBlendMode"
+        }
+        if bassGlow.frame != bounds {
+            bassGlow.frame = bounds
+            let halo = CGPath(ellipseIn: bounds.insetBy(dx: 4, dy: 4), transform: nil)
+            bassGlow.path = halo
+            bassGlow.shadowPath = halo
+        }
+        bassGlow.opacity = glow > 0 ? Float(0.08 + dynamics.levels[0] * 0.10) : 0
         caps.frame = bounds; caps.path = peakPath
         CATransaction.commit()
     }
@@ -196,6 +295,7 @@ struct AudioWaveformView: View {
     var trackSeed: UInt64 = 0
     var bundleID = ""
     var reactsToAudio = false
+    var palette: NotchOklabPalette? = nil
     var body: some View {
         let native = NativeAudioWaveformView(source: self)
         if auditImageRendering { AuditNativeSnapshot(content: native) } else { native }

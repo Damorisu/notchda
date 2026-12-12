@@ -6,7 +6,7 @@ nonisolated enum ReadmeDemoScene: String, CaseIterable {
 
     var duration: TimeInterval {
         switch self {
-        case .viz: 15
+        case .viz: 12
         case .media: 10
         case .volume: 8
         case .tabs: 7
@@ -132,7 +132,7 @@ enum ReadmeDemo {
         case .viz:
             for (index, style) in AudioVisualizationStyle.allCases.enumerated() {
                 for expanded in [false, true] {
-                    add(Double(index) * 5 + (expanded ? 2.5 : 0), "\(style.title); \(expanded ? "media" : "ear")") {
+                    add(Double(index) * 4 + (expanded ? 0.7 : 0), "\(style.title); \(expanded ? "media" : "ear")") {
                         $0.settings.visualizationStyle = style
                         $0.settings.reactsToAudio = false
                         $0.setAnimationPreviewExpanded(expanded)
@@ -195,7 +195,7 @@ enum ReadmeDemo {
     }
 
     static func printTimeline(scene: ReadmeDemoScene, backdrop: Bool = true) {
-        let presentation = scene == .viz ? "each style: ear 2.5s, media 2.5s"
+        let presentation = scene == .viz ? "each style: ear 0.7s, media 3.3s"
             : scene == .media ? "collapsed until 1.50s; pinned after expansion" : "expanded throughout"
         let background = backdrop ? "backdrop above menu bar, below panel" : "desktop; no backdrop"
         print("\(scene.rawValue): \(scene.duration)s; \(presentation); \(background)")

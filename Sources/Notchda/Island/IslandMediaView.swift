@@ -450,7 +450,8 @@ struct MediaView: View {
                 .blur(radius: 0.65 * transportResponse)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    expandedMetadata(metadataTrack ?? track, accent: controlAccent.color)
+                    expandedMetadata(metadataTrack ?? track)
+                        .padding(.trailing, 172)
                         .blur(radius: metadataBlur)
                         .opacity(metadataOpacity)
                         .offset(y: metadataOffset)
@@ -508,6 +509,9 @@ struct MediaView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: Self.artworkSize)
+                .overlay(alignment: .topTrailing) {
+                    visualization(track, accent: controlAccent.color)
+                }
             }
 
             Spacer(minLength: 0)
@@ -568,46 +572,51 @@ struct MediaView: View {
             .opacity(appearance.opacity)
     }
 
-    private func expandedMetadata(_ track: NowPlayingTrack, accent: Color) -> some View {
+    private func visualization(_ track: NowPlayingTrack, accent: Color) -> some View {
+        Button {
+            settings.visualizationStyle = settings.visualizationStyle.next
+            styleLabelGeneration += 1
+            let generation = styleLabelGeneration
+            showsStyleLabel = true
+            runAfter(1) { if generation == styleLabelGeneration { showsStyleLabel = false } }
+        } label: {
+            AudioWaveformView(
+                isPlaying: track.isPlaying && media.isPlaying,
+                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && contentRevealProgress > 0.05,
+                barCount: 14, tint: accent, glowRadius: 2,
+                reduceMotion: settings.reduceMotion, style: settings.visualizationStyle,
+                trackSeed: SyntheticBands.seed(track.transitionIdentifier),
+                bundleID: track.bundleIdentifier, reactsToAudio: settings.reactsToAudio,
+                palette: NotchOklabPaletteCache.shared.palette(
+                    for: track.artworkIdentifier ?? track.transitionIdentifier,
+                    accent: track.accent, artwork: track.artwork
+                )
+            )
+            .frame(width: 160, height: 56)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if showsStyleLabel {
+                    Text(settings.visualizationStyle.title)
+                        .font(.system(size: 10)).fixedSize()
+                        .padding(4).background(.black.opacity(0.75), in: Capsule())
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("음향 그래프")
+        .accessibilityValue(settings.visualizationStyle.title)
+        .accessibilityHint("클릭하거나 스페이스 키를 눌러 스타일 변경")
+        .help("음향 그래프 스타일 변경: \(settings.visualizationStyle.title)")
+    }
+
+    private func expandedMetadata(_ track: NowPlayingTrack) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Text(track.title)
                     .font(.system(size: IslandDesignTokens.titleSize, weight: .semibold))
                     .foregroundStyle(IslandDesignTokens.primaryText)
                     .lineLimit(1)
-
-                AudioWaveformView(
-                    isPlaying: track.isPlaying && media.isPlaying,
-                    isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && contentRevealProgress > 0.05,
-                    barCount: 4,
-                    tint: accent,
-                    glowRadius: 0,
-                    reduceMotion: settings.reduceMotion,
-                    style: settings.visualizationStyle,
-                    trackSeed: SyntheticBands.seed(track.transitionIdentifier),
-                    bundleID: track.bundleIdentifier,
-                    reactsToAudio: settings.reactsToAudio
-                )
-                .frame(width: 24, height: 16)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    settings.visualizationStyle = settings.visualizationStyle.next
-                    styleLabelGeneration += 1
-                    let generation = styleLabelGeneration
-                    showsStyleLabel = true
-                    runAfter(0.8) { if generation == styleLabelGeneration { showsStyleLabel = false } }
-                }
-                .overlay(alignment: .bottom) {
-                    if showsStyleLabel {
-                        Text(settings.visualizationStyle.title)
-                            .font(.system(size: 9)).fixedSize()
-                            .padding(4).background(.black.opacity(0.8), in: Capsule())
-                            .offset(y: 22).allowsHitTesting(false)
-                    }
-                }
-                .accessibilityLabel("음향 그래프: \(settings.visualizationStyle.title)")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { settings.visualizationStyle = settings.visualizationStyle.next }
             }
 
             Text(track.artist.isEmpty ? track.sourceName : track.artist)

@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let diagnostic = animationDemo || CommandLine.arguments.contains("--performance-check")
             if diagnostic {
                 model = ReadmeDemo.makeModel(scene: .media)
-                model.isReadmeDemo = false
+                model.isReadmeDemo = CommandLine.arguments.contains("--performance-check")
             } else {
                 model = AppState()
             }
