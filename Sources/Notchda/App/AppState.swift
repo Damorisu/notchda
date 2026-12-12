@@ -448,8 +448,10 @@ final class AppState {
     func contentPrepared(for tab: IslandExpandedTab) {
         presentedTab = tab
         if expansionPending, tab == activeTab {
-            expansionPending = false
-            DispatchQueue.main.async { [weak self] in self?.animatePresentation(.expanded) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.expansionPending else { return }
+                self.animatePresentation(.expanded)
+            }
         }
     }
 

@@ -68,10 +68,6 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
 
     private func prepare(_ next: Selection) {
         guard incoming == nil, next != displayed else { return }
-        guard animate else {
-            withoutAnimation { displayed = next; didStart(next) }
-            return
-        }
         withoutAnimation { incoming = next }
     }
 
@@ -79,6 +75,16 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
         // onAppear occurs in the mount pass. Yield so this pass commits before motion.
         DispatchQueue.main.async {
             guard incoming == next, !moving else { return }
+            if !animate {
+                withoutAnimation {
+                    displayed = next
+                    incoming = nil
+                    moving = false
+                    didStart(next)
+                }
+                DispatchQueue.main.async { prepare(latest) }
+                return
+            }
             TransitionRenderBudget.begin()
             PreparedMotionSignal.animationWillStart?()
             withAnimation(animation, completionCriteria: .removed) {
