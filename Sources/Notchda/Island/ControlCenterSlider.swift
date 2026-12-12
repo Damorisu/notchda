@@ -33,6 +33,7 @@ struct ControlCenterSlider: View {
     @State private var dragFraction: Double?
     @State private var hardwareInput = ContinuousControlInput()
     @State private var isHovered = false
+    @Environment(\.keyboardNavigation) private var keyboardNavigation
     @FocusState private var isKeyboardFocused: Bool
 
     private var isVertical: Bool { axis == .vertical }
@@ -138,8 +139,8 @@ struct ControlCenterSlider: View {
         .clipShape(shape)
         .overlay {
             shape.strokeBorder(
-                isKeyboardFocused ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.hairline,
-                lineWidth: isKeyboardFocused ? 1 : IslandDesignTokens.hairlineWidth
+                isKeyboardFocused && keyboardNavigation ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.hairline,
+                lineWidth: isKeyboardFocused && keyboardNavigation ? 1 : IslandDesignTokens.hairlineWidth
             )
         }
         .overlay(alignment: isVertical ? .top : .trailing) {

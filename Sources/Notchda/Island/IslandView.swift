@@ -94,7 +94,7 @@ struct IslandRootView: View {
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
                 // surface never adopts a future intrinsic width or height.
-                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion)
+                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.activeTab != .media)
 
                 if model.activeTab == .media && expansion > 0.001 {
                     MediaAmbientBackground(
@@ -111,12 +111,6 @@ struct IslandRootView: View {
                         }
                     }
                     .opacity(contentProgress)
-                }
-
-                if model.activeTab == .home && expansion > 0.001 {
-                    HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
-                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette, rainOverride: model.auditHomeRain)
-                        .opacity(contentProgress)
                 }
 
                 CollapsedView(
@@ -175,6 +169,7 @@ struct IslandRootView: View {
         .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
         .onHover(perform: model.hoverChanged)
         .environment(\.interactionPreview, model.interactionPreview)
+        .environment(\.keyboardNavigation, model.keyboardNavigation)
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
@@ -183,6 +178,7 @@ struct IslandRootView: View {
         .modifier(IslandNativeInteractions(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
+        .focusEffectDisabled()
         .environment(\.colorScheme, .dark)
     }
 

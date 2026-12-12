@@ -411,6 +411,7 @@ final class NotchPanelController: NSObject {
 
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
+            self?.model.keyboardNavigation = false
             self?.handleGlobalClick(at: NSEvent.mouseLocation)
             return event
         }
@@ -419,6 +420,7 @@ final class NotchPanelController: NSObject {
 
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.model.presentation == .expanded else { return event }
+            if event.keyCode == 48 { self.model.keyboardNavigation = true }
             if event.keyCode == 53 {
                 if self.model.timer.isEditingTimeText {
                     self.model.timer.cancelTimeTextEditing()
@@ -578,6 +580,11 @@ final class NotchPanelController: NSObject {
         }
 
         guard model.presentation == .expanded, !panel.frame.contains(point) else { return }
+        model.keyboardNavigation = false
+        if model.timer.isEditingTimeText {
+            model.timer.cancelTimeTextEditing()
+            panel.makeFirstResponder(nil)
+        }
         model.collapse()
     }
 

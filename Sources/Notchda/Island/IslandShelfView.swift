@@ -49,11 +49,6 @@ struct ShelfTabView: View {
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background {
-            ShelfContextBackground(clipboard: model.shelfSubMode == .clipboard,
-                                   targeted: isDropTargeted || model.auditDropTargeted,
-                                   reduceMotion: settings.reduceMotion)
-        }
         .modifier(ShelfDropInteraction(targeted: $isDropTargeted, model: model, receive: extractURLs))
     }
 
@@ -455,6 +450,7 @@ private struct ClipboardRowView: View {
         .onTapGesture(perform: onSelect)
         .modifier(IslandRowFeedback())
         .focusable()
+        .modifier(KeyboardFocusRing(shape: RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius)))
         .onKeyPress(.return) { onSelect(); return .handled }
         .accessibilityLabel(item.displayTitle)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -528,6 +524,7 @@ struct ShelfItemCardView: View {
         .onHover { isHovered = $0 }
         .modifier(IslandRowFeedback())
         .focusable()
+        .modifier(KeyboardFocusRing(shape: RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius)))
         .onKeyPress(.return) { onOpen(); return .handled }
         .accessibilityLabel(item.name)
         .accessibilityAction(named: "열기", onOpen)
