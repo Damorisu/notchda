@@ -172,7 +172,6 @@ private struct WeatherEarStatus: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(IslandInteractionButtonStyle())
-        .pointingHandCursor()
         .help(snapshot.isAvailable ? "\(snapshot.locationName) \(snapshot.conditionText)" : "날씨")
         .accessibilityLabel(snapshot.isAvailable
             ? "\(snapshot.locationName) 날씨 \(snapshot.temperature)도 \(snapshot.conditionText)"

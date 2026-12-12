@@ -7,16 +7,11 @@ import SwiftUI
 @Suite struct ControlSurfaceInteractionTests {
     @Test func internalScrollOwnershipSurvivesEdgesAndMomentum() {
         var route = PanelScrollOwnership()
-        let result1 = route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: true, modalContentOpen: false)
-        #expect(result1)
-        let result2 = route.yieldsToContent(phase: .changed, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false)
-        #expect(result2)
-        let result3 = route.yieldsToContent(phase: [], momentumPhase: .changed, pointerInScrollableContent: false, modalContentOpen: false)
-        #expect(result3)
-        let result4 = !route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false)
-        #expect(result4)
-        let result5 = route.yieldsToContent(phase: [], momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: true)
-        #expect(result5)
+        #expect(route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: true, modalContentOpen: false))
+        #expect(route.yieldsToContent(phase: .changed, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false))
+        #expect(route.yieldsToContent(phase: [], momentumPhase: .changed, pointerInScrollableContent: false, modalContentOpen: false))
+        #expect(!route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false))
+        #expect(route.yieldsToContent(phase: [], momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: true))
         let scroll = NSScrollView()
         let document = NSView()
         let row = NSView()
@@ -100,5 +95,28 @@ import SwiftUI
             #expect(mask.contains(CGPoint(x: width / 2, y: 60), eoFill: true))
         }
         #expect(NotchGeometry.fallback.hardwareCutoutRect(in: CGRect(x: 0, y: 0, width: 460, height: 280)) == nil)
+    }
+    @Test func briefHoverAndContextResetCancelPendingExpansion() async throws {
+        let model = ReadmeDemo.makeModel(scene: .controls)
+        model.isReadmeDemo = false
+        model.acceptsPointerHover = true
+        model.resetTransientInteractions()
+        model.hoverChanged(true)
+        #expect(model.presentation == .collapsed)
+        model.hoverChanged(false)
+        try await Task.sleep(for: .milliseconds(180))
+        #expect(model.presentation == .collapsed)
+        model.hoverChanged(true)
+        model.resetTransientInteractions()
+        try await Task.sleep(for: .milliseconds(180))
+        #expect(model.presentation == .collapsed)
+        #expect(!model.isHovering)
+        model.timer.beginDialInteraction(atAngleRadians: 0)
+        model.setButtonInteractionActive(true)
+        model.setMenuInteractionActive(true)
+        model.resetTransientInteractions()
+        #expect(!model.timer.isUserInteracting)
+        #expect(!model.blocksGlobalScroll)
+        #expect(model.presentation == .collapsed)
     }
 }

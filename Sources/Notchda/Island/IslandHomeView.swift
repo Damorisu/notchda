@@ -532,7 +532,7 @@ struct CircularTimerDialView: View {
             .background {
                 if !auditImageRendering { ScrollWheelStepView { timer.stepDuration(by: $0) } }
             }
-            .modifier(PointingHandCursorModifier(cursor: .openHand))
+            .islandCursor(.grab)
         }
         .accessibilityElement(children: .combine)
         .focusable()

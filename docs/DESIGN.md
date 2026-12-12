@@ -99,13 +99,13 @@ Local release audit (2026-12-12, synthetic fixture, eight-second samples): mirro
 Live sound response is opt-in and requires macOS 14.2 and audio capture permission. The usage text is “재생 중인 소리에 음향 그래프를 반응시킵니다. 오디오는 저장하거나 전송하지 않습니다.” Core Audio process objects are matched by source bundle ID, including helper suffixes, with a global tap excluding our PID as fallback. A private aggregate and dedicated serial IOProc queue feed a 1024-point Hann/vDSP FFT, six logarithmic bands and EMA. Only band snapshots reach the main thread at 30 Hz. No audio is saved or transmitted. Capture is destroyed on pause, collapse, hiding, occlusion, setting disable, reduced motion or power policy. Two seconds of silence or a start failure releases capture and falls back to synthesis for the current visible session, until the track or opt-in changes. Collapsed ears always synthesize. Diagnostic and test entry points block tap creation and clipboard keychain access and default to mock hardware.
 
 
-### Interaction surfaces
+## Interaction surfaces
 
 Buttons and clickable rows reserve at least 28 × 28 pt. Hover adds a 7% white
 highlight over 120 ms; pressing scales the surface to 0.96 and brightens it.
 Native control glass remains noninteractive so it does not duplicate feedback.
 The inactive panel accepts the first click. Timer ring dragging uses minute
-snaps and five-minute alignment haptics; wheel and arrow keys adjust minutes.
+snaps and five-minute alignment haptics; wheel and arrow keys adjust by 15 seconds (5 seconds below one minute).
 The ring uses an open-hand cursor and supports accessibility adjustment.
 
 Nested scroll views and slider wheel catchers own both scroll axes for the
@@ -119,15 +119,10 @@ and pause. Visual audit images `01c_home_hover.png`, `01d_home_pressed.png` and
 `01e_home_dial_drag.png` cover the corresponding states.
 
 
-### Home and shelf context backgrounds
+## Home and shelf context backgrounds
 
-Home uses a static 3×3 mesh on macOS 15+, with a two-color radial fallback on macOS 14. Layer opacity is 0.48; the header and following 22 pt remain masked out, followed by a 0/0.9/0.55/0.18 ramp at 0/0.18/0.72/1. Day colors are #070C16/#142642/#0A1626, dusk #100B14/#2B1828/#1F1418, and night or precipitation #050810/#0E1C2E/#08111C. Local hours 07–16 use day, 06 and 17–19 dusk, and 20–05 night; rain, drizzle, sleet and snow select night at any hour. The existing weather snapshot and hourly boundary update the palette, with a 1.2 s crossfade disabled by Reduce Motion. A separate view observes weather and its hourly clock without reading timer countdown state. No new location request is introduced.
+Home uses a static 3×3 mesh on macOS 15+, with a radial fallback on macOS 14. The Home sky principle above defines the four time-of-day palettes, precipitation adjustment, 0.68 opacity and lower-body mask (0/0.45/0.9/1 at 0/0.35/0.72/1). The weather snapshot and hourly boundary update the palette with a 1.2 s crossfade disabled by Reduce Motion. A separate view observes weather and its hourly clock without reading timer countdown state. No new location request is introduced.
 
 Shelf files use top-center radial depth (#1C2433 at 0.42 to #0F141D at 0.24 to clear). A file drop target changes the inner glow to #25436B at 0.45. Clipboard uses an upper-left center (#1A1F29 at 0.38 to #0E1118 at 0.20 to clear). Mode changes crossfade over 0.35 s and drop feedback over 0.15 s; Reduce Motion disables both. Shelf grain uses 0.03 overlay opacity.
 
-Interaction review: first-mouse acceptance, 28 pt button hit areas, hover/press feedback, nested scroll ownership, continuous signed-angle dial wrapping, inline time editing, keyboard/accessibility adjustments and collapse locks were already present. Hover entry now waits 150 ms; exit preserves the existing minimum 450 ms grace and configured collapse delay. Shift selects 5-second dial snapping instead of 1-minute snapping. macOS 15+ links and the dial use native link/grab pointer styles, with balanced cursor push/pop on older systems. Space changes and screen lock cancel pending hover, dial and text editing, clear interaction locks, dismiss audio output selection and release first responder before collapsing.
-
-The visual audit includes white-background home day/dusk/night and shelf files/clipboard/drop fixtures. Offscreen rendering models the glass tint as black at 0.50; it does not reproduce live behind-window material. README controls, calendar and shelf timeline states are also rendered. Native drop handling and search fields use static equivalents only in the offscreen audit. Performance audit includes expanded home with a zero waveform-frame expectation, alongside existing media cases.
-
-
-Validation (2026-12-12): warning-free debug and app builds, SelfCheck passed, and 93 parallel tests passed. Bright-background audit lower-body samples measured primary white-at-95% contrast at approximately 7.9:1 or greater across all six context fixtures; these samples do not certify live glass over every window or secondary text. Home day/dusk/night and shelf files/clipboard/drop renders were inspected directly. The performance command was attempted as both a standalone executable and an app-bundle executable: this restricted session stalled before reporting measurements or exited at GUI startup, so no CPU result is claimed. Run `--performance-check` in a desktop session to obtain expanded-home and media measurements.
+The visual audit covers 16 home fixtures: dark/bright desktop × dawn/day/dusk/night × clear/rain, each with a matching underlay, plus shelf files/clipboard/drop and README timeline states. Offscreen rendering models glass with a 50% black surrogate. Native drop handling and search fields use static audit equivalents. Performance checks include expanded home with no waveform frames. See [the audit report](audits/home-sky/REPORT.md) for contrast measurements and validation details.

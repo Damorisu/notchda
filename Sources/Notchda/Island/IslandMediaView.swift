@@ -442,7 +442,6 @@ struct MediaView: View {
                     }
                 }
                 .buttonStyle(IslandInteractionButtonStyle())
-                .pointingHandCursor()
                 .help("\(track.sourceName) 열기")
                 .accessibilityLabel("\(track.sourceName) 열기")
                 .frame(width: Self.artworkSize, height: Self.artworkSize)

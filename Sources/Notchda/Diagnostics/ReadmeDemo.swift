@@ -138,11 +138,11 @@ enum ReadmeDemo {
         }
         switch scene {
         case .interaction:
-            add(0.5, "mock pointer entered controls") { $0.interactionPreview = 1 }
-            add(1.5, "mock mouse down") { $0.interactionPreview = 2 }
-            add(1.8, "mock mouse up") { $0.interactionPreview = 1 }
+            add(0.5, "mock pointer entered controls") { $0.interactionPreview = .hovered }
+            add(1.5, "mock mouse down") { $0.interactionPreview = .pressed }
+            add(1.8, "mock mouse up") { $0.interactionPreview = .hovered }
             add(2.5, "mock dial drag began") {
-                $0.interactionPreview = 0
+                $0.interactionPreview = .none
                 $0.timer.beginDialInteraction(initialAngleRadians: 0)
             }
             for frame in 1...30 {

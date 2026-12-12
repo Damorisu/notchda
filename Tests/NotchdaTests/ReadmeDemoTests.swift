@@ -20,8 +20,8 @@ struct ReadmeDemoTests {
         let events = ReadmeDemo.timeline(scene: .interaction)
         for event in events {
             event.apply(model)
-            if event.time == 0.5 { #expect(model.interactionPreview == 1) }
-            if event.time == 1.5 { #expect(model.interactionPreview == 2) }
+            if event.time == 0.5 { #expect(model.interactionPreview == .hovered) }
+            if event.time == 1.5 { #expect(model.interactionPreview == .pressed) }
             if event.time == 5.5 {
                 #expect(model.timer.isDraggingDial)
                 #expect(model.timer.effectiveDialSeconds.truncatingRemainder(dividingBy: 60) == 0)

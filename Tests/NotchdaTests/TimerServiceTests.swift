@@ -3,6 +3,10 @@ import Testing
 @testable import Notchda
 
 @Suite struct TimerServiceTests {
+    @Test func fineDialSnapping() {
+        #expect(TimerService.quantizeDialDuration(308, stepMode: .fineFiveSeconds) == 310)
+    }
+
     @Test func testLaunchUsesFiveMinutesInsteadOfRestoringAnIdleFiveSecondDraft() throws {
         let suiteName = "com.notchda.xctest.timer-default.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))

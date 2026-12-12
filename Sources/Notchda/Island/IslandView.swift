@@ -459,20 +459,26 @@ extension Int {
     }
 }
 
-/// Shows the pointing-hand cursor while hovered and always balances the
+/// Shows the requested cursor while hovered and always balances the
 /// cursor stack, including when the view disappears mid-hover.
-struct PointingHandCursorModifier: ViewModifier {
-    var cursor: NSCursor = .pointingHand
+enum IslandCursor {
+    case link, grab
+
+    var native: NSCursor { self == .link ? .pointingHand : .openHand }
+}
+
+private struct IslandCursorModifier: ViewModifier {
+    let cursor: IslandCursor
     @State private var isPushed = false
 
     func body(content: Content) -> some View {
         if #available(macOS 15, *) {
-            content.pointerStyle(cursor == .pointingHand ? .link : .grabIdle)
+            content.pointerStyle(cursor == .link ? .link : .grabIdle)
         } else {
             content
                 .onHover { hovering in
                     if hovering, !isPushed {
-                        cursor.push()
+                        cursor.native.push()
                         isPushed = true
                     } else if !hovering {
                         popIfNeeded()
@@ -490,8 +496,12 @@ struct PointingHandCursorModifier: ViewModifier {
 }
 
 extension View {
+    func islandCursor(_ cursor: IslandCursor) -> some View {
+        modifier(IslandCursorModifier(cursor: cursor))
+    }
+
     func pointingHandCursor() -> some View {
-        modifier(PointingHandCursorModifier())
+        islandCursor(.link)
     }
 }
 

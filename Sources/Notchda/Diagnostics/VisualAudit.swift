@@ -277,7 +277,6 @@ enum VisualAudit {
             }
         }
 
-        canvasContainer.brightBackground = true
         model.setAnimationPreviewExpanded(true)
         model.activeTab = .home
         for bright in [false, true] {
@@ -311,11 +310,11 @@ enum VisualAudit {
         model.activeTab = .home
         timer.cancel()
         renderCurrentState(fileName: "01_home.png", settleSeconds: 0.20)
-        model.interactionPreview = 1
+        model.interactionPreview = .hovered
         renderCurrentState(fileName: "01c_home_hover.png", settleSeconds: 0.15)
-        model.interactionPreview = 2
+        model.interactionPreview = .pressed
         renderCurrentState(fileName: "01d_home_pressed.png", settleSeconds: 0.15)
-        model.interactionPreview = 0
+        model.interactionPreview = .none
         timer.beginDialInteraction(initialAngleRadians: 0)
         timer.updateDialInteraction(currentAngleRadians: .pi / 3, stepMode: .fastOneMinute)
         renderCurrentState(fileName: "01e_home_dial_drag.png", settleSeconds: 0.15)

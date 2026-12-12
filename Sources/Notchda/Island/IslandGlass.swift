@@ -124,23 +124,21 @@ extension View {
 
 struct IslandInteractionButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        IslandButtonFeedback(pressed: configuration.isPressed) { configuration.label }
+        Feedback(configuration: configuration)
     }
-}
 
-struct IslandButtonFeedback<Label: View>: View {
-    let pressed: Bool
-    @ViewBuilder let label: () -> Label
+private struct Feedback: View {
+    let configuration: ButtonStyleConfiguration
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.interactionPreview) private var preview
 
     var body: some View {
-        let down = pressed || preview == 2
-        label()
+        let down = configuration.isPressed || preview == .pressed
+        configuration.label
             .frame(minWidth: 28, minHeight: 28)
             .contentShape(Rectangle())
-            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == 1 || down) ? (down ? 0.10 : 0.07) : 0)))
+            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == .hovered || down) ? (down ? 0.10 : 0.07) : 0)))
             .scaleEffect(down ? 0.96 : 1)
             .brightness(down ? 0.04 : 0)
             .animation(.easeOut(duration: 0.12), value: hovered)
@@ -149,11 +147,17 @@ struct IslandButtonFeedback<Label: View>: View {
     }
 }
 
+}
+
+enum InteractionPreview {
+    case none, hovered, pressed
+}
+
 private struct InteractionPreviewKey: EnvironmentKey {
-    static let defaultValue = 0
+    static let defaultValue = InteractionPreview.none
 }
 extension EnvironmentValues {
-    var interactionPreview: Int {
+    var interactionPreview: InteractionPreview {
         get { self[InteractionPreviewKey.self] }
         set { self[InteractionPreviewKey.self] = newValue }
     }

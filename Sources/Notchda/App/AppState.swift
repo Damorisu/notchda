@@ -33,6 +33,14 @@ private struct TrackRevisions: Equatable {
 
 @Observable
 final class AppState {
+    var auditHomePalette: HomePalette?
+    var auditHomeRain: Bool?
+    var auditBackgroundOnly = false
+    var auditDropTargeted = false
+    var interactionPreview: InteractionPreview = .none
+    @ObservationIgnored private var isButtonInteractionActive = false
+    @ObservationIgnored private var isMenuInteractionActive = false
+
     var isReadmeDemo = false
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
@@ -351,24 +359,18 @@ final class AppState {
         }
     }
 
-    var auditHomePalette: HomePalette?
-    var auditHomeRain: Bool?
-    var auditBackgroundOnly = false
-    var auditDropTargeted = false
-    var interactionPreview = 0
-    private var isButtonInteractionActive = false
-    private var isMenuInteractionActive = false
-
     func setMenuInteractionActive(_ active: Bool) {
+        guard isMenuInteractionActive != active else { return }
         isMenuInteractionActive = active
         if active { collapseTask?.cancel() }
-        else if !isHovering { scheduleCollapse() }
+        else if !isHovering, presentation == .expanded { scheduleCollapse() }
     }
 
     func setButtonInteractionActive(_ active: Bool) {
+        guard isButtonInteractionActive != active else { return }
         isButtonInteractionActive = active
         if active { collapseTask?.cancel() }
-        else if !isHovering { scheduleCollapse() }
+        else if !isHovering, presentation == .expanded { scheduleCollapse() }
     }
 
     var blocksGlobalScroll: Bool { hardware.showsAudioDevices || timer.isUserInteracting }

@@ -1,10 +1,9 @@
-import AppKit
 import SwiftUI
 
 enum HomePalette: String, CaseIterable {
     case dawn, day, dusk, night
 
-    static func resolve(hour: Int, symbol: String) -> Self {
+    static func resolve(hour: Int) -> Self {
         if hour < 5 || hour >= 20 { return .night }
         if hour < 7 { return .dawn }
         return (17..<20).contains(hour) ? .dusk : .day
@@ -50,7 +49,7 @@ struct HomeContextBackground: View {
     @State private var hour = Calendar.current.component(.hour, from: Date())
 
     var body: some View {
-        let palette = override ?? HomePalette.resolve(hour: hour, symbol: weather.snapshot.conditionSymbol)
+        let palette = override ?? HomePalette.resolve(hour: hour)
         ZStack {
             mesh(palette, rain: rainOverride ?? HomePalette.isPrecipitating(weather.snapshot.conditionSymbol))
                 .id(palette).transition(.opacity)
