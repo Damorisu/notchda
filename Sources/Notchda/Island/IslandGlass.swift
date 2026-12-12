@@ -127,25 +127,25 @@ struct IslandInteractionButtonStyle: ButtonStyle {
         Feedback(configuration: configuration)
     }
 
-private struct Feedback: View {
-    let configuration: ButtonStyleConfiguration
-    @State private var hovered = false
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.interactionPreview) private var preview
+    private struct Feedback: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovered = false
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.interactionPreview) private var preview
 
-    var body: some View {
-        let down = configuration.isPressed || preview == .pressed
-        configuration.label
-            .frame(minWidth: 28, minHeight: 28)
-            .contentShape(Rectangle())
-            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == .hovered || down) ? (down ? 0.10 : 0.07) : 0)))
-            .scaleEffect(down ? 0.96 : 1)
-            .brightness(down ? 0.04 : 0)
-            .animation(.easeOut(duration: 0.12), value: hovered)
-            .onHover { hovered = $0 }
-            .pointingHandCursor()
+        var body: some View {
+            let down = configuration.isPressed || preview == .pressed
+            configuration.label
+                .frame(minWidth: 28, minHeight: 28)
+                .contentShape(Rectangle())
+                .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == .hovered || down) ? (down ? 0.10 : 0.07) : 0)))
+                .scaleEffect(down ? 0.96 : 1)
+                .brightness(down ? 0.04 : 0)
+                .animation(.easeOut(duration: 0.12), value: hovered)
+                .onHover { hovered = $0 }
+                .pointingHandCursor()
+        }
     }
-}
 
 }
 
