@@ -580,7 +580,10 @@ struct MediaView: View {
                 palette: NotchOklabPaletteCache.shared.palette(
                     for: track.artworkIdentifier ?? track.transitionIdentifier,
                     accent: track.accent, artwork: track.artwork
-                )
+                ),
+                moodHint: TrackMoodHint(track: track, palette: NotchOklabPaletteCache.shared.palette(
+                    for: track.artworkIdentifier ?? track.transitionIdentifier,
+                    accent: track.accent, artwork: track.artwork))
             )
             .frame(width: 160, height: 40)
             .contentShape(Rectangle())

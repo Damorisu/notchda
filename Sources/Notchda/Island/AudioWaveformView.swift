@@ -19,7 +19,7 @@ private struct NativeAudioWaveformView: NSViewRepresentable {
                        color: NSColor(source.tint), glow: source.glowRadius,
                        reduceMotion: source.reduceMotion || systemReduceMotion,
                        style: source.style, seed: source.trackSeed, bundle: source.bundleID,
-                       capture: source.reactsToAudio, palette: source.palette)
+                       capture: source.reactsToAudio, palette: source.palette, moodHint: source.moodHint)
     }
     static func dismantleNSView(_ view: WaveformLayerView, coordinator: ()) { view.stop() }
 }
@@ -31,6 +31,14 @@ final class WaveformLayerView: NSView {
     private let unlit = CAShapeLayer()
     private let bassGlow = CAShapeLayer()
     private var gridSize = CGSize.zero
+    private let waveStrands = [CAShapeLayer(), CAShapeLayer(), CAShapeLayer()]
+    private var moodProfile = SyntheticMoodProfile.derive(seed: 0, hint: nil)
+    private var moodHint: TrackMoodHint?
+    private var smoothedMood = AudioFeatureSnapshot()
+    private var lastLiveMood = AudioFeatureSnapshot()
+    private var liveMix = 0.0
+    private var wavePhase = 0.0
+    private var presence = PlaybackPresenceEnvelope()
     private let ribbons = [CAShapeLayer(), CAShapeLayer()]
     private let edgeFade = CAGradientLayer()
     private var columns = 6
@@ -72,6 +80,10 @@ final class WaveformLayerView: NSView {
         bassGlow.shadowOffset = .zero
         layer?.addSublayer(bassGlow)
         layer?.addSublayer(unlit)
+        waveStrands.reversed().forEach {
+            $0.fillColor = nil; $0.lineCap = .round; $0.lineJoin = .round
+            $0.isHidden = true; layer?.addSublayer($0)
+        }
         layer?.addSublayer(gradient)
         ribbons.forEach { layer?.addSublayer($0) }
         edgeFade.colors = [NSColor.clear.cgColor, NSColor.white.cgColor, NSColor.white.cgColor, NSColor.clear.cgColor]
@@ -111,7 +123,14 @@ final class WaveformLayerView: NSView {
 
     func configure(playing: Bool, visible: Bool, count: Int, color: NSColor, glow: CGFloat,
                    reduceMotion: Bool, style: AudioVisualizationStyle = .mirrorPeak,
-                   seed: UInt64 = 0, bundle: String = "", capture: Bool = false, palette: NotchOklabPalette? = nil) {
+                   seed: UInt64 = 0, bundle: String = "", capture: Bool = false, palette: NotchOklabPalette? = nil, moodHint: TrackMoodHint? = nil) {
+        if !hasConfigured || reduceMotion { presence.snap(playing: playing) }
+        if !hasConfigured || self.seed != seed || self.moodHint != moodHint {
+            self.moodHint = moodHint
+            moodProfile = SyntheticMoodProfile.derive(seed: seed, hint: moodHint)
+            smoothedMood = moodProfile.snapshot(at: 0.02)
+            liveMix = 0
+        }
         if !hasConfigured || self.seed != seed {
             dynamics = VisualizationDynamics()
             dynamics.advance(SyntheticBands.values(time: 0.02, seed: seed))
@@ -168,7 +187,10 @@ final class WaveformLayerView: NSView {
         let attached = window?.isVisible == true && !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
         let animate = WaveformMotion.shouldAnimate(playing: playing, visible: visible, attached: attached,
             reduceMotion: reduced, sleeping: sleeping, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
-        guard animate else {
+        let settling = style == .waveLine && !playing && visible && attached && !reduced && !sleeping
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled && presence.value > 0.004
+        if !playing { stopCapture() }
+        guard animate || settling else {
             displayLink?.invalidate(); displayLink = nil; stopCapture()
             MediaBassPulseBus.publish(seed: seed, bass: 0)
             return
@@ -178,7 +200,7 @@ final class WaveformLayerView: NSView {
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
             link.add(to: .main, forMode: .common); displayLink = link
         }
-        if wantsCapture && !captureFailed && capture == nil && !DiagnosticIsolation.isActive {
+        if playing && wantsCapture && !captureFailed && capture == nil && !DiagnosticIsolation.isActive {
             if #available(macOS 14.2, *) {
                 let tap = ProcessAudioCapture()
                 if tap.start(bundleID: bundle) { capture = tap }
@@ -193,16 +215,35 @@ final class WaveformLayerView: NSView {
             if silence.update(bands: live, dt: 1 / 30) { stopCapture(); captureFailed = true }
             else if (live.max() ?? 0) >= 0.008 { bands = live }
         }
+        if style == .waveLine {
+            let synthetic = moodProfile.snapshot(at: CACurrentMediaTime())
+            var live: AudioFeatureSnapshot?
+            if #available(macOS 14.2, *), let tap = capture as? ProcessAudioCapture {
+                live = tap.bands.featureSnapshot()
+            }
+            if let live { lastLiveMood = live }
+            let target = live != nil && (live?.loudness ?? 0) > 0.008 ? 1.0 : 0.0
+            liveMix += (target - liveMix) * (1 - exp(-(1.0 / 30) / 0.45))
+            smoothedMood = synthetic.mixed(with: lastLiveMood, amount: liveMix)
+            presence.advance(playing: playing, dt: 1 / 30)
+            wavePhase = (wavePhase + smoothedMood.flowSpeed / 30 * (0.20 + 0.80 * presence.value)).truncatingRemainder(dividingBy: 2 * .pi * 1024)
+        }
         phase += 1 / 30
         renderedFrameCount += 1
         Self.totalRenderedFrameCount += 1
         dynamics.advance(bands)
         MediaBassPulseBus.publish(seed: seed, bass: dynamics.levels[0])
         render()
+        if style == .waveLine && !playing && presence.value == 0 { updateMotion() }
     }
     private func render() {
         guard albumColors.count >= 3 else { return }
         guard bounds.width > 0, bounds.height > 0 else { return }
+        if style == .waveLine { renderWaveLine(); return }
+        shape.fillColor = NSColor.white.cgColor; shape.strokeColor = nil
+        gradient.colors = [albumColors[0].cgColor, albumColors[1].cgColor,
+                           albumColors[2].blended(withFraction: 0.65, of: .white)!.cgColor]
+        waveStrands.forEach { $0.isHidden = true; $0.path = nil }
         let path = CGMutablePath(), peakPath = CGMutablePath()
         let offPath = CGMutablePath()
         let rebuildGrid = unlit.path == nil || gridSize != bounds.size
@@ -250,7 +291,7 @@ final class WaveformLayerView: NSView {
                     }
                 }
             }
-        case .jellyWave:
+        case .jellyWave, .waveLine:
             break
         }
         func ribbon(_ index: Int) -> CGPath {
@@ -298,6 +339,30 @@ final class WaveformLayerView: NSView {
         caps.frame = bounds; caps.path = peakPath
         CATransaction.commit()
     }
+    private func renderWaveLine() {
+        let specs = WaveLineGeometry.strandSpecs(forHeight: bounds.height)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        edgeFade.frame = bounds; gradient.frame = bounds; shape.frame = bounds
+        shape.fillColor = nil; shape.strokeColor = NSColor.white.cgColor
+        shape.lineCap = .round; shape.lineJoin = .round; shape.lineWidth = specs[0].lineWidth
+        shape.path = WaveLineGeometry.path(size: bounds.size, strand: specs[0], mood: smoothedMood, phase: wavePhase, presence: presence.value)
+        gradient.opacity = presence.value == 0 ? 0.32 : 1
+        gradient.colors = [albumColors[0].cgColor, albumColors[1].cgColor,
+            albumColors[2].blended(withFraction: 0.18 + 0.42 * smoothedMood.brightness, of: .white)!.cgColor]
+        for (index, strand) in waveStrands.enumerated() {
+            guard index + 1 < specs.count else { strand.isHidden = true; strand.path = nil; continue }
+            let spec = specs[index + 1]
+            strand.isHidden = false; strand.frame = bounds
+            strand.path = WaveLineGeometry.path(size: bounds.size, strand: spec, mood: smoothedMood, phase: wavePhase, presence: presence.value)
+            strand.lineWidth = spec.lineWidth
+            strand.strokeColor = albumColors[(index + 1) % 3].cgColor
+            strand.opacity = Float(spec.opacity(smoothedMood) * presence.value)
+        }
+        ribbons.forEach { $0.path = nil }; unlit.isHidden = true; caps.path = nil
+        bassGlow.path = nil; bassGlow.shadowPath = nil; bassGlow.opacity = 0
+        CATransaction.commit()
+    }
+
 }
 
 struct AudioWaveformView: View {
@@ -313,6 +378,7 @@ struct AudioWaveformView: View {
     var bundleID = ""
     var reactsToAudio = false
     var palette: NotchOklabPalette? = nil
+    var moodHint: TrackMoodHint? = nil
     var body: some View {
         let native = NativeAudioWaveformView(source: self)
         if auditImageRendering { AuditNativeSnapshot(content: native) } else { native }

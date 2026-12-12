@@ -1,13 +1,26 @@
 import Foundation
 import CoreAudio
+import Accelerate
 
-/// The callback owns DSP state on its dedicated queue; only six band values cross threads.
+/// The callback owns DSP state; fixed-size music features cross threads under one lock.
 nonisolated final class CapturedAudioBands: @unchecked Sendable {
     private let lock = NSLock()
     private var values = [Double](repeating: 0, count: 6)
+    private var features: AudioFeatureSnapshot?
     private var updatedAt: TimeInterval = 0
     func publish(_ bands: [Double]) {
         lock.withLock { values = bands; updatedAt = ProcessInfo.processInfo.systemUptime }
+    }
+    func publish(_ features: AudioFeatureSnapshot) {
+        lock.withLock {
+            self.features = features
+            values[0] = features.low; values[1] = features.lowMid; values[2] = features.mid
+            values[3] = features.highMid; values[4] = features.high; values[5] = features.air
+            updatedAt = ProcessInfo.processInfo.systemUptime
+        }
+    }
+    func featureSnapshot() -> AudioFeatureSnapshot? {
+        lock.withLock { ProcessInfo.processInfo.systemUptime - updatedAt < 0.25 ? features : nil }
     }
     func snapshot() -> [Double] {
         lock.withLock {
@@ -104,6 +117,7 @@ final class ProcessAudioCapture {
 /// Core Audio invokes this object exclusively on the supplied serial queue.
 nonisolated private final class QueueAudioAnalyzer: @unchecked Sendable {
     private let analyzer = AudioBandAnalyzer()
+    private var mono: [Float] = []
     private let sampleRate: Double
     private let output: CapturedAudioBands
     init(sampleRate: Double, output: CapturedAudioBands) { self.sampleRate = sampleRate; self.output = output }
@@ -111,17 +125,25 @@ nonisolated private final class QueueAudioAnalyzer: @unchecked Sendable {
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         guard let first = buffers.first, first.mData != nil else { return }
         let frameCount = Int(first.mDataByteSize) / MemoryLayout<Float>.size / max(1, Int(first.mNumberChannels))
+        guard frameCount > 0 else { return }
         let totalChannels = max(1, buffers.reduce(0) { $0 + Int($1.mNumberChannels) })
-        var mono = [Float](repeating: 0, count: frameCount)
+        if mono.count != frameCount { mono = [Float](repeating: 0, count: frameCount) }
+        else { mono.withUnsafeMutableBufferPointer { $0.initialize(repeating: 0) } }
         for buffer in buffers {
             guard let data = buffer.mData else { continue }
             let channels = max(1, Int(buffer.mNumberChannels))
             let availableFrames = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size / channels
             let samples = data.assumingMemoryBound(to: Float.self)
-            for frame in 0..<min(frameCount, availableFrames) {
-                for channel in 0..<channels { mono[frame] += samples[frame * channels + channel] / Float(totalChannels) }
+            let frames = min(frameCount, availableFrames)
+            mono.withUnsafeMutableBufferPointer { output in
+                for channel in 0..<channels {
+                    vDSP_vadd(samples + channel, vDSP_Stride(channels), output.baseAddress!, 1,
+                              output.baseAddress!, 1, vDSP_Length(frames))
+                }
             }
         }
-        if let bands = analyzer.consume(mono, sampleRate: sampleRate) { output.publish(bands) }
+        var scale = 1 / Float(totalChannels)
+        vDSP_vsmul(mono, 1, &scale, &mono, 1, vDSP_Length(frameCount))
+        if let features = analyzer.consumeFeatures(mono, sampleRate: sampleRate) { output.publish(features) }
     }
 }

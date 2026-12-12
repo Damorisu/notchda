@@ -2,13 +2,14 @@ import Foundation
 import Accelerate
 
 nonisolated enum AudioVisualizationStyle: String, CaseIterable, Identifiable {
-    case mirrorPeak, dotMatrix, jellyWave
+    case mirrorPeak, dotMatrix, jellyWave, waveLine
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mirrorPeak: "미러 피크"
         case .dotMatrix: "도트 매트릭스"
         case .jellyWave: "젤리 웨이브"
+        case .waveLine: "파선"
         }
     }
     var next: Self { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
@@ -79,34 +80,105 @@ nonisolated enum SyntheticBands {
 nonisolated final class AudioBandAnalyzer {
     static let edges: [Double] = [40, 160, 400, 1000, 2500, 6000, 20000]
     private let setup = vDSP_create_fftsetup(10, FFTRadix(kFFTRadix2))!
-    private var pending: [Float] = []
+    private var frame = [Float](repeating: 0, count: 1024)
+    private var filled = 0
     private var window = [Float](repeating: 0, count: 1024)
+    private var windowed = [Float](repeating: 0, count: 1024)
+    private var real = [Float](repeating: 0, count: 512)
+    private var imaginary = [Float](repeating: 0, count: 512)
+    private var magnitudes = [Float](repeating: 0, count: 512)
+    private var previousLog = [Float](repeating: 0, count: 512)
     private var smoothed = [Double](repeating: 0, count: 6)
+    private var tracker = RealTimeTempoTracker()
+    private var features = AudioFeatureSnapshot()
+    private var shortPower = 0.0, longPower = 0.0, crest = 0.0, ratio = 0.0
+    private var heldPeak = 0.0
+    private var initialized = false
     init() { vDSP_hann_window(&window, 1024, Int32(vDSP_HANN_NORM)) }
     deinit { vDSP_destroy_fftsetup(setup) }
     func consume(_ samples: [Float], sampleRate: Double) -> [Double]? {
-        pending.append(contentsOf: samples)
-        guard pending.count >= 1024 else { return nil }
-        let frame = Array(pending.suffix(1024)); pending.removeAll(keepingCapacity: true)
-        var real = [Float](repeating: 0, count: 1024)
-        var imaginary = [Float](repeating: 0, count: 1024)
-        vDSP_vmul(frame, 1, window, 1, &real, 1, 1024)
-        var magnitudes = [Float](repeating: 0, count: 512)
+        consumeFeatures(samples, sampleRate: sampleRate)?.bands
+    }
+    func consumeFeatures(_ samples: [Float], sampleRate: Double) -> AudioFeatureSnapshot? {
+        guard sampleRate.isFinite, sampleRate > 0 else { return nil }
+        var produced = false
+        for sample in samples {
+            frame[filled] = sample.isFinite ? sample : 0; filled += 1
+            if filled == 1024 {
+                analyze(sampleRate: sampleRate); produced = true
+                for i in 0..<512 { frame[i] = frame[i + 512] }
+                filled = 512
+            }
+        }
+        return produced ? features : nil
+    }
+    private func analyze(sampleRate: Double) {
+        let dt = 512 / sampleRate
+        var rms: Float = 0, peak: Float = 0
+        vDSP_rmsqv(frame, 1, &rms, 1024); vDSP_maxmgv(frame, 1, &peak, 1024)
+        vDSP_vmul(frame, 1, window, 1, &windowed, 1, 1024)
         real.withUnsafeMutableBufferPointer { r in
             imaginary.withUnsafeMutableBufferPointer { im in
                 var split = DSPSplitComplex(realp: r.baseAddress!, imagp: im.baseAddress!)
-                vDSP_fft_zip(setup, &split, 1, 10, FFTDirection(FFT_FORWARD))
+                windowed.withUnsafeBufferPointer { input in
+                    input.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: 512) {
+                        vDSP_ctoz($0, 2, &split, 1, 512)
+                    }
+                }
+                vDSP_fft_zrip(setup, &split, 1, 10, FFTDirection(FFT_FORWARD))
+                // zrip packs Nyquist in imag[0]; exclude DC and Nyquist from features.
+                split.realp[0] = 0; split.imagp[0] = 0
                 vDSP_zvmags(&split, 1, &magnitudes, 1, 512)
             }
         }
+        var count: Int32 = 512
+        magnitudes.withUnsafeMutableBufferPointer { vvsqrtf($0.baseAddress!, $0.baseAddress!, &count) }
+        var scale: Float = 0.5
+        vDSP_vsmul(magnitudes, 1, &scale, &magnitudes, 1, 512)
         for i in 0..<6 {
             let lower = max(1, min(511, Int(ceil(Self.edges[i] * 1024 / sampleRate))))
             let upper = max(lower + 1, min(512, Int(ceil(Self.edges[i + 1] * 1024 / sampleRate))))
-            let power = magnitudes[lower..<upper].max() ?? 0
-            let amplitude = min(1, Double(sqrt(power)) / 256)
+            let amplitude = min(1, Double(magnitudes[lower..<upper].max() ?? 0) / 256)
             smoothed[i] += (amplitude - smoothed[i]) * (amplitude > smoothed[i] ? 0.65 : 0.18)
         }
-        return smoothed
+        let db = 20 * log10(max(Double(rms), 1e-6))
+        let cf = max(0, 20 * log10(max(Double(peak), 1e-6) / max(Double(rms), 1e-6)))
+        let power = Double(rms * rms)
+        if !initialized { shortPower = power; longPower = power; initialized = true }
+        func alpha(_ tau: Double) -> Double { 1 - exp(-dt / tau) }
+        shortPower += (power - shortPower) * alpha(0.4)
+        longPower += (power - longPower) * alpha(3)
+        let delta = 10 * log10(max(shortPower, 1e-12) / max(longPower, 1e-12))
+        heldPeak = max(Double(peak), heldPeak * exp(-dt / 0.4))
+        let temporalCrest = 20 * log10(max(heldPeak, 1e-6) / max(sqrt(shortPower), 1e-6))
+        crest += (min(1, max(0, (max(cf, temporalCrest) - 3) / 18)) - crest) * alpha(0.6)
+        ratio += (min(1, abs(delta) / 12) - ratio) * alpha(0.8)
+        features.surge += (min(0.5, max(-0.35, delta / 9)) - features.surge) * alpha(0.25)
+        let loud = min(1, max(0, (db + 54) / 48))
+        features.loudness += (loud - features.loudness) * alpha(loud > features.loudness ? 0.035 : 0.18)
+        features.dynamicWidth = min(1, 0.55 * crest + 0.45 * ratio)
+        features.rmsDBFS = db; features.crestFactorDB = max(cf, temporalCrest)
+        var weighted = 0.0, sum = 0.0, flux: Float = 0
+        let fluxFloor = (magnitudes.max() ?? 0) * 0.01
+        for k in 1..<512 {
+            let frequency = Double(k) * sampleRate / 1024
+            let magnitude = Double(magnitudes[k])
+            weighted += frequency * magnitude; sum += magnitude
+            let logged = Float(log1p(20 * magnitude))
+            if frequency >= 40 && frequency <= 8000 && magnitudes[k] >= fluxFloor {
+                let weight: Float = frequency < 200 ? 1.4 : frequency < 2500 ? 1 : 0.8
+                flux += max(0, logged - previousLog[k]) * weight
+            }
+            previousLog[k] = logged
+        }
+        let centroid = sum > 1e-4 ? weighted / sum : 1200
+        features.spectralCentroidHz = centroid
+        let brightness = min(1, max(0, log2(max(centroid, 250) / 250) / log2(5500 / 250)))
+        features.brightness += (brightness - features.brightness) * alpha(0.45)
+        let tempo = tracker.push(rawFlux: flux > 0.5 ? flux : 0, sampleRate: sampleRate, hopSize: 512)
+        features.bpm = tempo.bpm; features.beatPhase = tempo.phase; features.beatConfidence = tempo.confidence
+        features.low = smoothed[0]; features.lowMid = smoothed[1]; features.mid = smoothed[2]
+        features.highMid = smoothed[3]; features.high = smoothed[4]; features.air = smoothed[5]; features.isLive = true
     }
 }
 

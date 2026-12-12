@@ -6,7 +6,7 @@ nonisolated enum ReadmeDemoScene: String, CaseIterable {
 
     var duration: TimeInterval {
         switch self {
-        case .viz: 12
+        case .viz: Double(AudioVisualizationStyle.allCases.count) * 4
         case .media: 10
         case .volume: 8
         case .tabs: 7

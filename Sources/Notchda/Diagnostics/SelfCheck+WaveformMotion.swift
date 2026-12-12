@@ -22,6 +22,6 @@ extension SelfCheck {
         var fallback = AudioSilenceFallback()
         for _ in 0..<61 { _ = fallback.update(bands: [0], dt: 1 / 30) }
         expect(fallback.silentDuration >= 2, "silent capture falls back to synthesis", failures: &failures)
-        expect(AudioVisualizationStyle.mirrorPeak.next.next.next == .mirrorPeak, "visualization styles cycle", failures: &failures)
+        expect(AudioVisualizationStyle.mirrorPeak.next.next.next.next == .mirrorPeak, "visualization styles cycle", failures: &failures)
     }
 }

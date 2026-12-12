@@ -180,7 +180,8 @@ struct CollapsedView: View {
                     glowRadius: 2.6,
                     reduceMotion: settings.reduceMotion,
                     style: settings.visualizationStyle,
-                    trackSeed: SyntheticBands.seed(track.transitionIdentifier)
+                    trackSeed: SyntheticBands.seed(track.transitionIdentifier),
+                    moodHint: TrackMoodHint(track: track)
                 )
                     .frame(width: 30, height: 17)
             }
@@ -374,7 +375,8 @@ struct CollapsedView: View {
             style: settings.visualizationStyle,
             trackSeed: SyntheticBands.seed(track.transitionIdentifier),
             bundleID: track.bundleIdentifier,
-            reactsToAudio: false
+            reactsToAudio: false,
+            moodHint: TrackMoodHint(track: track)
         )
         .frame(width: graphFrame.width, height: graphFrame.height)
         .scaleEffect(revealScale * appearance.scale)

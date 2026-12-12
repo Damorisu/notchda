@@ -64,7 +64,8 @@ import Testing
         #expect(AppSettings(defaults: defaults).visualizationStyle == .dotMatrix)
         settings.visualizationStyle = settings.visualizationStyle.next
         #expect(settings.visualizationStyle == .jellyWave)
-        #expect(settings.visualizationStyle.next == .mirrorPeak)
+        #expect(settings.visualizationStyle.next == .waveLine)
+        #expect(settings.visualizationStyle.next.next == .mirrorPeak)
     }
     @Test func silenceFallsBackAndSoundResetsTheDeadline() {
         var fallback = AudioSilenceFallback()
