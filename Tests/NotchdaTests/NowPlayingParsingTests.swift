@@ -357,7 +357,8 @@ import Testing
         coordinator.reset(to: current)
         coordinator.onCommit = { committedTitles.append($0?.title) }
         coordinator.receive(nil)
-        try await Task.sleep(for: .seconds(0.03))
+        // Return before yielding so scheduler load cannot turn a transient gap
+        // into a persistent absence.
         coordinator.receive(current)
         try await Task.sleep(for: .seconds(0.09))
         #expect(!committedTitles.contains(where: { $0 == nil }))

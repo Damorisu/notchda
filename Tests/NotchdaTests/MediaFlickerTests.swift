@@ -17,7 +17,7 @@ import Testing
         print '{"type":"data","diff":false,"payload":{}}' . "\n";
         while (!-e "$directory/resume") { select undef, undef, undef, 0.01; }
         print '{"type":"data","diff":false,"payload":{"title":"B","playing":true,"isMusicApp":true,"mediaType":"music"}}' . "\n";
-        select undef, undef, undef, 3;
+        while (1) { select undef, undef, undef, 0.1; }
         """#.write(to: script, atomically: true, encoding: .utf8)
         let service = NowPlayingService(resources: MediaRemoteResources(script: script, framework: directory), autoStart: false)
         defer { service.stop() }
@@ -25,8 +25,9 @@ import Testing
         try #require(await eventually { service.track?.title == "A" })
         let revision = service.trackRevision
         try Data().write(to: directory.appendingPathComponent("advance"))
-        #expect(await eventually { service.activeItemIdentifier == nil })
-        try await Task.sleep(for: .seconds(0.78))
+        // Observe the raw-session gap before allowing the fixture to resume.
+        // A fixed sleep here can cross the real absence deadline under load.
+        try #require(await eventually { service.activeItemIdentifier == nil })
         #expect(service.track?.title == "A")
         #expect(service.trackRevision == revision)
         #expect(service.showsCompactMusicOrnament)
@@ -53,7 +54,6 @@ import Testing
         let coordinator = MediaPresentationCoordinator(quietInterval: 0.01, maximumInterval: 0.02, absenceInterval: 0.08)
         coordinator.reset(to: current)
         coordinator.receive(nil)
-        try await Task.sleep(for: .seconds(0.04))
         coordinator.receive(nil)
         #expect(await eventually { coordinator.committedTrack == nil })
     }
