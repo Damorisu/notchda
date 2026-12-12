@@ -809,7 +809,7 @@ struct MediaView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
-                .islandControlGlass(Capsule())
+                .islandControlSurface(Capsule(), role: .standard)
         }
         .buttonStyle(IslandInteractionButtonStyle())
     }

@@ -15,7 +15,7 @@ Run the binary directly, for example `build/Notchda.app/Contents/MacOS/Notchda -
 | `--spaces-check` | Verify the panel stays in its own Space across resizes, without showing a window |
 | `--performance-check` | Measure CPU for the collapsed and expanded media states (8 s each), then exit |
 | `--animation-demo` | Cycle notch, track-change, and seek animations with synthetic tracks |
-| `--glass-backdrop visual\|glass` | Select the expanded-body backdrop (default `glass`; macOS 14–15 use visual) |
+| `--glass-backdrop visual\|glass` | Select the expanded-body backdrop (default `visual`; `glass` is a macOS 26 comparison option) |
 | `--visual-audit <DIR>` | Render every tab and state to PNG plus a motion clip |
 
 

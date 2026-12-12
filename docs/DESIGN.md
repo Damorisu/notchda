@@ -80,7 +80,7 @@ Heights are the body below the ears.
 
 ## Liquid Glass
 
-The body uses `NSGlassEffectView` on macOS 26 and `NSVisualEffectView` with `.hudWindow`, `.behindWindow`, `.active` on macOS 14–15. `--glass-backdrop visual|glass` selects the backend for inactive-panel comparison; the default is `glass`, with an automatic older-system fallback. The panel remains clear, nonopaque and without a native shadow. One animated shell clip owns the silhouette throughout expansion.
+The body uses `NSVisualEffectView` with `.popover`, `.behindWindow`, `.active` and dark appearance on every supported system. `--glass-backdrop glass` selects the macOS 26 comparison backend; the default is `visual`. The panel remains clear, nonopaque and without a native shadow. One animated shell clip owns the silhouette throughout expansion.
 
 Reduce Transparency replaces the body with opaque black and restores existing control fills. Increase Contrast strengthens the scrim and edge. The regular glass backdrop has a dark tint to support white text; the 14% bottom overlay works together with the 50% glass tint. Increase Contrast raises the bottom scrim to 48%. Validate contrast over bright and dark real windows as well as the offscreen audit, which cannot sample behind-window glass.
 

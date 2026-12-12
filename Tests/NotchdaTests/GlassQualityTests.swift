@@ -5,8 +5,8 @@ import Testing
 
 struct GlassQualityTests {
     @Test func scrimMatchesReviewStopsAndRemainsMonotonic() {
-        let distances = [0.0, 0.20, 0.45, 0.72, 1.0]
-        for (distance, expected) in zip(distances, [1.0, 0.56, 0.28, 0.12, 0.02]) {
+        let distances = [0.0, 0.22, 0.48, 0.75, 1.0]
+        for (distance, expected) in zip(distances, [1.0, 0.54, 0.26, 0.12, 0.04]) {
             #expect(abs(NotchGlassFalloff.alpha(distance: distance, increasedContrast: false) - expected) < 0.000001)
         }
         for (distance, expected) in zip(distances, [1.0, 0.78, 0.62, 0.50, 0.44]) {

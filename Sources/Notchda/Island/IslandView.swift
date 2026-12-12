@@ -134,7 +134,7 @@ struct IslandRootView: View {
                     .mask {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: model.geometry.headerHeight)
-                            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18), .init(color: .black.opacity(0.60), location: 0.65), .init(color: .black.opacity(0.18), location: 1)], startPoint: .top, endPoint: .bottom)
+                            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18), .init(color: .black.opacity(0.60), location: 0.65), .init(color: .black.opacity(0.42), location: 1)], startPoint: .top, endPoint: .bottom)
                         }
                     }
                     .opacity(contentProgress)

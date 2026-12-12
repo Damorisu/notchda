@@ -8,8 +8,8 @@ struct IslandGlassBackdrop: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let arguments = ProcessInfo.processInfo.arguments
         let index = arguments.firstIndex(of: "--glass-backdrop")
-        let visual = index.map { arguments.indices.contains($0 + 1) && arguments[$0 + 1] == "visual" } ?? false
-        if #available(macOS 26, *), !visual {
+        let glass = index.map { arguments.indices.contains($0 + 1) && arguments[$0 + 1] == "glass" } ?? false
+        if #available(macOS 26, *), glass {
             let view = NSGlassEffectView()
             view.style = .clear
             view.appearance = NSAppearance(named: .darkAqua)
@@ -18,7 +18,7 @@ struct IslandGlassBackdrop: NSViewRepresentable {
             return view
         }
         let view = NSVisualEffectView()
-        view.material = .underWindowBackground
+        view.material = .popover
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
@@ -255,7 +255,7 @@ enum IslandControlRole { case prominent, selected, standard, subtle }
 extension View {
     func islandControlSurface<S: Shape>(_ shape: S, role: IslandControlRole) -> some View {
         self.background {
-            if role != .prominent { shape.fill(.black.opacity(0.34)) }
+            if role != .prominent { shape.fill(.black.opacity(0.48)) }
         }
         .islandControlGlass(shape, fill: role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : role == .subtle ? .white.opacity(0.06) : .white.opacity(0.12))
         .overlay(shape.stroke(.white.opacity(role == .selected ? 0.38 : 0), lineWidth: 0.75))
@@ -301,8 +301,8 @@ extension EnvironmentValues {
 }
 
 nonisolated enum NotchGlassFalloff {
-    private static let locations = [0.0, 0.20, 0.45, 0.72, 1.0]
-    private static let normal = [1.0, 0.56, 0.28, 0.12, 0.02]
+    private static let locations = [0.0, 0.22, 0.48, 0.75, 1.0]
+    private static let normal = [1.0, 0.54, 0.26, 0.12, 0.04]
     private static let increased = [1.0, 0.78, 0.62, 0.50, 0.44]
     static func alpha(distance: Double, increasedContrast: Bool) -> Double {
         let d = min(1, max(0, distance))

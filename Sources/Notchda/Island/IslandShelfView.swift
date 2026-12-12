@@ -140,7 +140,7 @@ struct ShelfTabView: View {
                         .foregroundStyle(IslandTextStyle.secondary)
                         .padding(.horizontal, 10)
                         .frame(height: Self.footerHeight)
-                        .background(Capsule().fill(.black.opacity(0.34)))
+                        .background(Capsule().fill(.black.opacity(0.48)))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(IslandInteractionButtonStyle())
@@ -176,7 +176,7 @@ struct ShelfTabView: View {
     private var dropTileBackground: some View {
         let shape = RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous)
         return shape
-            .fill(isDropTargeted ? IslandDesignTokens.cardFill : Color.clear)
+            .fill(.black.opacity(isDropTargeted ? 0.42 : 0.24))
             .overlay(
                 shape.strokeBorder(
                     isDropTargeted ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.subtleBorder,
@@ -248,11 +248,19 @@ struct ClipboardShelfView: View {
                     .foregroundStyle(IslandTextStyle.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
-                    .foregroundStyle(IslandTextStyle.tertiary))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: IslandDesignTokens.bodySize))
-                    .foregroundStyle(IslandDesignTokens.primaryText)
+                ZStack(alignment: .leading) {
+                    if clipboard.searchQuery.isEmpty {
+                        Text(isPaused ? "기록 일시정지됨" : "검색")
+                            .font(.system(size: IslandDesignTokens.bodySize))
+                            .foregroundStyle(IslandTextStyle.tertiary)
+                            .allowsHitTesting(false)
+                    }
+                    TextField("", text: $clipboard.searchQuery)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: IslandDesignTokens.bodySize))
+                        .foregroundStyle(IslandDesignTokens.primaryText)
+                        .accessibilityLabel("검색")
+                }
             }
 
             if !clipboard.searchQuery.isEmpty {
@@ -375,7 +383,7 @@ struct ClipboardShelfView: View {
         }
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .islandCard(topOpacity: 0.38, bottomOpacity: 0.24)
+        .islandCard(topOpacity: 0.50, bottomOpacity: 0.42)
         .shadow(color: .black.opacity(0.28), radius: 2, y: 1)
     }
 
@@ -467,8 +475,8 @@ private struct ClipboardRowView: View {
         .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
-                .fill(.black.opacity(contrast == .increased ? 0.55 : isSelected ? 0.46 : 0.32))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(isSelected ? 0.18 : 0)))
+                .fill(.black.opacity(contrast == .increased ? 0.66 : isSelected ? 0.56 : 0.48))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(isSelected ? 0.12 : 0)))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(contrast == .increased ? 0.42 : isSelected ? 0.26 : 0), lineWidth: 1))
         )
         .contentShape(Rectangle())
@@ -532,7 +540,7 @@ struct ShelfItemCardView: View {
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .islandCard(
-            fill: .black.opacity(isHovered ? 0.24 : 0.34),
+            fill: .black.opacity(isHovered ? 0.38 : 0.48),
             stroke: isHovered ? IslandDesignTokens.subtleBorder : IslandDesignTokens.hairline
         )
         .overlay(alignment: .topTrailing) {

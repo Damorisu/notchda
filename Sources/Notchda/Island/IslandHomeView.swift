@@ -10,7 +10,7 @@ struct CalendarSpotlightView: View {
 
     private static let eventRowHeight: CGFloat = 28
     private static let visibleEventRows: CGFloat = 2
-    private static let todayRed = Color(red: 1.0, green: 0.42, blue: 0.40)
+    private static let todayRed = Color(red: 0.90, green: 0.28, blue: 0.26)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -24,7 +24,7 @@ struct CalendarSpotlightView: View {
         }
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .islandCard(topOpacity: 0.36, bottomOpacity: 0.20)
+        .islandCard(topOpacity: 0.48, bottomOpacity: 0.36)
     }
 
     private var header: some View {
@@ -68,7 +68,7 @@ struct CalendarSpotlightView: View {
                 .font(.system(size: IslandDesignTokens.captionSize - 1, weight: .bold))
                 .foregroundStyle(IslandTextStyle.secondary)
                 .frame(width: 28, height: 28)
-                .islandControlGlass(Circle())
+                .islandControlSurface(Circle(), role: .standard)
         }
         .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
         .help(help)
@@ -97,16 +97,17 @@ struct CalendarSpotlightView: View {
                             .foregroundStyle(dayNumberColor(for: day))
 
                         Circle()
-                            .fill(eventDotColor(for: day))
+                            .fill(day.isToday ? Self.todayRed : eventDotColor(for: day))
                             .frame(width: 3.5, height: 3.5)
-                            .opacity(day.hasEvents ? 1 : 0)
+                            .opacity(day.hasEvents || day.isToday ? 1 : 0)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 36)
                     .background {
                         if day.isSelected {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(IslandDesignTokens.selectedFill)
+                                .fill(Color.black.opacity(0.42))
+                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white.opacity(0.34), lineWidth: 1))
                         }
                     }
                     .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -188,7 +189,7 @@ struct CalendarSpotlightView: View {
     }
 
     private func dayNumberColor(for day: CalendarWeekDay) -> Color {
-        if day.isToday { return Self.todayRed }
+        if day.isToday { return IslandDesignTokens.primaryText }
         return day.isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.88 : 0.78)
     }
 
@@ -274,7 +275,7 @@ struct HomeTimerBarView: View {
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .islandCard(
-            fill: .black.opacity(0.22),
+            fill: .black.opacity(0.36),
             stroke: timer.isInFinalTenSeconds
                 ? IslandDesignTokens.urgentTint.opacity(0.48)
                 : IslandDesignTokens.hairline
@@ -302,10 +303,11 @@ struct HomeTimerBarView: View {
         }
         Text(timer.timeInputError ?? "mm:ss 입력")
             .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
-            .foregroundStyle(timer.timeInputError == nil ? Color.white.opacity(contrast == .increased ? 0.80 : 0.66) : Color.orange)
+            .foregroundStyle(timer.timeInputError == nil ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.orange)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
             .frame(height: Self.buttonHeight)
+            .background(Capsule().fill(.black.opacity(0.38)))
             .onAppear { isTimeFieldFocused = true }
     }
 
@@ -355,7 +357,7 @@ struct HomeTimerBarView: View {
                 .font(.system(size: IslandDesignTokens.captionSize, weight: .bold))
                 .foregroundStyle(IslandDesignTokens.primaryText)
                 .frame(width: Self.buttonHeight, height: Self.buttonHeight)
-                .islandControlGlass(Circle())
+                .islandControlSurface(Circle(), role: .standard)
                 .contentShape(Circle())
         }
         .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
