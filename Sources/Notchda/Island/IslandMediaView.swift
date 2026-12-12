@@ -364,7 +364,7 @@ struct MediaView: View {
         GeometryReader { proxy in
             ZStack(alignment: .topTrailing) {
                 if model.hardware.showsAudioDevices {
-                    AudioOutputDeviceList(hardware: model.hardware, allowsRoutePicker: !model.isReadmeDemo)
+                    AudioOutputDeviceList(hardware: model.hardware)
                         .frame(maxWidth: 280)
                         .transition(.scale(scale: 0.88, anchor: UnitPoint(
                             x: 1 - 15 / max(1, proxy.size.width),

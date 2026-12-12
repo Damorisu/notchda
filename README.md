@@ -8,20 +8,22 @@ Album art and its ambient gradient blend smoothly as tracks change. The notch-ea
 
 ## Demos
 
-All scenes share one capture canvas and display at `width="360"`. Calendar and
-output-device recordings are pending; their destination paths are reserved below.
+All scenes share one capture canvas and display at `width="360"`.
 
-| Media | Volume |
+| Media | |
 | --- | --- |
-| <img src="docs/images/media.gif" width="360" alt="Artwork wings expand into media and tracks blend"> | <img src="docs/images/volume.gif" width="360" alt="Media volume and right-ear level HUD"> |
-| **Tabs** | **Controls** |
-| <img src="docs/images/tabs.gif" width="360" alt="Home, media and shelf transitions"> | <img src="docs/images/controls.gif" width="360" alt="Volume and brightness fills invert their icons"> |
-| **Shelf** | **Calendar** |
-| <img src="docs/images/shelf.gif" width="360" alt="File drop and clipboard history"> | [Calendar recording pending](docs/images/calendar.gif) <!-- <img src="docs/images/calendar.gif" width="360" alt="Weekly calendar and selected dates"> --> |
-| **Output devices** | |
-| [Devices recording pending](docs/images/devices.gif) <!-- <img src="docs/images/devices.gif" width="360" alt="Output selection and return to media"> --> | |
+| <img src="docs/images/media.gif" width="360" alt="Ambient gradient and seamless track changes"> | <img src="docs/images/viz.gif" width="360" alt="Mirror Peak, Dot Matrix and Jelly Wave"> |
+| <img src="docs/images/devices.gif" width="360" alt="Audio output device selection"> | <img src="docs/images/volume.gif" width="360" alt="Two-finger volume and right-ear HUD"> |
+| **Ears & tabs** | |
+| <img src="docs/images/tabs.gif" width="360" alt="Home, media and shelf transitions"> | |
+| **Home** | |
+| <img src="docs/images/controls.gif" width="360" alt="Volume and brightness fills invert their icons"> | <img src="docs/images/calendar.gif" width="360" alt="Weekly calendar and selected dates"> |
+| **Shelf** | |
+| <img src="docs/images/shelf.gif" width="360" alt="File drop and clipboard history"> | |
 
 ## Features
+
+The Liquid Glass body becomes more transparent farther from the notch. It uses native glass on macOS 26 or later and vibrancy on macOS 14–15.
 
 ### Media
 
@@ -33,6 +35,10 @@ Apple Music, Spotify and YouTube Music have dedicated source badges and music wi
 | YouTube in Chrome · Safari · Arc and other browsers | Playback and 15-second skips; collapsed visibility is configurable per app |
 | Podcasts, including Apple Podcasts | Playback and 15-second skips |
 | Other Now Playing apps | App icon and controls based on the reported content type |
+
+Album art and its gradient blend across track changes without interrupting the media view. Click the audio graph to cycle through Mirror Peak, Dot Matrix and Jelly Wave; the selected style is saved. Graphs use synthetic rhythms by default. Optional live sound response requires macOS 14.2 or later and System Audio Recording permission.
+
+Choose an audio output device inside the media view, or open the AirPlay picker for wireless routes.
 
 Swipe vertically with two fingers over media to change volume. A temporary HUD replaces the tabs in the right ear.
 
@@ -50,7 +56,7 @@ Drop files onto the notch to park them, then drag them into another app. Switch 
 
 ## Install
 
-Requires macOS 14 Sonoma or later (Apple silicon or Intel).
+Requires macOS 14 Sonoma or later (Apple silicon or Intel). Live sound response requires macOS 14.2 or later.
 
 Download `Notchda.dmg` from [Releases](https://github.com/Damorisu/notchda/releases/latest), open it, and drag `Notchda.app` into `Applications`.
 
@@ -98,6 +104,20 @@ Run the binary directly, for example `build/Notchda.app/Contents/MacOS/Notchda -
 | `--animation-demo` | Cycle notch, track-change, and seek animations with synthetic tracks |
 | `--glass-backdrop visual\|glass` | Select the expanded-body backdrop (default `glass`; macOS 14–15 use visual) |
 | `--visual-audit <DIR>` | Render every tab and state to PNG plus a motion clip |
+
+## Privacy
+
+Live sound response is off by default. When enabled, audio is analyzed locally; it is never saved or transmitted. Only six band levels stay in memory. Capture stops when playback pauses, the media body closes or becomes hidden, or motion/power settings suspend it. Silence or capture failure returns the graph to synthetic rhythms; collapsed ears always use synthesis.
+
+Clipboard history is opt-in and encrypted locally. Demo and diagnostic modes use mock hardware and do not access audio capture or clipboard credentials. Weather sends the selected location to Open-Meteo.
+
+| Permission | Purpose |
+| --- | --- |
+| Calendar | Show upcoming events |
+| Location | Local weather; a manual city can be used instead |
+| Accessibility | Paste clipboard items into the previous app |
+| System Audio Recording (macOS 14.2+) | Optional live sound response |
+| Screen Recording | README recording script only |
 
 ## Architecture
 
@@ -153,6 +173,7 @@ media, hardware, clipboard history or user files are changed.
 
 | Scene | Seconds | Sequence |
 | --- | ---: | --- |
+| `viz` | 12 | Mirror Peak → Dot Matrix → Jelly Wave, in the ears and expanded media |
 | `media` | 10 | Collapsed → expanded → ambient playback → two track changes |
 | `volume` | 8 | Media with rising/falling volume and the right-ear HUD |
 | `tabs` | 7 | Home → media → shelf, using the swipe transition animation |
@@ -199,15 +220,9 @@ Inspect scene timing without opening windows:
 .build/debug/Notchda --readme-demo devices --dry-timeline
 ```
 
+`--readme-demo <scene> --no-backdrop` shows glass over the real desktop.
+
 The devices scene uses mock outputs only and never displays the live AirPlay picker.
 Media output selection opens inside the media body, marks the current device, and
 reports a rejected switch without changing the checkmark. Live AirPlay discovery
 is available through the route-picker row. See [refresh and rendering notes](docs/performance-output.md).
-
-### 음향 그래프와 개인정보
-
-설정에서 미러 피크(기본), 도트 매트릭스, 젤리 웨이브를 선택합니다. 미디어 제목 옆 그래프를 클릭해도 순환하며 선택은 저장됩니다. 기본은 트랙별 96–128 BPM 합성 밴드로, 권한이 필요 없습니다.
-
-“실제 소리에 반응”은 기본 꺼짐입니다. macOS 14.2 이상에서 오디오 캡처 권한으로 재생 앱(브라우저 헬퍼 포함)의 소리를 분석하며, 앱을 찾지 못하면 자신을 제외한 시스템 소리를 분석합니다. 권한 안내: “재생 중인 소리에 음향 그래프를 반응시킵니다. 오디오는 저장하거나 전송하지 않습니다.” 원음은 FFT 처리 뒤 버리고 여섯 밴드만 메모리에 유지합니다. 정지·접힘·가림·설정 해제·움직임 줄이기·절전 시 캡처를 해제하고, 무음이 2초 지속되거나 캡처에 실패하면 합성으로 돌아갑니다. 접힌 귀는 합성만 사용합니다.
-
-`--readme-demo viz`는 실제 소리 없이 세 스타일을 귀와 미디어 화면에서 각각 0.7초와 3.3초씩 보여줍니다. `--readme-demo <scene> --no-backdrop`은 실제 바탕화면 위에서 유리를 확인합니다. 데모·진단·테스트는 실제 오디오 캡처, 출력 기기 제어, 클립보드 키체인을 사용하지 않습니다.

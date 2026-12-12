@@ -14,8 +14,18 @@ import Testing
     }
     @Test func fftAccumulatesShortBuffersAndSilenceDecays() throws {
         let analyzer = AudioBandAnalyzer()
-        #expect(analyzer.consume([Float](repeating: 0, count: 512), sampleRate: 48000) == nil)
-        #expect(try #require(analyzer.consume([Float](repeating: 0, count: 512), sampleRate: 48000)).allSatisfy { $0 == 0 })
+        let samples = (0..<1024).map { Float(sin(2 * .pi * 250 * Double($0) / 48000)) }
+        #expect(analyzer.consume(Array(samples.prefix(512)), sampleRate: 48000) == nil)
+        let sound = try #require(analyzer.consume(Array(samples.suffix(512)), sampleRate: 48000))
+        #expect(sound[1] > 0.2)
+        let silence = [Float](repeating: 0, count: 1024)
+        var previous = sound[1]
+        for _ in 0..<30 {
+            let bands = try #require(analyzer.consume(silence, sampleRate: 48000))
+            #expect(bands[1] > 0 && bands[1] < previous)
+            previous = bands[1]
+        }
+        #expect(previous < 0.01)
     }
     @Test func peakHoldsThenFallsUnderGravity() {
         var dynamics = VisualizationDynamics()
@@ -87,16 +97,18 @@ import Testing
         #expect(frames.flatMap { $0 }.allSatisfy { $0 >= 0 && $0 <= 1 })
         #expect((frames.map { $0[0] }.max()! - frames.map { $0[0] }.min()!) > 0.5)
     }
-    @Test func synthesisHasStrongDownbeatsAndIndependentBands() {
+    @Test func synthesisHasRhythmicPeaksAndIndependentBands() {
         for seed: UInt64 in [0, 17, 997, SyntheticBands.seed("test track")] {
-            let secondsPerBeat = 60 / (96 + Double(seed % 33))
-            let kick = SyntheticBands.values(time: secondsPerBeat * 0.035, seed: seed)
-            let rest = SyntheticBands.values(time: secondsPerBeat * 0.85, seed: seed)
-            let weak = SyntheticBands.values(time: secondsPerBeat * 1.035, seed: seed)
-            #expect(kick[0] >= 0.85 && kick[0] <= 1)
-            #expect(rest[0] >= 0.15 && rest[0] <= 0.25)
-            #expect(kick[0] > weak[0])
-            #expect(kick.max()! - kick.min()! > 0.4)
+            let frames = (0..<1200).map { SyntheticBands.values(time: Double($0) / 120, seed: seed) }
+            let bass = frames.map { $0[0] }
+            #expect(bass.max()! >= 0.85 && bass.max()! <= 1)
+            #expect(bass.min()! >= 0.1 && bass.min()! <= 0.25)
+            let peaks = (1..<(bass.count - 1)).filter {
+                bass[$0] > bass[$0 - 1] && bass[$0] > bass[$0 + 1] && bass[$0] > 0.6
+            }
+            #expect(peaks.count >= 12 && peaks.count <= 24)
+            #expect(peaks.map { bass[$0] }.max()! - peaks.map { bass[$0] }.min()! > 0.1)
+            #expect(frames.filter { $0.max()! - $0.min()! > 0.4 }.count > 60)
         }
     }
     @Test func peakHoldsForAQuarterSecondBeforeAccelerating() {

@@ -3,14 +3,15 @@ import SwiftUI
 
 struct AudioOutputDeviceList: View {
     let hardware: HardwareControlService
-    let allowsRoutePicker: Bool
 
     var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Text("출력 장치").font(.headline)
+                Text("출력 장치").font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
                 Spacer()
                 Button("완료") { hardware.showsAudioDevices = false }
+                    .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
+                    .buttonStyle(.plain)
             }
             ScrollView {
                 VStack(spacing: 4) {
@@ -30,9 +31,10 @@ struct AudioOutputDeviceList: View {
                         .buttonStyle(.plain)
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
-                    if allowsRoutePicker && !DiagnosticIsolation.isActive {
+                    if !DiagnosticIsolation.isActive {
                         HStack {
-                            Text("AirPlay").font(.caption)
+                            Text("AirPlay").font(.system(size: IslandDesignTokens.captionSize))
+                                .foregroundStyle(IslandDesignTokens.secondaryText)
                             Spacer()
                             AudioRoutePicker().frame(width: 28, height: 28)
                         }
@@ -40,9 +42,10 @@ struct AudioOutputDeviceList: View {
                 }
             }
             if let error = hardware.deviceSelectionError {
-                Text(error).font(.caption).foregroundStyle(.red)
+                Text(error).font(.system(size: IslandDesignTokens.captionSize)).foregroundStyle(Color.orange)
             }
         }
+        .font(.system(size: IslandDesignTokens.bodySize))
         .foregroundStyle(IslandDesignTokens.primaryText)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

@@ -19,7 +19,8 @@ func makeGIF() async throws {
     }
     let generator = AVAssetImageGenerator(asset: asset)
     generator.appliesPreferredTrackTransform = true
-    generator.maximumSize = CGSize(width: width, height: width)
+    // README captures use a shared 800×360 canvas. Normalize every frame explicitly.
+    let height = max(1, Int((Double(width) * 360 / 800).rounded()))
     generator.requestedTimeToleranceBefore = .zero
     generator.requestedTimeToleranceAfter = .zero
     let count = Int(ceil(duration * Double(fps)))
@@ -33,19 +34,30 @@ func makeGIF() async throws {
     for index in 0..<count {
         let time = CMTime(seconds: Double(index) / Double(fps), preferredTimescale: 60000)
         let frame = try await generator.image(at: time).image
-        autoreleasepool {
+        try autoreleasepool {
+            guard let context = CGContext(data: nil, width: width, height: height,
+                                          bitsPerComponent: 8, bytesPerRow: 0,
+                                          space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                throw NSError(domain: "MakeGIF", code: 4, userInfo: [NSLocalizedDescriptionKey: "Cannot allocate frame canvas"])
+            }
+            context.interpolationQuality = .high
+            context.draw(frame, in: CGRect(x: 0, y: 0, width: width, height: height))
+            guard let normalized = context.makeImage() else {
+                throw NSError(domain: "MakeGIF", code: 5, userInfo: [NSLocalizedDescriptionKey: "Cannot resize frame"])
+            }
             // GIF delays are centiseconds; alternate rounded boundaries to preserve timing.
             let start = (Double(index) * 100 / Double(fps)).rounded()
             let end = (Double(index + 1) * 100 / Double(fps)).rounded()
             let delay = (end - start) / 100
-            CGImageDestinationAddImage(destination, frame, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay, kCGImagePropertyGIFUnclampedDelayTime: delay]] as CFDictionary)
+            CGImageDestinationAddImage(destination, normalized, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: delay, kCGImagePropertyGIFUnclampedDelayTime: delay]] as CFDictionary)
         }
     }
     guard CGImageDestinationFinalize(destination) else {
         throw NSError(domain: "MakeGIF", code: 3, userInfo: [NSLocalizedDescriptionKey: "GIF encoding failed"])
     }
     try Data(contentsOf: temporary).write(to: output, options: .atomic)
-    print("\(output.lastPathComponent): \(count) frames, \(width)px, \(fps)fps")
+    print("\(output.lastPathComponent): \(count) frames, \(width)×\(height)px, \(fps)fps")
 }
 
 do {

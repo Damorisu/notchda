@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import CoreAudio
 
 /// The callback owns DSP state on its dedicated queue; only six band values cross threads.

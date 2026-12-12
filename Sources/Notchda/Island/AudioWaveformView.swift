@@ -31,13 +31,11 @@ final class WaveformLayerView: NSView {
     private let unlit = CAShapeLayer()
     private let bassGlow = CAShapeLayer()
     private var gridSize = CGSize.zero
-    private let reflection = CAShapeLayer()
     private let ribbons = [CAShapeLayer(), CAShapeLayer()]
     private let edgeFade = CAGradientLayer()
     private var columns = 6
     private var phase: Double = 0
     private var glow: CGFloat = 0
-    private var tint = NSColor.white
     private var albumColors: [NSColor] = []
     private(set) var renderedFrameCount = 0
     private(set) static var totalRenderedFrameCount = 0
@@ -74,7 +72,6 @@ final class WaveformLayerView: NSView {
         bassGlow.shadowOffset = .zero
         layer?.addSublayer(bassGlow)
         layer?.addSublayer(unlit)
-        layer?.addSublayer(reflection)
         layer?.addSublayer(gradient)
         ribbons.forEach { layer?.addSublayer($0) }
         edgeFade.colors = [NSColor.clear.cgColor, NSColor.white.cgColor, NSColor.white.cgColor, NSColor.clear.cgColor]
@@ -124,7 +121,7 @@ final class WaveformLayerView: NSView {
             stopCapture(); captureFailed = false; silence = AudioSilenceFallback()
         }
         columns = count >= 12 ? 14 : 6
-        self.tint = color; self.glow = glow
+        self.glow = glow
         self.playing = playing; self.visible = visible; reduced = reduceMotion
         self.style = style; self.seed = seed; self.bundle = bundle; wantsCapture = capture
         albumColors = palette.map { palette in
@@ -135,10 +132,7 @@ final class WaveformLayerView: NSView {
                     minChroma: 0.12, maxChroma: 0.20, chromaScale: 1.45,
                     fallbackHueRadians: value.hueRadians)
                 let rgb = bright.toLinearRGB()
-                func encode(_ value: Double) -> Double {
-                    value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055
-                }
-                return NSColor(srgbRed: encode(rgb.red), green: encode(rgb.green), blue: encode(rgb.blue), alpha: 1)
+                return NSColor(srgbRed: OklabColor.linearToSRGB(rgb.red), green: OklabColor.linearToSRGB(rgb.green), blue: OklabColor.linearToSRGB(rgb.blue), alpha: 1)
             }
         } ?? []
         if albumColors.isEmpty {
@@ -207,6 +201,7 @@ final class WaveformLayerView: NSView {
         render()
     }
     private func render() {
+        guard albumColors.count >= 3 else { return }
         guard bounds.width > 0, bounds.height > 0 else { return }
         let path = CGMutablePath(), peakPath = CGMutablePath()
         let offPath = CGMutablePath()
@@ -285,12 +280,10 @@ final class WaveformLayerView: NSView {
         if style == .dotMatrix && rebuildGrid { unlit.path = offPath; gridSize = bounds.size }
         unlit.isHidden = style != .dotMatrix
         unlit.fillColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        reflection.frame = bounds; reflection.path = nil
-        reflection.fillColor = albumColors[0].withAlphaComponent(0.36).cgColor
         for (index, layer) in ribbons.enumerated() {
             layer.frame = bounds
             layer.path = style == .jellyWave ? ribbon(index + 1) : nil
-            let ribbonColor = albumColors.isEmpty ? tint : albumColors[index + 1]
+            let ribbonColor = albumColors[index + 1]
             layer.fillColor = ribbonColor.withAlphaComponent(0.68).cgColor
             layer.strokeColor = ribbonColor.blended(withFraction: 0.6, of: .white)!.withAlphaComponent(0.9).cgColor
             layer.lineWidth = 0.7

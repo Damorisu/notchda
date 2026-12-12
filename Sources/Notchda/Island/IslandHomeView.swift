@@ -577,6 +577,5 @@ struct HomeQuickSettingsView: View {
             )
             .frame(height: Self.keyboardBarHeight)
         }
-        .islandControlGroup()
     }
 }
