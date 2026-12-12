@@ -359,17 +359,18 @@ struct MediaView: View {
             && model.presentation == .expanded
 
         GeometryReader { proxy in
-            ZStack(alignment: .topTrailing) {
-                if model.hardware.showsAudioDevices {
+            PreparedIslandContent(selection: model.hardware.showsAudioDevices,
+                animation: settings.reduceMotion || systemReduceMotion ? .linear(duration: 0) : .spring(response: 0.24, dampingFraction: 0.86),
+                animate: model.presentation.usesExpandedLayout,
+                scale: { $0 ? 0.88 : 1 },
+                anchor: UnitPoint(x: 1 - 15 / max(1, proxy.size.width),
+                    y: (Self.artworkSize - 15) / max(1, proxy.size.height))) { devices in
+                if devices {
                     AudioOutputDeviceList(hardware: model.hardware)
                         .islandCard(fill: .black.opacity(0.42))
                         .environment(\.outputDeviceSurface, true)
                         .environment(\.outputDeviceReduceMotion, settings.reduceMotion)
                         .frame(maxWidth: .infinity)
-                        .transition(.scale(scale: 0.88, anchor: UnitPoint(
-                            x: 1 - 15 / max(1, proxy.size.width),
-                            y: (Self.artworkSize - 15) / max(1, proxy.size.height)
-                        )).combined(with: .opacity))
                 } else if let track = trackTransition.displayedTrack ?? media.track {
                     player(track)
                 } else {
@@ -378,7 +379,6 @@ struct MediaView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
-        .animation(settings.reduceMotion || systemReduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: model.hardware.showsAudioDevices)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)

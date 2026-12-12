@@ -105,7 +105,7 @@ struct IslandRootView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let shellSize = model.geometry.size(for: model.presentation, activity: model.collapsedActivity, activeTab: model.activeTab)
+        let shellSize = model.geometry.size(for: model.presentation, activity: model.collapsedActivity, activeTab: model.presentedTab)
         GeometryReader { proxy in
             let expansion = shellExpansion(for: proxy.size)
             let ornamentReveal = compactOrnamentReveal(for: proxy.size)
@@ -121,9 +121,9 @@ struct IslandRootView: View {
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
                 // surface never adopts a future intrinsic width or height.
-                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.activeTab != .media)
+                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.presentedTab != .media)
 
-                if model.activeTab == .media && expansion > 0.001 {
+                if model.presentedTab == .media && expansion > 0.001 {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
@@ -157,7 +157,7 @@ struct IslandRootView: View {
                 if !model.auditBackgroundOnly {
                     ExpandedIslandView(model: model)
                     .equatable()
-                    .frame(width: NotchGeometry.expandedWidth, height: model.geometry.headerHeight + NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
+                    .frame(width: NotchGeometry.expandedWidth, height: model.geometry.headerHeight + NotchGeometry.contentHeight(for: model.presentedTab), alignment: .top)
                     .scaleEffect(x: reducedMotion ? 1 : 0.92 + 0.08 * contentProgress,
                                  y: reducedMotion ? 1 : 0.88 + 0.12 * contentProgress, anchor: .top)
                     .offset(y: reducedMotion ? 0 : IslandDesignTokens.contentRise * (1 - contentProgress))
@@ -195,7 +195,7 @@ struct IslandRootView: View {
         }
         .frame(width: shellSize.width, height: shellSize.height, alignment: .top)
         .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.wingSpring, value: model.collapsedActivity)
-        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.activeTab)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.presentedTab)
         .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : model.presentation.usesExpandedLayout ? IslandDesignTokens.shellExpandSpring : IslandDesignTokens.shellCollapseSpring, value: model.presentation)
         .contentShape(IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: model.presentation.usesExpandedLayout ? 1 : 0))
         .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
@@ -454,19 +454,22 @@ struct ExpandedIslandView: View, Equatable {
         let _ = reportBodyChanges()
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
-            ZStack(alignment: .top) {
-                StableTabContent(model: model, tab: model.activeTab)
+            PreparedIslandContent(selection: model.activeTab,
+                animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring,
+                rise: reduceMotion ? 0 : IslandDesignTokens.contentRise,
+                interactive: model.presentation.usesExpandedLayout,
+                animate: model.presentation.usesExpandedLayout,
+                didStart: { model.contentPrepared(for: $0) }) { tab in
+                StableTabContent(model: model, tab: tab)
                     .equatable()
-                    .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
-                    .id(model.activeTab)
-                    .transition(reduceMotion ? .opacity : IslandDesignTokens.contentTransition)
-                    .environment(\.islandTabActive, model.presentation.usesExpandedLayout)
+                    .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
             }
             .frame(maxWidth: .infinity, alignment: .top)
-            .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
+            .frame(height: NotchGeometry.contentHeight(for: model.presentedTab), alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .top)
-        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.activeTab)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.presentedTab)
+        .onAppear { model.contentPrepared(for: model.activeTab) }
     }
     private func reportBodyChanges() {
         if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }

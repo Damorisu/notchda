@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 enum IslandExpandedTab: String, CaseIterable, Identifiable {
     case home = "홈"
@@ -47,6 +48,8 @@ final class AppState {
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
     var activeTab: IslandExpandedTab = .home
+    @ObservationIgnored private var expansionPending = false
+    var presentedTab: IslandExpandedTab = .home
     var shelfSubMode: ShelfSubMode = .files
     private(set) var collapsedActivity: CollapsedNotchActivity = .none
     private(set) var isDesktopActive = false
@@ -295,14 +298,14 @@ final class AppState {
         collapseTask?.cancel()
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .media
-        presentation = .expanded
+        animatePresentation(.expanded)
     }
 
     func openTimerControls() {
         collapseTask?.cancel()
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .home
-        presentation = .expanded
+        animatePresentation(.expanded)
     }
 
     func openClipboardHistory() {
@@ -310,7 +313,7 @@ final class AppState {
         capturePreviousFrontmostAppIfNeeded()
         activeTab = .shelf
         shelfSubMode = .clipboard
-        presentation = .expanded
+        animatePresentation(.expanded)
     }
 
     func openSettings() {
@@ -441,9 +444,29 @@ final class AppState {
         }
     }
 
+    func contentPrepared(for tab: IslandExpandedTab) {
+        presentedTab = tab
+        if expansionPending, tab == activeTab {
+            expansionPending = false
+            DispatchQueue.main.async { [weak self] in self?.animatePresentation(.expanded) }
+        }
+    }
+
     private func animatePresentation(_ next: IslandPresentation) {
         guard !isReadmeDemo || next == .expanded || presentation != .expanded else { return }
-        presentation = next
+        if next == .expanded, presentation == .collapsed, presentedTab != activeTab {
+            expansionPending = true
+            return
+        }
+        expansionPending = false
+        let animation = settings.reduceMotion ? IslandDesignTokens.reduceMotionAnimation
+            : next == .expanded ? IslandDesignTokens.shellExpandSpring : IslandDesignTokens.shellCollapseSpring
+        withAnimation(animation, completionCriteria: .removed) {
+            presentation = next
+        } completion: { [weak self] in
+            guard let self, next == .collapsed, self.presentation == .collapsed else { return }
+            self.updateDefaultTabOnExpand()
+        }
     }
 
     func setAnimationPreviewExpanded(_ expanded: Bool) {

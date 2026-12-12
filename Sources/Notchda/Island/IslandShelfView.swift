@@ -8,6 +8,7 @@ struct ShelfTabView: View {
     let clipboard: ClipboardService
     let settings: AppSettings
     let onDropURLs: ([URL]) -> Void
+    @Environment(\.islandReduceMotion) private var reduceMotion
     @State private var isDropTargeted = false
 
     private static let columnCount = 4
@@ -28,8 +29,11 @@ struct ShelfTabView: View {
     }
 
     var body: some View {
-        Group {
-            switch model.shelfSubMode {
+        PreparedIslandContent(selection: model.shelfSubMode,
+            animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
+            rise: reduceMotion ? 0 : IslandDesignTokens.contentRise,
+            animate: model.presentation.usesExpandedLayout) { mode in
+            switch mode {
             case .files:
                 if shelf.items.isEmpty {
                     emptyDropZone
@@ -44,7 +48,6 @@ struct ShelfTabView: View {
                 )
             }
         }
-        .transition(IslandDesignTokens.contentTransition)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
