@@ -68,9 +68,28 @@ extension View {
         fill: Color = IslandDesignTokens.cardFill,
         stroke: Color = IslandDesignTokens.hairline
     ) -> some View {
+        modifier(IslandCardSurface(radius: radius, fill: fill, stroke: stroke))
+    }
+}
+
+private struct IslandCardSurface: ViewModifier {
+    let radius: CGFloat
+    let fill: Color
+    let stroke: Color
+    @Environment(\.outputDeviceSurface) private var outputDeviceSurface
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(shape.fill(fill))
-            .overlay(shape.strokeBorder(stroke, lineWidth: IslandDesignTokens.hairlineWidth))
+        if outputDeviceSurface {
+            content.background(shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : contrast == .increased ? .black.opacity(0.60) : fill))
+                .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.30), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
+                .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
+                    lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
+        } else {
+            content.background(shape.fill(fill))
+                .overlay(shape.strokeBorder(stroke, lineWidth: IslandDesignTokens.hairlineWidth))
+        }
     }
 }
 

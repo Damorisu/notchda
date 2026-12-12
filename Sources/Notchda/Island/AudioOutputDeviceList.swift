@@ -5,11 +5,14 @@ struct AudioOutputDeviceList: View {
     let hardware: HardwareControlService
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             HStack {
-                Text("출력 장치").font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
+                Text("출력 장치").font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
                 Spacer()
-                Button("완료") { hardware.showsAudioDevices = false }
+                Button { hardware.showsAudioDevices = false } label: {
+                    Text("완료").padding(.horizontal, 8).frame(height: 24)
+                        .islandControlSurface(Capsule(), role: .standard)
+                }
                     .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
                     .buttonStyle(IslandInteractionButtonStyle())
             }
@@ -26,16 +29,16 @@ struct AudioOutputDeviceList: View {
                                 }
                             }
                             .padding(8)
-                            .contentShape(Rectangle())
+                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
-                        .buttonStyle(IslandInteractionButtonStyle())
+                        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
                         .qaControl("device-\(device.id)")
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
                     if !DiagnosticIsolation.isActive {
                         HStack {
                             Text("AirPlay").font(.system(size: IslandDesignTokens.captionSize))
-                                .foregroundStyle(IslandDesignTokens.secondaryText)
+                                .foregroundStyle(IslandTextStyle.secondary)
                             Spacer()
                             AudioRoutePicker().frame(width: 28, height: 28)
                         }
@@ -47,6 +50,8 @@ struct AudioOutputDeviceList: View {
                 Text(error).font(.system(size: IslandDesignTokens.captionSize)).foregroundStyle(Color.orange)
             }
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .font(.system(size: IslandDesignTokens.bodySize))
         .foregroundStyle(IslandDesignTokens.primaryText)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

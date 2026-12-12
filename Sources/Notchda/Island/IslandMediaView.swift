@@ -365,7 +365,10 @@ struct MediaView: View {
             ZStack(alignment: .topTrailing) {
                 if model.hardware.showsAudioDevices {
                     AudioOutputDeviceList(hardware: model.hardware)
-                        .frame(maxWidth: 280)
+                        .islandCard(fill: .black.opacity(0.42))
+                        .environment(\.outputDeviceSurface, true)
+                        .environment(\.outputDeviceReduceMotion, settings.reduceMotion)
+                        .frame(maxWidth: .infinity)
                         .transition(.scale(scale: 0.88, anchor: UnitPoint(
                             x: 1 - 15 / max(1, proxy.size.width),
                             y: (Self.artworkSize - 15) / max(1, proxy.size.height)
@@ -378,7 +381,7 @@ struct MediaView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
-        .animation(settings.reduceMotion || systemReduceMotion ? nil : .easeOut(duration: 0.18), value: model.hardware.showsAudioDevices)
+        .animation(settings.reduceMotion || systemReduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: model.hardware.showsAudioDevices)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
@@ -484,6 +487,11 @@ struct MediaView: View {
                             isEnabled: controlsMatchCurrentTrack,
                             action: media.nextTrack
                         )
+                        Spacer(minLength: 0)
+                        MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
+                            label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
+                            model.hardware.showsAudioDevices = true
+                        }
                     }
                     .islandControlGroup()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -493,12 +501,7 @@ struct MediaView: View {
                 .overlay(alignment: .topTrailing) {
                     visualization(track, accent: controlAccent.color)
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
-                        label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
-                        model.hardware.showsAudioDevices = true
-                    }
-                }
+
             }
 
             Spacer(minLength: 0)
