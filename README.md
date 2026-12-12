@@ -9,7 +9,7 @@
 ![Swift 6.2](https://img.shields.io/badge/Swift-6.2-F05138?logo=swift&logoColor=white)
 ![UI Korean](https://img.shields.io/badge/UI-Korean-4A6CF7)
 
-[Install](#install) · [Features](#features) · [Usage](#usage) · [Privacy](#privacy) · [Development](docs/DEVELOPMENT.md)
+[Install](#install) · [Features](#features) · [Usage](#usage) · [Privacy](#privacy)
 
 </div>
 
@@ -25,7 +25,7 @@ Notchda is a native macOS app. Hover the notch and a panel opens from it: a pure
 <table>
 <tr>
 <td><img src="docs/images/media.gif" width="360" alt="Seamless track changes"><br><sub>Seamless track changes</sub></td>
-<td><img src="docs/images/viz.gif" width="360" alt="Sound-responsive graphs"><br><sub>Sound-responsive graphs</sub></td>
+<td><img src="docs/images/viz.gif" width="360" alt="Four sound-responsive graphs"><br><sub>Four sound-responsive graphs</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/devices.gif" width="360" alt="Audio output selection"><br><sub>Audio output selection</sub></td>
@@ -170,7 +170,3 @@ flowchart TD
 ```
 
 Models are `@Observable`. The panel is a fixed-size, non-activating `NSPanel`. SwiftUI morphs the island shape inside it with springs. Pointer routing passes clicks through everywhere outside the visible shape. A new tab or view is mounted first and animated on the next run-loop turn, so creating a view never stalls a moving frame.
-
-## Development
-
-See [development and measurement instructions](docs/DEVELOPMENT.md), including `--motion-audit` for repeatable transition timing.
