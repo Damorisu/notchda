@@ -123,12 +123,12 @@ struct IslandRootView: View {
                 // surface never adopts a future intrinsic width or height.
                 IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.activeTab != .media)
 
-                if model.activeTab == .media && expansion > 0.001 {
+                Group {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
                         enabled: !model.settings.reduceMotion,
-                        visible: model.presentation.usesExpandedLayout,
+                        visible: model.presentation.usesExpandedLayout && model.activeTab == .media,
                         headerHeight: model.geometry.headerHeight
                     )
                     .mask {
@@ -137,7 +137,7 @@ struct IslandRootView: View {
                             Image(decorative: VerticalGradientTexture.ambientMask, scale: 1).resizable().interpolation(.high)
                         }
                     }
-                    .opacity(contentProgress)
+                    .opacity(model.activeTab == .media ? contentProgress : 0)
                 }
 
                 if compactOpacity > 0 {
@@ -485,6 +485,7 @@ struct RetainedIslandContent: ViewModifier {
     var rise: CGFloat = 0
     @State private var opacity: Double
     @State private var offset: CGFloat
+    @State private var generation = 0
 
     init(visible: Bool, interactive: Bool, animation: Animation, rise: CGFloat = 0) {
         self.visible = visible
@@ -504,11 +505,13 @@ struct RetainedIslandContent: ViewModifier {
             .accessibilityHidden(!interactive)
             .environment(\.islandTabActive, interactive)
             .onChange(of: visible) { _, shown in
+                generation += 1
+                let currentGeneration = generation
                 withAnimation(animation, completionCriteria: .removed) {
                     opacity = shown ? 1 : 0
                     if shown { offset = 0 }
                 } completion: {
-                    guard !visible else { return }
+                    guard !shown, generation == currentGeneration else { return }
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { offset = rise }
