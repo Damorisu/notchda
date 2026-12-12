@@ -144,6 +144,8 @@ Validate without capture with `swift test --parallel` and
 
 ### Transition measurements
 
+Time-limited `xctrace` recordings can leave 5–10 GB `instruments*.ktrace` files in `$TMPDIR`; `measure.sh` removes them on exit only when no `xctrace record` is running.
+
 Build with `scripts/build-app.sh`, then run the exact binary:
 
 ```sh

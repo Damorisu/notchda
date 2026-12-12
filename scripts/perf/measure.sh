@@ -26,9 +26,30 @@ mkdir -p "${perf_trace:h}"
 # Keep stdin open for QA fixtures; never terminate unrelated app instances.
 "$perf_binary" "$@" < <(sleep $((perf_seconds + 6))) > "${perf_trace%.trace}.app.log" 2>&1 &
 perf_pid=$!
-trap 'kill "$perf_pid" 2>/dev/null || true; wait "$perf_pid" 2>/dev/null || true' EXIT INT TERM
+perf_record_pid=''
+cleanup() {
+    if [[ -n $perf_record_pid ]]; then
+        kill "$perf_record_pid" 2>/dev/null || true
+        wait "$perf_record_pid" 2>/dev/null || true
+    fi
+    kill "$perf_pid" 2>/dev/null || true
+    wait "$perf_pid" 2>/dev/null || true
+    # A different recording may still own these shared Instruments files.
+    local perf_record_status=0
+    pgrep -f '[x]ctrace record' >/dev/null 2>&1 || perf_record_status=$?
+    if (( perf_record_status == 1 )); then
+        local perf_temp_files=("${TMPDIR:-/tmp}"/instruments*.ktrace(N))
+        (( ${#perf_temp_files} == 0 )) || rm -rf -- "${perf_temp_files[@]}"
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 sleep 0.2
 kill -0 "$perf_pid"
 print "pid=$perf_pid binary=$perf_binary" > "${perf_trace%.trace}.log"
 xcrun xctrace record --template "$perf_template" --time-limit "${perf_seconds}s" \
-    --output "$perf_trace" --attach "$perf_pid" >> "${perf_trace%.trace}.log" 2>&1
+    --output "$perf_trace" --attach "$perf_pid" >> "${perf_trace%.trace}.log" 2>&1 &
+perf_record_pid=$!
+wait "$perf_record_pid"
+perf_record_pid=''
