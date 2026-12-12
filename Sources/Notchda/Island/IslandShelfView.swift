@@ -11,7 +11,7 @@ struct ShelfTabView: View {
     @State private var isDropTargeted = false
 
     private static let columnCount = 4
-    private static let footerHeight: CGFloat = 16
+    private static let footerHeight: CGFloat = 28
     private static let gridHeight: CGFloat = NotchGeometry.contentHeight(for: .shelf)
         - IslandDesignTokens.bodyTopInset
         - IslandDesignTokens.contentInset
@@ -49,12 +49,30 @@ struct ShelfTabView: View {
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-            if model.shelfSubMode != .files {
-                model.shelfSubMode = .files
+        .background {
+            ShelfContextBackground(clipboard: model.shelfSubMode == .clipboard,
+                                   targeted: isDropTargeted || model.auditDropTargeted,
+                                   reduceMotion: settings.reduceMotion)
+        }
+        .modifier(ShelfDropInteraction(targeted: $isDropTargeted, model: model, receive: extractURLs))
+    }
+
+    private struct ShelfDropInteraction: ViewModifier {
+        @Environment(\.auditImageRendering) private var auditImageRendering
+        @Binding var targeted: Bool
+        let model: AppState
+        let receive: ([NSItemProvider]) -> Void
+
+        func body(content: Content) -> some View {
+            if auditImageRendering || model.isReadmeDemo {
+                content
+            } else {
+                content.onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+                    model.shelfSubMode = .files
+                    receive(providers)
+                    return true
+                }
             }
-            extractURLs(from: providers)
-            return true
         }
     }
 
@@ -121,7 +139,7 @@ struct ShelfTabView: View {
                         .frame(height: Self.footerHeight)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandInteractionButtonStyle())
                 .help("보관한 파일 모두 비우기")
             }
             .frame(height: Self.footerHeight)
@@ -172,11 +190,12 @@ struct ShelfTabView: View {
 }
 
 struct ClipboardShelfView: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     let model: AppState
     @Bindable var clipboard: ClipboardService
     let settings: AppSettings
 
-    private static let searchHeight: CGFloat = 26
+    private static let searchHeight: CGFloat = 28
     private static let listWidth: CGFloat = 212
 
     var body: some View {
@@ -216,11 +235,18 @@ struct ClipboardShelfView: View {
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
                 .foregroundStyle(IslandDesignTokens.tertiaryText)
 
-            TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
-                .foregroundStyle(IslandDesignTokens.tertiaryText))
-                .textFieldStyle(.plain)
-                .font(.system(size: IslandDesignTokens.bodySize))
-                .foregroundStyle(IslandDesignTokens.primaryText)
+            if auditImageRendering {
+                Text(clipboard.searchQuery.isEmpty ? (isPaused ? "기록 일시정지됨" : "검색") : clipboard.searchQuery)
+                    .font(.system(size: IslandDesignTokens.bodySize))
+                    .foregroundStyle(IslandDesignTokens.tertiaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
+                    .foregroundStyle(IslandDesignTokens.tertiaryText))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: IslandDesignTokens.bodySize))
+                    .foregroundStyle(IslandDesignTokens.primaryText)
+            }
 
             if !clipboard.searchQuery.isEmpty {
                 capsuleIcon("xmark.circle.fill", help: "검색어 지우기") {
@@ -261,7 +287,7 @@ struct ClipboardShelfView: View {
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
         .accessibilityLabel(help)
     }
@@ -361,7 +387,7 @@ struct ClipboardShelfView: View {
                     .frame(height: 24)
                     .background(Capsule().fill(IslandDesignTokens.primaryText))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandInteractionButtonStyle())
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -414,7 +440,7 @@ private struct ClipboardRowView: View {
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 26)
+        .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
                 .fill(isSelected ? IslandDesignTokens.controlFill : Color.clear)
@@ -424,6 +450,13 @@ private struct ClipboardRowView: View {
         // The double tap must be declared first or the single tap swallows it.
         .onTapGesture(count: 2, perform: onCopy)
         .onTapGesture(perform: onSelect)
+        .modifier(IslandRowFeedback())
+        .focusable()
+        .onKeyPress(.return) { onSelect(); return .handled }
+        .accessibilityLabel(item.displayTitle)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { onSelect() }
+        .accessibilityAction(named: "복사", onCopy)
     }
 
     private func rowIcon(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -433,7 +466,7 @@ private struct ClipboardRowView: View {
                 .frame(width: 14, height: 14)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
         .accessibilityLabel(help)
     }
@@ -482,7 +515,7 @@ struct ShelfItemCardView: View {
                         .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
                         .foregroundStyle(IslandDesignTokens.secondaryText)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandInteractionButtonStyle())
                 .padding(5)
                 .help("제거")
                 .transition(.opacity)
@@ -490,7 +523,12 @@ struct ShelfItemCardView: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous))
         .onHover { isHovered = $0 }
-        .pointingHandCursor()
+        .modifier(IslandRowFeedback())
+        .focusable()
+        .onKeyPress(.return) { onOpen(); return .handled }
+        .accessibilityLabel(item.name)
+        .accessibilityAction(named: "열기", onOpen)
+        .accessibilityAction(named: "제거", onRemove)
         .onDrag {
             NSItemProvider(object: item.url as NSURL)
         }

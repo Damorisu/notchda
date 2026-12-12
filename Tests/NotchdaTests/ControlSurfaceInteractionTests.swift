@@ -1,9 +1,49 @@
 import AppKit
 import Foundation
 import Testing
+import SwiftUI
 @testable import Notchda
 
 @Suite struct ControlSurfaceInteractionTests {
+    @Test func internalScrollOwnershipSurvivesEdgesAndMomentum() {
+        var route = PanelScrollOwnership()
+        let beganInContent = route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: true, modalContentOpen: false)
+        #expect(beganInContent)
+        let continuedOutside = route.yieldsToContent(phase: .changed, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false)
+        #expect(continuedOutside)
+        let momentumOutside = route.yieldsToContent(phase: [], momentumPhase: .changed, pointerInScrollableContent: false, modalContentOpen: false)
+        #expect(momentumOutside)
+        let beganOnPanel = !route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false)
+        #expect(beganOnPanel)
+        let modalOpen = route.yieldsToContent(phase: [], momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: true)
+        #expect(modalOpen)
+        let scroll = NSScrollView()
+        let document = NSView()
+        let row = NSView()
+        scroll.documentView = document
+        document.addSubview(row)
+        #expect(PanelScrollOwnership.ownsScrolling(row))
+        #expect(!PanelScrollOwnership.ownsScrolling(NSView()))
+    }
+
+    @Test func deviceSheetSuppressesVolumeAndHUD() {
+        let model = ReadmeDemo.makeModel(scene: .devices)
+        let before = model.hardware.audioOutput.level
+        model.hardware.showsAudioDevices = true
+        model.stepVolumeFromScroll(by: 1)
+        #expect(model.hardware.audioOutput.level == before)
+        #expect(!model.isVolumeHUDVisible)
+        model.hardware.showsAudioDevices = false
+        model.stepVolumeFromScroll(by: 1)
+        #expect(model.hardware.audioOutput.level > before)
+        #expect(model.isVolumeHUDVisible)
+    }
+
+    @Test func hostingViewAcceptsInactiveFirstClick() {
+        let view = FirstMouseHostingView(rootView: SwiftUI.Text("Test"))
+        #expect(view.acceptsFirstMouse(for: nil))
+    }
+
     @Test func testDesktopAndFinderFileWindowHaveDifferentCompactMediaContexts() {
         let frame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let folder = DesktopWindowSnapshot(ownerPID: 10, layer: 0, bounds: CGRect(x: 100, y: 100, width: 800, height: 600))
@@ -60,5 +100,28 @@ import Testing
             #expect(mask.contains(CGPoint(x: width / 2, y: 60), eoFill: true))
         }
         #expect(NotchGeometry.fallback.hardwareCutoutRect(in: CGRect(x: 0, y: 0, width: 460, height: 280)) == nil)
+    }
+    @Test func briefHoverAndContextResetCancelPendingExpansion() async throws {
+        let model = ReadmeDemo.makeModel(scene: .controls)
+        model.isReadmeDemo = false
+        model.acceptsPointerHover = true
+        model.resetTransientInteractions()
+        model.hoverChanged(true)
+        #expect(model.presentation == .collapsed)
+        model.hoverChanged(false)
+        try await Task.sleep(for: .milliseconds(180))
+        #expect(model.presentation == .collapsed)
+        model.hoverChanged(true)
+        model.resetTransientInteractions()
+        try await Task.sleep(for: .milliseconds(180))
+        #expect(model.presentation == .collapsed)
+        #expect(!model.isHovering)
+        model.timer.beginDialInteraction(atAngleRadians: 0)
+        model.setButtonInteractionActive(true)
+        model.setMenuInteractionActive(true)
+        model.resetTransientInteractions()
+        #expect(!model.timer.isUserInteracting)
+        #expect(!model.blocksGlobalScroll)
+        #expect(model.presentation == .collapsed)
     }
 }

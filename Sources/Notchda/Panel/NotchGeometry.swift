@@ -17,7 +17,7 @@ nonisolated struct NotchGeometry: Equatable {
     static func contentHeight(for tab: IslandExpandedTab) -> CGFloat {
         switch tab {
         case .home:
-            return 238
+            return 264
         case .media:
             return 156
         case .shelf:

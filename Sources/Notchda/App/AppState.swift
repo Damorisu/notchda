@@ -33,6 +33,14 @@ private struct TrackRevisions: Equatable {
 
 @Observable
 final class AppState {
+    var auditHomePalette: HomePalette?
+    var auditHomeRain: Bool?
+    var auditBackgroundOnly = false
+    var auditDropTargeted = false
+    var interactionPreview: InteractionPreview = .none
+    @ObservationIgnored private var isButtonInteractionActive = false
+    @ObservationIgnored private var isMenuInteractionActive = false
+
     var isReadmeDemo = false
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
@@ -55,6 +63,7 @@ final class AppState {
 
     @ObservationIgnored private var observations: [ObservationLoop] = []
     @ObservationIgnored private var notificationTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var hoverEntryTask: Task<Void, Never>?
     @ObservationIgnored private var collapseTask: Task<Void, Never>?
     @ObservationIgnored private var desktopRefreshTask: Task<Void, Never>?
     private let desktopContextProvider: (CGRect) -> Bool?
@@ -212,8 +221,27 @@ final class AppState {
 
     func hoverChanged(_ hovering: Bool) {
         guard acceptsPointerHover else { return }
+        hoverEntryTask?.cancel()
         guard hovering != isHovering else { return }
-        applyHoverChange(hovering)
+        if hovering, presentation == .collapsed {
+            hoverEntryTask = runAfter(0.15) { [weak self] in self?.applyHoverChange(true) }
+        } else {
+            applyHoverChange(hovering)
+        }
+    }
+
+    func resetTransientInteractions() {
+        hoverEntryTask?.cancel()
+        collapseTask?.cancel()
+        isHovering = false
+        isButtonInteractionActive = false
+        isMenuInteractionActive = false
+        isMediaInteractionActive = false
+        isHardwareInteractionActive = false
+        timer.endDialInteraction(commit: false)
+        timer.cancelTimeTextEditing()
+        hardware.showsAudioDevices = false
+        animatePresentation(.collapsed)
     }
 
     private func applyHoverChange(_ hovering: Bool) {
@@ -331,8 +359,24 @@ final class AppState {
         }
     }
 
+    func setMenuInteractionActive(_ active: Bool) {
+        guard isMenuInteractionActive != active else { return }
+        isMenuInteractionActive = active
+        if active { collapseTask?.cancel() }
+        else if !isHovering, presentation == .expanded { scheduleCollapse() }
+    }
+
+    func setButtonInteractionActive(_ active: Bool) {
+        guard isButtonInteractionActive != active else { return }
+        isButtonInteractionActive = active
+        if active { collapseTask?.cancel() }
+        else if !isHovering, presentation == .expanded { scheduleCollapse() }
+    }
+
+    var blocksGlobalScroll: Bool { hardware.showsAudioDevices || timer.isUserInteracting }
+
     func collapse() {
-        guard !isReadmeDemo else { return }
+        guard !isReadmeDemo, !isButtonInteractionActive, !isMenuInteractionActive, !timer.isUserInteracting, !hardware.showsAudioDevices, NSApp?.currentEvent?.type != .leftMouseDragged, NSApp?.modalWindow == nil else { return }
         collapseTask?.cancel()
         animatePresentation(.collapsed)
     }
@@ -360,6 +404,7 @@ final class AppState {
     /// One scroll step over the media surface: change the volume and keep
     /// the HUD up until `volumeHUDDuration` after the last step.
     func stepVolumeFromScroll(by direction: Int) {
+        guard !blocksGlobalScroll else { return }
         hardware.stepAudioVolume(by: direction)
         showVolumeHUD()
     }
@@ -377,9 +422,14 @@ final class AppState {
 
     private func scheduleCollapse() {
         guard !isReadmeDemo, !timer.isUserInteracting else { return }
-        collapseTask = runAfter(settings.autoCollapseDelay) { [weak self] in
+        collapseTask = runAfter(max(0.45, settings.autoCollapseDelay)) { [weak self] in
             guard let self,
                   !self.isHovering,
+                  !self.isButtonInteractionActive,
+                  !self.isMenuInteractionActive,
+                  !self.hardware.showsAudioDevices,
+                  NSApp?.modalWindow == nil,
+                  NSApp?.currentEvent?.type != .leftMouseDown,
                   !self.isMediaInteractionActive,
                   !self.isHardwareInteractionActive,
                   !self.timer.isUserInteracting,

@@ -14,7 +14,7 @@ nonisolated enum IslandDesignTokens {
     static let horizontalInset: CGFloat = IslandShape.expandedShoulderInset + contentInset
     static let bodyTopInset: CGFloat = 6
     static let spacing: CGFloat = 8
-    static let earControlHeight: CGFloat = 22
+    static let earControlHeight: CGFloat = 28
 
     // Radii
     static let shellBottomRadius: CGFloat = 28
@@ -113,6 +113,12 @@ struct IslandRootView: View {
                     .opacity(contentProgress)
                 }
 
+                if model.activeTab == .home && expansion > 0.001 {
+                    HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
+                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette, rainOverride: model.auditHomeRain)
+                        .opacity(contentProgress)
+                }
+
                 CollapsedView(
                     geometry: model.geometry,
                     media: model.nowPlaying,
@@ -125,7 +131,7 @@ struct IslandRootView: View {
                 .opacity(compactOpacity)
                 .allowsHitTesting(false)
 
-                if model.presentation.usesExpandedLayout || expansion > 0.001 {
+                if !model.auditBackgroundOnly && (model.presentation.usesExpandedLayout || expansion > 0.001) {
                     ExpandedIslandView(
                         model: model,
                         contentRevealProgress: contentProgress
@@ -168,6 +174,12 @@ struct IslandRootView: View {
         .contentShape(Rectangle())
         .allowsHitTesting(!model.isReadmeDemo)
         .onHover(perform: model.hoverChanged)
+        .environment(\.interactionPreview, model.interactionPreview)
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
+        .simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in model.setButtonInteractionActive(true) }
+            .onEnded { _ in model.setButtonInteractionActive(false) })
         .modifier(IslandNativeInteractions(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
@@ -183,6 +195,7 @@ struct IslandRootView: View {
                 content
             } else {
                 content
+                    .onDisappear { model.resetTransientInteractions() }
                     .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
                     .contextMenu {
                         Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
@@ -446,22 +459,33 @@ extension Int {
     }
 }
 
-/// Shows the pointing-hand cursor while hovered and always balances the
+/// Shows the requested cursor while hovered and always balances the
 /// cursor stack, including when the view disappears mid-hover.
-struct PointingHandCursorModifier: ViewModifier {
+enum IslandCursor {
+    case link, grab
+
+    var native: NSCursor { self == .link ? .pointingHand : .openHand }
+}
+
+private struct IslandCursorModifier: ViewModifier {
+    let cursor: IslandCursor
     @State private var isPushed = false
 
     func body(content: Content) -> some View {
-        content
-            .onHover { hovering in
-                if hovering, !isPushed {
-                    NSCursor.pointingHand.push()
-                    isPushed = true
-                } else if !hovering {
-                    popIfNeeded()
+        if #available(macOS 15, *) {
+            content.pointerStyle(cursor == .link ? .link : .grabIdle)
+        } else {
+            content
+                .onHover { hovering in
+                    if hovering, !isPushed {
+                        cursor.native.push()
+                        isPushed = true
+                    } else if !hovering {
+                        popIfNeeded()
+                    }
                 }
-            }
-            .onDisappear(perform: popIfNeeded)
+                .onDisappear(perform: popIfNeeded)
+        }
     }
 
     private func popIfNeeded() {
@@ -472,8 +496,12 @@ struct PointingHandCursorModifier: ViewModifier {
 }
 
 extension View {
+    func islandCursor(_ cursor: IslandCursor) -> some View {
+        modifier(IslandCursorModifier(cursor: cursor))
+    }
+
     func pointingHandCursor() -> some View {
-        modifier(PointingHandCursorModifier())
+        islandCursor(.link)
     }
 }
 
@@ -494,6 +522,6 @@ struct IslandCapsuleButton: View {
                 .islandControlGlass(Capsule(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
     }
 }

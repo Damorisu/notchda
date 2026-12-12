@@ -108,7 +108,7 @@ struct IslandTabCapsule: View {
                         .contentShape(Capsule())
                 }
                 .modifier(TabSelectionGlass(selected: isSelected, namespace: selection))
-                .buttonStyle(.plain)
+                .buttonStyle(IslandInteractionButtonStyle())
                 .help(tab.rawValue)
                 .accessibilityLabel(tab.rawValue)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -171,8 +171,7 @@ private struct WeatherEarStatus: View {
             .frame(height: IslandDesignTokens.earControlHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .pointingHandCursor()
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(snapshot.isAvailable ? "\(snapshot.locationName) \(snapshot.conditionText)" : "날씨")
         .accessibilityLabel(snapshot.isAvailable
             ? "\(snapshot.locationName) 날씨 \(snapshot.temperature)도 \(snapshot.conditionText)"
@@ -197,7 +196,7 @@ private struct TimerEarStatus: View {
             .frame(height: IslandDesignTokens.earControlHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help("타이머")
         .accessibilityLabel("타이머 \(timer.formattedRemaining)")
     }
@@ -245,7 +244,7 @@ private struct ShelfModeEarToggle: View {
             .frame(height: IslandDesignTokens.earControlHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .accessibilityLabel(mode.rawValue)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

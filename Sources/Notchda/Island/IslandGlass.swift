@@ -10,7 +10,7 @@ struct IslandGlassBackdrop: NSViewRepresentable {
         if #available(macOS 26, *), !visual {
             let view = NSGlassEffectView()
             view.style = .regular
-            view.tintColor = NSColor.black.withAlphaComponent(0.65)
+            view.tintColor = NSColor.black.withAlphaComponent(0.50)
             return view
         }
         let view = NSVisualEffectView()
@@ -44,7 +44,7 @@ struct IslandBodyBackdrop: View {
                 if !reduceTransparency {
                     Group {
                         if auditImageRendering {
-                            Color.clear
+                            Color.black.opacity(0.50)
                         } else {
                             IslandGlassBackdrop()
                         }
@@ -52,11 +52,16 @@ struct IslandBodyBackdrop: View {
                         .overlay {
                             LinearGradient(stops: [
                                 .init(color: .black, location: 0),
-                                .init(color: .black.opacity(0.75), location: 0.25),
-                                .init(color: .black.opacity(contrast == .increased ? 0.78 : 0.55), location: 0.5),
-                                .init(color: .black.opacity(contrast == .increased ? 0.65 : 0.35), location: 0.75),
-                                .init(color: .black.opacity(contrast == .increased ? 0.55 : 0.22), location: 1)
+                                .init(color: .black.opacity(0.68), location: 0.22),
+                                .init(color: .black.opacity(contrast == .increased ? 0.62 : 0.42), location: 0.52),
+                                .init(color: .black.opacity(contrast == .increased ? 0.54 : 0.24), location: 0.80),
+                                .init(color: .black.opacity(contrast == .increased ? 0.48 : 0.14), location: 1)
                             ], startPoint: .top, endPoint: .bottom)
+                        }
+                         .overlay { ProceduralGrain().opacity(0.035).blendMode(.overlay) }
+                        .overlay(alignment: .top) {
+                            LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.06), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(height: 0.5)
                         }
                         .frame(height: max(0, proxy.size.height - headerHeight))
                         .offset(y: headerHeight)
@@ -77,7 +82,7 @@ private struct IslandControlGlass<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if #available(macOS 26, *), !reduceTransparency {
-                content.glassEffect(.regular.interactive(), in: shape)
+                content.glassEffect(.regular, in: shape)
             } else {
                 content.background(shape.fill(fill))
             }
@@ -114,5 +119,63 @@ extension View {
             return IslandDesignTokens.primaryText
         }
         return prominent ? .black : IslandDesignTokens.primaryText
+    }
+}
+
+struct IslandInteractionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Feedback(configuration: configuration)
+    }
+
+    private struct Feedback: View {
+        let configuration: ButtonStyleConfiguration
+        @State private var hovered = false
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.interactionPreview) private var preview
+
+        var body: some View {
+            let down = configuration.isPressed || preview == .pressed
+            configuration.label
+                .frame(minWidth: 28, minHeight: 28)
+                .contentShape(Rectangle())
+                .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == .hovered || down) ? (down ? 0.10 : 0.07) : 0)))
+                .scaleEffect(down ? 0.96 : 1)
+                .brightness(down ? 0.04 : 0)
+                .animation(.easeOut(duration: 0.12), value: hovered)
+                .onHover { hovered = $0 }
+                .pointingHandCursor()
+        }
+    }
+
+}
+
+enum InteractionPreview {
+    case none, hovered, pressed
+}
+
+private struct InteractionPreviewKey: EnvironmentKey {
+    static let defaultValue = InteractionPreview.none
+}
+extension EnvironmentValues {
+    var interactionPreview: InteractionPreview {
+        get { self[InteractionPreviewKey.self] }
+        set { self[InteractionPreviewKey.self] = newValue }
+    }
+}
+
+/// Feedback for rows that preserve double-click and drag-to-export gestures.
+struct IslandRowFeedback: ViewModifier {
+    @State private var hovered = false
+    @GestureState private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hovered ? 0.07 : 0)))
+            .scaleEffect(pressed ? 0.96 : 1)
+            .brightness(pressed ? 0.04 : 0)
+            .animation(.easeOut(duration: 0.12), value: hovered)
+            .onHover { hovered = $0 }
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, state, _ in state = true })
+            .pointingHandCursor()
     }
 }

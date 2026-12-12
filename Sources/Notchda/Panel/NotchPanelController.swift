@@ -257,7 +257,7 @@ final class NotchPanelController: NSObject {
     private var localScrollMonitor: Any?
     private var tabSwipe = TabSwipeTracker()
     private var volumeScroll = ControlScrollAccumulator()
-    private var scrollOwnedByControl = false
+    private var scrollOwnership = PanelScrollOwnership()
     private var dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
     private var activeDragSessionHasFiles = false
     private var isExpandedForDrag = false
@@ -312,7 +312,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func configurePanel() {
-        let hostingView = NSHostingView(rootView: IslandRootView(model: model))
+        let hostingView = FirstMouseHostingView(rootView: IslandRootView(model: model))
         hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: panel.contentLayoutRect.size)
         hostingView.autoresizingMask = [.width, .height]
@@ -387,10 +387,17 @@ final class NotchPanelController: NSObject {
             guard let self else { return }
             // The destination Space should inherit hardware geometry, not a stale
             // expanded panel or a half-finished frame spring from the previous one.
-            self.model.hoverChanged(false)
-            self.model.collapse()
+            self.model.resetTransientInteractions()
+            self.volumeScroll.reset()
+            self.panel.makeFirstResponder(nil)
             self.refreshTargetScreen(animated: false)
             self.stationarySpace.attach(windowNumber: self.panel.windowNumber)
+        })
+
+        observers.append(observeNotifications(Notification.Name("com.apple.screenIsLocked"), on: DistributedNotificationCenter.default()) { [weak self] in
+            self?.model.resetTransientInteractions()
+            self?.volumeScroll.reset()
+            self?.panel.makeFirstResponder(nil)
         })
 
         observers.append(observeNotifications(NSWorkspace.screensDidSleepNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
@@ -497,11 +504,16 @@ final class NotchPanelController: NSObject {
         let momentumPhase = event.momentumPhase
         let startsGesture = phase.contains(.began) || phase.contains(.mayBegin)
         let isWheel = phase.isEmpty && momentumPhase.isEmpty
-        if startsGesture || isWheel {
-            scrollOwnedByControl = pointerOwnsScrolling(event)
-        }
+        let yieldsToContent = scrollOwnership.yieldsToContent(
+            phase: phase, momentumPhase: momentumPhase,
+            pointerInScrollableContent: pointerOwnsScrolling(event),
+            modalContentOpen: model.blocksGlobalScroll || panel.attachedSheet != nil
+        )
         if startsGesture { volumeScroll.reset() }
-        guard !scrollOwnedByControl else { return }
+        guard !yieldsToContent else {
+            volumeScroll.reset()
+            return
+        }
 
         // Finger travel: with natural scrolling the deltas already follow the fingers.
         let fingerDeltaX = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
@@ -528,16 +540,11 @@ final class NotchPanelController: NSObject {
         }
     }
 
-    /// True when the view under the pointer is a slider's scroll catcher.
+    /// Scrollable descendants own both axes, even at their document edges.
     private func pointerOwnsScrolling(_ event: NSEvent) -> Bool {
         guard let contentView = panel.contentView else { return false }
         let point = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        var view = contentView.hitTest(point)
-        while let current = view {
-            if current is ScrollWheelStepView.ScrollWheelCatcherView { return true }
-            view = current.superview
-        }
-        return false
+        return PanelScrollOwnership.ownsScrolling(contentView.hitTest(point))
     }
 
     private func updateGlobalClickMonitor(presentation: IslandPresentation? = nil) {
@@ -788,4 +795,8 @@ final class NotchPanelController: NSObject {
             ?? 60
         return 1.0 / Double(max(60, framesPerSecond))
     }
+}
+
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
