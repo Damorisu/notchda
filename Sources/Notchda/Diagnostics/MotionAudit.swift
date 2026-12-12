@@ -16,6 +16,39 @@ final class MotionAudit: NSObject {
     private var totalLong = 0
     private var maximum = 0.0
 
+    private var commitObservers: [CFRunLoopObserver] = []
+    private var commitWindowStart = 0.0
+    private var commitWindowTotal = 0.0
+    private var commitWindows = 0
+
+    // Bracket beforeWaiting observers, including Core Animation's implicit commit.
+    // This is main-thread wall time, also including other beforeWaiting observers;
+    // it excludes GPU execution and is not an exact CA-only CPU measurement.
+    private func startCommitMeasurement() {
+        commitWindowTotal = 0
+        commitWindows = 0
+        commitWindowStart = 0
+        let activities = CFRunLoopActivity.beforeWaiting.rawValue
+        let begin = CFRunLoopObserverCreateWithHandler(nil, activities, true, CFIndex.min) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.commitWindowStart = CACurrentMediaTime() }
+        }!
+        let end = CFRunLoopObserverCreateWithHandler(nil, activities, true, CFIndex.max) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, self.commitWindowStart > 0 else { return }
+                self.commitWindowTotal += CACurrentMediaTime() - self.commitWindowStart
+                self.commitWindows += 1
+                self.commitWindowStart = 0
+            }
+        }!
+        commitObservers = [begin, end]
+        for observer in commitObservers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+    }
+
+    private func stopCommitMeasurement() {
+        for observer in commitObservers { CFRunLoopObserverInvalidate(observer) }
+        commitObservers = []
+    }
+
     @objc private func frame(_ sender: CADisplayLink) {
         let now = CACurrentMediaTime()
         if first == 0 { first = now - start }
@@ -33,9 +66,11 @@ final class MotionAudit: NSObject {
         start = CACurrentMediaTime()
         previous = start
         link?.add(to: .main, forMode: .common)
+        startCommitMeasurement()
         action()
         // Fixed maximum window includes the full spring tail, identically for every run.
         try? await Task.sleep(for: .milliseconds(800))
+        stopCommitMeasurement()
         link?.invalidate()
         link = nil
         let late = intervals.filter { $0 > nominal * 1.5 }.count
@@ -43,7 +78,7 @@ final class MotionAudit: NSObject {
         let maxMS = (intervals.max() ?? 0) * 1000
         totalFrames += intervals.count; totalLate += late; totalLong += long
         maximum = max(maximum, maxMS)
-        print(String(format: "MOTION %@ frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms", name, intervals.count, late, long, maxMS, first * 1000))
+        print(String(format: "MOTION %@ frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms commitWindowSum=%.2fms commitWindows=%d", name, intervals.count, late, long, maxMS, first * 1000, commitWindowTotal * 1000, commitWindows))
         fflush(stdout)
         try? await Task.sleep(for: .milliseconds(150))
     }
