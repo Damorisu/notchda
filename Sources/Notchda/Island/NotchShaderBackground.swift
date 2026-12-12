@@ -741,6 +741,7 @@ final class NotchShaderHostNSView: NSView {
     private var isSystemSleeping: Bool = false
     private var lastCacheKey: String = ""
     private var lastAccent: MediaAccent?
+    private var lastHadArtwork = false
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -813,23 +814,27 @@ final class NotchShaderHostNSView: NSView {
         isVisible: Bool,
         reduceMotion: Bool
     ) {
-        guard cacheKey != lastCacheKey || accent != lastAccent
+        let hasArtwork = artwork != nil
+        let paletteChanged = cacheKey != lastCacheKey || accent != lastAccent || hasArtwork != lastHadArtwork
+        guard paletteChanged
                 || notchHeight != currentNotchHeight || isPlaying != self.isPlaying
                 || isVisible != self.isVisible || reduceMotion != self.reduceMotion else { return }
-        lastAccent = accent
-        let nextPalette = NotchOklabPaletteCache.shared.palette(
-            for: cacheKey,
-            accent: accent,
-            artwork: artwork
-        )
-        let isFirstConfiguration = lastCacheKey.isEmpty
-        if cacheKey != lastCacheKey || isFirstConfiguration {
-            lastCacheKey = cacheKey
-            interpolator.setTargetPalette(nextPalette, immediate: isFirstConfiguration || reduceMotion)
-        } else {
-            interpolator.setTargetPalette(nextPalette, immediate: reduceMotion)
+        if paletteChanged || (reduceMotion && !self.reduceMotion) {
+            let nextPalette = NotchOklabPaletteCache.shared.palette(
+                for: cacheKey,
+                accent: accent,
+                artwork: artwork
+            )
+            let isFirstConfiguration = lastCacheKey.isEmpty
+            if cacheKey != lastCacheKey || isFirstConfiguration {
+                lastCacheKey = cacheKey
+                interpolator.setTargetPalette(nextPalette, immediate: isFirstConfiguration || reduceMotion)
+            } else {
+                interpolator.setTargetPalette(nextPalette, immediate: reduceMotion)
+            }
         }
-
+        lastAccent = accent
+        lastHadArtwork = hasArtwork
         self.currentNotchHeight = notchHeight
         self.isPlaying = isPlaying
         self.isVisible = isVisible

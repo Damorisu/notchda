@@ -8,7 +8,18 @@ enum WaveformMotion {
         playing && visible && attached && !reduceMotion && !sleeping && !lowPower
     }
 
+    private static let cachedFractions: [[[CGFloat]]] = (1...8).map { count in
+        (0..<count).map { makeFractions(bar: $0, count: count) }
+    }
+
     static func fractions(bar: Int, count: Int) -> [CGFloat] {
+        guard (1...8).contains(count), (0..<count).contains(bar) else {
+            return makeFractions(bar: bar, count: count)
+        }
+        return cachedFractions[count - 1][bar]
+    }
+
+    private static func makeFractions(bar: Int, count: Int) -> [CGFloat] {
         let middle = Double(max(count - 1, 1)) / 2
         let envelope = 1 - abs(Double(bar) - middle) / max(middle, 1) * 0.10
         return (0...48).map { sample in
@@ -127,7 +138,13 @@ final class WaveformLayerView: NSView {
         let next = Configuration(playing: playing, visible: visible, count: min(max(count, 1), 8),
                                  color: color, glow: glow, reduceMotion: reduceMotion)
         guard configuration != next else { return }
+        let previous = configuration
         configuration = next
+        if let previous, previous.count == next.count, previous.color == next.color,
+           previous.glow == next.glow, previous.playing == next.playing {
+            updateMotion()
+            return
+        }
         if bars.count != next.count {
             bars.forEach { $0.removeFromSuperlayer() }
             bars = (0..<next.count).map { _ in
