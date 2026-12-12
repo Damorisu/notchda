@@ -178,7 +178,7 @@ nonisolated final class AudioBandAnalyzer {
         let tempo = tracker.push(rawFlux: flux > 0.5 ? flux : 0, sampleRate: sampleRate, hopSize: 512)
         features.bpm = tempo.bpm; features.beatPhase = tempo.phase; features.beatConfidence = tempo.confidence
         features.low = smoothed[0]; features.lowMid = smoothed[1]; features.mid = smoothed[2]
-        features.highMid = smoothed[3]; features.high = smoothed[4]; features.air = smoothed[5]; features.isLive = true
+        features.highMid = smoothed[3]; features.high = smoothed[4]; features.air = smoothed[5]
     }
 }
 

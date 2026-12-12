@@ -367,9 +367,6 @@ struct MediaView: View {
                     y: (Self.artworkSize - 15) / max(1, proxy.size.height))) { devices in
                 if devices {
                     AudioOutputDeviceList(hardware: model.hardware)
-                        .islandCard(fill: .black.opacity(0.42))
-                        .environment(\.outputDeviceSurface, true)
-                        .environment(\.outputDeviceReduceMotion, settings.reduceMotion)
                         .frame(maxWidth: .infinity)
                 } else if let track = trackTransition.displayedTrack ?? media.track {
                     player(track)

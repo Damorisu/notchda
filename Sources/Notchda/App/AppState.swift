@@ -472,7 +472,7 @@ final class AppState {
         guard presentation != next else { return }
         let animation = settings.reduceMotion ? IslandDesignTokens.reduceMotionAnimation
             : next == .expanded ? IslandDesignTokens.shellExpandSpring : IslandDesignTokens.shellCollapseSpring
-        if presentation != next { PreparedMotionSignal.animationWillStart?() }
+        PreparedMotionSignal.animationWillStart?()
         withAnimation(animation, completionCriteria: .removed) {
             presentation = next
         } completion: { [weak self] in

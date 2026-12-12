@@ -21,7 +21,6 @@ import Testing
             return Float(0.65 * exp(-age / 0.005) * noise + 0.35 * exp(-age / 0.025) * sin(2 * .pi * 100 * age))
         }
         let final = try #require(output.last?.1)
-        print("tempo input=\(bpm), final=\(final.bpm), confidence=\(final.beatConfidence)")
         #expect(abs(final.bpm - bpm) <= (bpm == 120 ? 2 : 3))
         #expect(final.beatConfidence >= 0.55)
         if bpm == 120 {
@@ -109,7 +108,7 @@ import Testing
     @Test func capturedFeaturesArePublishedTogether() {
         let capture = CapturedAudioBands()
         #expect(capture.featureSnapshot() == nil)
-        var features = AudioFeatureSnapshot(); features.low = 0.7; features.bpm = 150; features.isLive = true
+        var features = AudioFeatureSnapshot(); features.low = 0.7; features.bpm = 150
         capture.publish(features)
         #expect(capture.featureSnapshot() == features)
         #expect(capture.snapshot()[0] == 0.7)

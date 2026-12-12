@@ -159,7 +159,8 @@ clipboard history, or keychain. It repeats expansion, animated tab changes,
 files/clips, output devices, and collapse three times. Each transition samples
 main-run-loop display callbacks for 0.8 seconds; `r1-expand-home` identifies the
 first expansion. `late` exceeds 1.5 times the requested display interval; `long`
-exceeds 33 ms; `first` includes time from the action to its first callback.
+exceeds 33 ms. `prepare` measures action to animation start; `first` measures
+animation start to its first display callback.
 These callbacks measure app delivery stalls, not proof of compositor presentation.
 Compare identical display/refresh/pointer conditions and use attached Animation
 Hitches traces for compositor/GPU costs. Continuous glass rendering while the

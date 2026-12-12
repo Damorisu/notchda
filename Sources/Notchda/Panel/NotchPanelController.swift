@@ -390,7 +390,7 @@ final class NotchPanelController: NSObject {
             guard let self, let hostingView else { return false }
             // hitTest receives a point in the superview, not the flipped host.
             let windowPoint = hostingView.superview?.convert(point, to: nil) ?? point
-            let screenPoint = PanelCoordinates.screenPoint(windowPoint: windowPoint, windowOrigin: self.panel.frame.origin)
+            let screenPoint = self.panel.convertPoint(toScreen: windowPoint)
             return self.shellContains(screenPoint)
         }
         panel.contentView = hostingView
@@ -696,14 +696,9 @@ final class NotchPanelController: NSObject {
         }
 
         guard model.presentation == .expanded, !shellContains(point) else { return }
-        model.keyboardNavigation = false
-        panel.inputFocus = .none
-        panel.keyInputAllowed = false
-        _ = panel.makeFirstResponder(nil)
-        if panel.isKeyWindow { panel.resignKey() }
+        panel.endInputSession()
         if model.timer.isEditingTimeText {
             model.timer.cancelTimeTextEditing()
-            _ = panel.makeFirstResponder(nil)
         }
         model.collapse()
     }
@@ -871,12 +866,6 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 nonisolated enum PanelKeyPolicy {
     static func allows(textInput: Bool, timerEditing: Bool, keyboardNavigation: Bool) -> Bool {
         textInput || timerEditing || keyboardNavigation
-    }
-}
-
-nonisolated enum PanelCoordinates {
-    static func screenPoint(windowPoint: NSPoint, windowOrigin: NSPoint) -> NSPoint {
-        NSPoint(x: windowOrigin.x + windowPoint.x, y: windowOrigin.y + windowPoint.y)
     }
 }
 

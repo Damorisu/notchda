@@ -128,48 +128,10 @@ extension View {
 
 struct IslandInteractionButtonStyle<S: InsettableShape>: ButtonStyle {
     let focusShape: S
-    var deviceFeedback = false
-    @Environment(\.outputDeviceSurface) private var outputDeviceSurface
-
     init(focusShape: S) { self.focusShape = focusShape }
-    init(shape: S) { focusShape = shape; deviceFeedback = true }
-    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
-        if deviceFeedback || outputDeviceSurface {
-            DeviceFeedback(configuration: configuration, shape: focusShape)
-        } else {
-            Feedback(configuration: configuration, focusShape: focusShape)
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        Feedback(configuration: configuration, focusShape: focusShape)
     }
-    private struct DeviceFeedback: View {
-        let configuration: ButtonStyleConfiguration
-        let shape: S
-        @State private var hovered = false
-        @Environment(\.isFocused) private var focused
-        @Environment(\.keyboardNavigation) private var keyboard
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.interactionPreview) private var preview
-        @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-        @Environment(\.outputDeviceReduceMotion) private var reduceMotion
-        var body: some View {
-            let down = configuration.isPressed || preview == .pressed
-            let active = enabled && (hovered || preview == .hovered || down)
-            configuration.label
-                .overlay {
-                    shape.fill(.white.opacity(active ? (down ? 0.20 : 0.11) : 0))
-                        .overlay(shape.stroke(.white.opacity(active ? 0.28 : 0), lineWidth: 0.75))
-                        .allowsHitTesting(false)
-                }
-                .overlay { shape.stroke(.white.opacity(focused && keyboard ? 0.65 : 0), lineWidth: 2).allowsHitTesting(false) }
-                .scaleEffect(systemReduceMotion || reduceMotion ? 1 : down ? 0.955 : 1)
-                .animation(systemReduceMotion || reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
-                .frame(minWidth: 28, minHeight: 28)
-                .contentShape(shape)
-                .focusEffectDisabled(true)
-                .onHover { hovered = $0 }
-                .pointingHandCursor()
-        }
-    }
-
     private struct Feedback: View {
         let configuration: ButtonStyleConfiguration
         let focusShape: S
@@ -242,7 +204,7 @@ extension IslandInteractionButtonStyle where S == Capsule {
 /// A C2-continuous fade: constant black through the header, with no interior stops.
 nonisolated enum NotchGradient {
     static let lutSampleCount = 4096
-    static let lutSamples: [UInt16] = (0..<lutSampleCount).map {
+    private static let lutSamples: [UInt16] = (0..<lutSampleCount).map {
         UInt16((opacity(at: CGFloat($0) / CGFloat(lutSampleCount - 1)) * 65535).rounded())
     }
     static let lutImage: CGImage = {
@@ -260,23 +222,6 @@ nonisolated enum NotchGradient {
     }
 }
 
-enum IslandControlRole { case prominent, selected, standard }
-extension View {
-    func islandControlSurface<S: Shape>(_ shape: S, role: IslandControlRole) -> some View {
-        self.background {
-            if role != .prominent { shape.fill(.black.opacity(0.48)) }
-        }
-        .background(shape.fill(role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : .white.opacity(0.12)))
-        .overlay {
-            Image(decorative: VerticalGradientTexture.controlRim, scale: 1)
-                .resizable().interpolation(.high)
-                .mask { shape.stroke(.white, lineWidth: 0.75) }
-                .allowsHitTesting(false)
-        }
-        .overlay(shape.stroke(.white.opacity(role == .selected ? 0.38 : 0), lineWidth: 0.75))
-    }
-}
-
 enum IslandTextStyle: ShapeStyle {
     case secondary, tertiary
     func color(_ contrast: ColorSchemeContrast) -> Color {
@@ -284,19 +229,6 @@ enum IslandTextStyle: ShapeStyle {
     }
     func resolve(in environment: EnvironmentValues) -> Color {
         color(environment.colorSchemeContrast)
-    }
-}
-
-private struct OutputDeviceSurfaceKey: EnvironmentKey { static let defaultValue = false }
-private struct OutputDeviceReduceMotionKey: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    var outputDeviceSurface: Bool {
-        get { self[OutputDeviceSurfaceKey.self] }
-        set { self[OutputDeviceSurfaceKey.self] = newValue }
-    }
-    var outputDeviceReduceMotion: Bool {
-        get { self[OutputDeviceReduceMotionKey.self] }
-        set { self[OutputDeviceReduceMotionKey.self] = newValue }
     }
 }
 

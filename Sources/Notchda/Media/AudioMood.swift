@@ -8,7 +8,7 @@ nonisolated struct AudioFeatureSnapshot: Sendable, Equatable {
     var low = 0.0, lowMid = 0.0, mid = 0.0, highMid = 0.0, high = 0.0, air = 0.0
     var loudness = 0.0, rmsDBFS = -120.0, crestFactorDB = 0.0
     var dynamicWidth = 0.0, surge = 0.0, spectralCentroidHz = 1200.0, brightness = 0.5
-    var bpm = 116.0, beatPhase = 0.0, beatConfidence = 0.0, isLive = false
+    var bpm = 116.0, beatPhase = 0.0, beatConfidence = 0.0
     var bands: [Double] { [low, lowMid, mid, highMid, high, air] }
     var energy: Double { unit(0.65 * loudness + 0.35 * dynamicWidth) }
     var normalizedTempo: Double { unit((bpm - 60) / 120) }
@@ -48,12 +48,6 @@ nonisolated struct RealTimeTempoTracker {
     private(set) var estimatedBPM = 116.0
     private(set) var beatPhase = 0.0
     private(set) var beatConfidence = 0.0
-    mutating func reset(initialBPM: Double = 116) {
-        for i in ring.indices { ring[i] = 0 }
-        for i in means.indices { means[i] = 0 }
-        head = 0; count = 0; total = 0; meanHead = 0; medianHead = 0; medianCount = 0; sum = 0
-        estimatedBPM = initialBPM; beatPhase = 0; beatConfidence = 0; unlockCandidateCount = 0; onsetPower = 0
-    }
     mutating func push(rawFlux: Float, sampleRate: Double, hopSize: Int) -> (bpm: Double, phase: Double, confidence: Double) {
         let rate = sampleRate / Double(hopSize)
         guard rate.isFinite, rate > 0 else { return (estimatedBPM, beatPhase, beatConfidence) }

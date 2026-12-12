@@ -28,12 +28,20 @@ import Testing
     withExtendedLifetime(window) {}
 }
 
-@Test func searchSessionSurvivesTimerObserverAndEndsExplicitly() {
+@Test func searchSessionSurvivesTimerObserverAndEndsExplicitly() async throws {
     _ = NSApplication.shared
-    let panel = NotchPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+    let model = ReadmeDemo.makeModel(scene: .controls)
+    let controller = NotchPanelController(model: model)
+    defer { withExtendedLifetime(controller) {} }
+    let panel = try #require(NSApp.windows.compactMap { $0 as? NotchPanel }.first { $0.model === model })
+    model.timer.beginTimeTextEditing()
+    try #require(await eventually { panel.inputFocus == .timer })
     panel.inputFocus = .search
-    panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: panel.inputFocus != .none, timerEditing: false, keyboardNavigation: false)
-    #expect(panel.keyInputAllowed)
+    panel.keyInputAllowed = false
+    model.timer.cancelTimeTextEditing()
+    // Only the controller's timer observer can restore this permission.
+    #expect(await eventually { panel.keyInputAllowed })
+    #expect(panel.inputFocus == .search)
     panel.endInputSession()
     #expect(panel.inputFocus == .none)
     #expect(!panel.keyInputAllowed)

@@ -11,10 +11,17 @@ struct AudioOutputDeviceList: View {
                 Spacer()
                 Button { hardware.showsAudioDevices = false } label: {
                     Text("완료").padding(.horizontal, 8).frame(height: 24)
-                        .islandControlSurface(Capsule(), role: .standard)
+                        .background(Capsule().fill(.black.opacity(0.48)))
+                        .background(Capsule().fill(.white.opacity(0.12)))
+                        .overlay {
+                            Image(decorative: VerticalGradientTexture.controlRim, scale: 1)
+                                .resizable().interpolation(.high)
+                                .mask { Capsule().stroke(.white, lineWidth: 0.75) }
+                                .allowsHitTesting(false)
+                        }
                 }
                     .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                    .buttonStyle(IslandInteractionButtonStyle())
+                    .buttonStyle(AudioOutputDeviceButtonStyle(shape: Capsule()))
             }
             ScrollView {
                 VStack(spacing: 4) {
@@ -31,7 +38,7 @@ struct AudioOutputDeviceList: View {
                             .padding(8)
                             .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }
-                        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
+                        .buttonStyle(AudioOutputDeviceButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
                         .qaControl("device-\(device.id)")
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
@@ -55,10 +62,66 @@ struct AudioOutputDeviceList: View {
         .font(.system(size: IslandDesignTokens.bodySize))
         .foregroundStyle(IslandDesignTokens.primaryText)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(AudioOutputDeviceCard())
     }
 }
 
 private struct AudioRoutePicker: NSViewRepresentable {
     func makeNSView(context: Context) -> AVRoutePickerView { AVRoutePickerView() }
     func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+}
+
+private struct AudioOutputDeviceButtonStyle<S: InsettableShape>: ButtonStyle {
+    let shape: S
+    func makeBody(configuration: Configuration) -> some View {
+        Feedback(configuration: configuration, shape: shape)
+    }
+
+    private struct Feedback: View {
+        let configuration: ButtonStyleConfiguration
+        let shape: S
+        @State private var hovered = false
+        @Environment(\.isFocused) private var focused
+        @Environment(\.keyboardNavigation) private var keyboard
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.interactionPreview) private var preview
+        @Environment(\.islandReduceMotion) private var reduceMotion
+        var body: some View {
+            let down = configuration.isPressed || preview == .pressed
+            let active = enabled && (hovered || preview == .hovered || down)
+            configuration.label
+                .overlay {
+                    shape.fill(.white.opacity(active ? (down ? 0.20 : 0.11) : 0))
+                        .overlay(shape.stroke(.white.opacity(active ? 0.28 : 0), lineWidth: 0.75))
+                        .allowsHitTesting(false)
+                }
+                .overlay { shape.stroke(.white.opacity(focused && keyboard ? 0.65 : 0), lineWidth: 2).allowsHitTesting(false) }
+                .scaleEffect(reduceMotion ? 1 : down ? 0.955 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+                .frame(minWidth: 28, minHeight: 28)
+                .contentShape(shape)
+                .focusEffectDisabled(true)
+                .onHover { hovered = $0 }
+                .pointingHandCursor()
+        }
+    }
+}
+
+private struct AudioOutputDeviceCard: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous)
+        let fill = Color.black.opacity(0.42)
+        let stroke = IslandDesignTokens.hairline
+        content.background(shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : contrast == .increased ? .black.opacity(0.60) : fill))
+            .overlay {
+                Image(decorative: VerticalGradientTexture.outputCardRim, scale: 1)
+                    .resizable().interpolation(.high)
+                    .mask { shape.strokeBorder(.white, lineWidth: 0.5) }
+                    .allowsHitTesting(false)
+            }
+            .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
+                lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
+    }
 }
