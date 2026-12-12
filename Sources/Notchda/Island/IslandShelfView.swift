@@ -292,7 +292,7 @@ struct ClipboardShelfView: View {
         return ScrollViewReader { scroller in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 4) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         ClipboardRowView(
                             item: item,
                             isSelected: selectedID == item.id,
@@ -305,7 +305,7 @@ struct ClipboardShelfView: View {
                             onDelete: { clipboard.deleteItem(id: item.id) }
                         )
                         .id(item.id)
-                        .qaControl("clip-\(items.firstIndex(where: { $0.id == item.id }) ?? 0)")
+                        .qaControl("clip-\(index)")
                     }
                 }
             }

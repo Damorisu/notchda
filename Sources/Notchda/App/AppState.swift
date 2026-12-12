@@ -253,7 +253,7 @@ final class AppState {
         if hovering {
             guard presentation == .collapsed else { return }
             capturePreviousFrontmostAppIfNeeded()
-            hardware.refreshFromSystem()
+            hardware.refreshFromSystemAsync()
             updateDefaultTabOnExpand()
             animatePresentation(.expanded)
         } else if presentation == .expanded {
@@ -266,7 +266,7 @@ final class AppState {
         switch presentation {
         case .collapsed:
             capturePreviousFrontmostAppIfNeeded()
-            hardware.refreshFromSystem()
+            hardware.refreshFromSystemAsync()
             updateDefaultTabOnExpand()
             animatePresentation(.expanded)
         case .expanded:

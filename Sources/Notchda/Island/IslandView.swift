@@ -434,38 +434,45 @@ struct ExpandedIslandView: View {
     let model: AppState
     let contentRevealProgress: CGFloat
 
+    @State private var visitedTabs: Set<IslandExpandedTab> = []
     var body: some View {
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
-
             ZStack(alignment: .top) {
-                switch model.activeTab {
-                case .home:
-                    HomeTabCardView(model: model)
-                        .frame(height: NotchGeometry.contentHeight(for: .home), alignment: .top)
-                        .transition(IslandDesignTokens.contentTransition)
-                case .media:
-                    MediaView(
-                        model: model,
-                        contentRevealProgress: contentRevealProgress
-                    )
-                    .frame(height: NotchGeometry.contentHeight(for: .media), alignment: .top)
-                    .transition(IslandDesignTokens.contentTransition)
-                case .shelf:
-                    ShelfTabView(
-                        model: model,
-                        shelf: model.shelf,
-                        clipboard: model.clipboard,
-                        settings: model.settings,
-                        onDropURLs: model.handleDroppedURLs
-                    )
-                    .frame(height: NotchGeometry.contentHeight(for: .shelf), alignment: .top)
-                    .transition(IslandDesignTokens.contentTransition)
+                ForEach(IslandExpandedTab.allCases) { tab in
+                    if visitedTabs.contains(tab) || model.activeTab == tab {
+                        tabContent(tab)
+                            .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
+                            .opacity(model.activeTab == tab ? 1 : 0)
+                            .allowsHitTesting(model.activeTab == tab && model.presentation.usesExpandedLayout)
+                            .accessibilityHidden(model.activeTab != tab || !model.presentation.usesExpandedLayout)
+                            .zIndex(model.activeTab == tab ? 1 : 0)
+                            .environment(\.islandTabActive, model.activeTab == tab && model.presentation.usesExpandedLayout)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .top)
+            .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .onAppear { visitedTabs.insert(model.activeTab) }
+        .onChange(of: model.activeTab) { old, new in visitedTabs.insert(old); visitedTabs.insert(new) }
+    }
+    @ViewBuilder private func tabContent(_ tab: IslandExpandedTab) -> some View {
+        switch tab {
+        case .home: HomeTabCardView(model: model)
+        case .media: MediaView(model: model, contentRevealProgress: contentRevealProgress)
+        case .shelf: ShelfTabView(model: model, shelf: model.shelf, clipboard: model.clipboard,
+            settings: model.settings, onDropURLs: model.handleDroppedURLs)
+        }
+    }
+}
+
+private struct IslandTabActiveKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    var islandTabActive: Bool {
+        get { self[IslandTabActiveKey.self] }
+        set { self[IslandTabActiveKey.self] = newValue }
     }
 }
 

@@ -801,7 +801,7 @@ final class NotchShaderHostNSView: NSView {
         let changed = frame.size != newSize
         super.setFrameSize(newSize)
         if changed && isVisible && newSize.width > 10 && newSize.height > 10 {
-            renderSingleFrame(isAnimatingPhase: shouldAnimatePhase)
+            needsDisplay = true
         }
     }
 

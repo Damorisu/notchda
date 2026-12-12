@@ -30,14 +30,33 @@ nonisolated final class CapturedAudioBands: @unchecked Sendable {
 }
 
 @available(macOS 14.2, *)
-final class ProcessAudioCapture {
+nonisolated final class ProcessAudioCapture: @unchecked Sendable {
     let bands = CapturedAudioBands()
     private var tap: AudioObjectID = 0
     private var aggregate: AudioObjectID = 0
     private var ioProc: AudioDeviceIOProcID?
     private let queue = DispatchQueue(label: "com.notchda.audio.bands", qos: .userInitiated)
 
-    func start(bundleID: String) -> Bool {
+    private let lifecycleQueue = DispatchQueue(label: "com.notchda.audio.lifecycle", qos: .userInitiated)
+    private let generationLock = NSLock()
+    private var generation = 0
+    func startAsync(bundleID: String, completion: @escaping @MainActor @Sendable (Bool) -> Void) {
+        let token = generationLock.withLock { generation += 1; return generation }
+        lifecycleQueue.async { [self] in
+            guard generationLock.withLock({ generation == token }) else { return }
+            let started = start(bundleID: bundleID)
+            guard generationLock.withLock({ generation == token }) else { stop(); return }
+            Task { @MainActor in
+                guard self.generationLock.withLock({ self.generation == token }) else { return }
+                completion(started)
+            }
+        }
+    }
+    func stopAsync() {
+        generationLock.withLock { generation += 1 }
+        lifecycleQueue.async { [self] in stop() }
+    }
+    private func start(bundleID: String) -> Bool {
         guard !DiagnosticIsolation.isActive else { return false }
         stop()
         let processes = processObjects()
@@ -76,7 +95,7 @@ final class ProcessAudioCapture {
         return true
     }
 
-    func stop() {
+    private func stop() {
         if let ioProc, aggregate != 0 {
             AudioDeviceStop(aggregate, ioProc)
             AudioDeviceDestroyIOProcID(aggregate, ioProc)

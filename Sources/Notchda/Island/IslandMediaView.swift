@@ -864,6 +864,7 @@ struct MediaPressButtonStyle: ButtonStyle {
 }
 
 struct MediaProgressView: View {
+    @Environment(\.islandTabActive) private var tabActive
     let track: NowPlayingTrack
     let tint: Color
     let isInteractive: Bool
@@ -879,7 +880,7 @@ struct MediaProgressView: View {
     var body: some View {
         let canSeek = isInteractive && track.duration > 0
 
-        TimelineView(.periodic(from: .now, by: track.isPlaying ? 0.5 : 60)) { timeline in
+        TimelineView(.animation(minimumInterval: track.isPlaying ? 0.5 : 60, paused: !tabActive)) { timeline in
             let elapsed = track.elapsed(at: timeline.date)
             let progress = track.duration > 0 ? min(max(elapsed / track.duration, 0), 1) : 0
             let interactionFraction = dragFraction ?? hoverFraction

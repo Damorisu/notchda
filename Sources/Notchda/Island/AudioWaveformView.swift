@@ -180,7 +180,7 @@ final class WaveformLayerView: NSView {
         windowObserver?.cancel(); windowObserver = nil
     }
     private func stopCapture() {
-        if #available(macOS 14.2, *) { (capture as? ProcessAudioCapture)?.stop() }
+        if #available(macOS 14.2, *) { (capture as? ProcessAudioCapture)?.stopAsync() }
         capture = nil
     }
     private func updateMotion() {
@@ -203,8 +203,11 @@ final class WaveformLayerView: NSView {
         if playing && wantsCapture && !captureFailed && capture == nil && !DiagnosticIsolation.isActive {
             if #available(macOS 14.2, *) {
                 let tap = ProcessAudioCapture()
-                if tap.start(bundleID: bundle) { capture = tap }
-                else { captureFailed = true }
+                capture = tap
+                tap.startAsync(bundleID: bundle) { [weak self, weak tap] started in
+                    guard let self, let tap, self.capture as? ProcessAudioCapture === tap else { return }
+                    if !started { self.capture = nil; self.captureFailed = true }
+                }
             }
         }
     }
