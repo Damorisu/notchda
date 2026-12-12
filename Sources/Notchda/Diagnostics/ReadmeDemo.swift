@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 nonisolated enum ReadmeDemoScene: String, CaseIterable {
-    case media, volume, tabs, controls, shelf
+    case media, volume, tabs, controls, shelf, calendar, devices
 
     var duration: TimeInterval {
         switch self {
@@ -10,7 +10,7 @@ nonisolated enum ReadmeDemoScene: String, CaseIterable {
         case .volume: 8
         case .tabs: 7
         case .controls: 9
-        case .shelf: 7
+        case .shelf, .calendar, .devices: 7
         }
     }
 }
@@ -54,19 +54,24 @@ enum ReadmeDemo {
         settings.reduceMotion = false
         settings.clipboardHistoryEnabled = true
         settings.clipboardHistoryPaused = false
-        let hardware = HardwareControlService(backend: VisualAuditHardwareBackend(), observeSystemNotifications: false)
+        let hardwareBackend = VisualAuditHardwareBackend()
+        hardwareBackend.audio.deviceName = "Test Speakers"
+        hardwareBackend.audio.transportKind = .builtIn
+        let hardware = HardwareControlService(backend: hardwareBackend, observeSystemNotifications: false)
         let clipboard = ClipboardService(settings: settings, pasteboard: NSPasteboard(name: .init("notchda.readme-demo")), observeSystemEvents: false, inMemoryOnly: true)
         let model = AppState(
             settings: settings,
             nowPlaying: NowPlayingService(resources: nil, autoStart: false),
-            calendar: CalendarService(customEventFetcher: { _, _ in
-                let day = Calendar.current.startOfDay(for: Date())
-                return [CalendarEventItem(
-                    id: "readme-test-event", title: "테스트 일정 1",
-                    startDate: day.addingTimeInterval(14 * 3600),
-                    endDate: day.addingTimeInterval(15 * 3600), isAllDay: false,
-                    calendarColor: .white, calendarTitle: "테스트 일정"
-                )]
+            calendar: CalendarService(customEventFetcher: { weekStart, _ in
+                (0..<7).map { index in
+                    let day = Calendar.current.date(byAdding: .day, value: index, to: weekStart)!
+                    return CalendarEventItem(
+                        id: "readme-test-event-\(index)", title: "테스트 일정 \(index + 1)",
+                        startDate: day.addingTimeInterval(14 * 3600),
+                        endDate: day.addingTimeInterval(15 * 3600), isAllDay: false,
+                        calendarColor: .white, calendarTitle: "테스트 일정"
+                    )
+                }
             }),
             weather: WeatherService(),
             shelf: ShelfService(inMemoryOnly: true),
@@ -82,6 +87,7 @@ enum ReadmeDemo {
             clipboard.ingestClipboardCandidate(rawText: "테스트 클립 \(index)")
         }
         hardware.start()
+        model.calendar.checkAuthorization()
         model.setAnimationPreviewExpanded(scene != .media)
         return model
     }
@@ -94,7 +100,7 @@ enum ReadmeDemo {
 
     static func timeline(scene: ReadmeDemoScene) -> [Event] {
         var events: [Event] = [Event(time: 0, label: scene == .media ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
-            model.activeTab = [.tabs, .controls, .shelf].contains(scene) ? .home : .media
+            model.activeTab = [.tabs, .controls, .shelf, .calendar].contains(scene) ? .home : .media
             model.setAnimationPreviewExpanded(scene != .media)
         }]
         func add(_ time: TimeInterval, _ label: String, _ apply: @escaping (AppState) -> Void) {
@@ -131,6 +137,18 @@ enum ReadmeDemo {
                     $0.hardware.setDisplayBrightness(level)
                 }
             }
+        case .calendar:
+            for (index, dayIndex) in [1, 3, 5].enumerated() {
+                add(Double(index + 1) * 1.5, "select weekday \(dayIndex + 1); 테스트 일정 \(dayIndex + 1)") { model in
+                    let day = model.calendar.weekDays[dayIndex].date
+                    withAnimation(IslandDesignTokens.spring) { model.calendar.selectDate(day) }
+                }
+            }
+        case .devices:
+            add(1, "open output device list") { $0.hardware.showsAudioDevices = true }
+            add(2.5, "select Test Headphones") { $0.hardware.selectAudioDevice(2) }
+            add(4, "select Test Speakers") { $0.hardware.selectAudioDevice(1) }
+            add(5.5, "close output device list") { $0.hardware.showsAudioDevices = false }
         case .shelf:
             add(0, "files: empty drop shelf") { $0.expandForDrop() }
             add(1, "drop three fixture files") { $0.shelf.setPreviewItems() }

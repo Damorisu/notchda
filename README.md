@@ -142,7 +142,7 @@ The panel is placed in an app-owned Space through SkyLight private API loaded at
 
 `Notchda --readme-demo <scene>` plays one deterministic scene and exits. It uses
 synthetic media, in-memory preferences, shelf and clips, and a mock hardware backend.
-It ignores pointer hover and holds the opening frame for one second. No live
+It ignores pointer hover; the calendar and devices scenes hold the opening frame before their first action. No live
 media, hardware, clipboard history or user files are changed.
 
 | Scene | Seconds | Sequence |
@@ -152,6 +152,8 @@ media, hardware, clipboard history or user files are changed.
 | `tabs` | 7 | Home → media → shelf, using the swipe transition animation |
 | `controls` | 9 | Home volume and brightness sweep between 15% and 95% |
 | `shelf` | 7 | Synthetic file drop opens shelf → test clips |
+| `calendar` | 7 | Home weekly calendar → dates 2, 4, 6 with distinct test events |
+| `devices` | 7 | Output list → Test Headphones → Test Speakers → media |
 
 From a graphical login session, build the app and run:
 
@@ -179,3 +181,15 @@ the display width for dry runs. The converter also accepts custom width and fps:
 ```bash
 swift scripts/make-gif.swift input.mov output.gif 640 12
 ```
+
+Inspect scene timing without opening windows:
+
+```bash
+.build/debug/Notchda --readme-demo calendar --dry-timeline
+.build/debug/Notchda --readme-demo devices --dry-timeline
+```
+
+The devices scene uses mock outputs only and never displays the live AirPlay picker.
+Media output selection opens inside the media body, marks the current device, and
+reports a rejected switch without changing the checkmark. Live AirPlay discovery
+is available through the route-picker row. See [refresh and rendering notes](docs/performance-output.md).

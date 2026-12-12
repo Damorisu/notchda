@@ -6,7 +6,7 @@ if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
     || !ReadmeDemoScene.allCases.map(\.rawValue).contains(CommandLine.arguments[index + 1])
     || !(index + 2 == CommandLine.arguments.count
          || (index + 3 == CommandLine.arguments.count && CommandLine.arguments.last == "--dry-timeline"))) {
-    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf> [--dry-timeline]\n", stderr)
+    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices> [--dry-timeline]\n", stderr)
     Darwin.exit(2)
 }
 

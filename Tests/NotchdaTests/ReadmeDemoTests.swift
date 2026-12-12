@@ -53,7 +53,7 @@ struct ReadmeDemoTests {
 
 
     @Test func testScenesFitRecordingDurations() {
-        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7]
+        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7, .calendar: 7, .devices: 7]
         for scene in ReadmeDemoScene.allCases {
             let events = ReadmeDemo.timeline(scene: scene)
             #expect(scene.duration == durations[scene])
@@ -61,6 +61,29 @@ struct ReadmeDemoTests {
             #expect(events.allSatisfy { $0.time >= 0 && $0.time < scene.duration })
             #expect(zip(events, events.dropFirst()).allSatisfy { $0.time <= $1.time })
         }
+    }
+
+    @Test func testCalendarAndDevicesUseChangingFixtures() {
+        let calendarModel = ReadmeDemo.makeModel(scene: .calendar)
+        let calendarEvents = ReadmeDemo.timeline(scene: .calendar)
+        #expect(calendarEvents.map(\.time) == [0, 1.5, 3, 4.5])
+        for (index, event) in calendarEvents.enumerated() {
+            event.apply(calendarModel)
+            #expect(calendarModel.activeTab == .home)
+            if index > 0 {
+                #expect(calendarModel.calendar.selectedDateEvents.first?.title == "테스트 일정 \([2, 4, 6][index - 1])")
+            }
+        }
+        let deviceModel = ReadmeDemo.makeModel(scene: .devices)
+        let deviceEvents = ReadmeDemo.timeline(scene: .devices)
+        #expect(deviceEvents.map(\.time) == [0, 1, 2.5, 4, 5.5])
+        for (index, event) in deviceEvents.enumerated() {
+            event.apply(deviceModel)
+            if index == 1 { #expect(deviceModel.hardware.showsAudioDevices) }
+            if index == 2 { #expect(deviceModel.hardware.audioState.deviceName == "Test Headphones") }
+            if index == 3 { #expect(deviceModel.hardware.audioState.deviceName == "Test Speakers") }
+        }
+        #expect(!deviceModel.hardware.showsAudioDevices)
     }
 
     @Test func testVolumeHUDRefreshesThroughoutRecording() {

@@ -375,17 +375,18 @@ final class CalendarService {
     }
 
     func checkAuthorization() {
-        // Keep the 7-day date grid visible regardless of Calendar setting or permission state
-        guard AppSettings.shared.calendarEnabled else {
-            rebuildWeekStrip(with: [])
-            return
-        }
         if customEventFetcher != nil {
             isAuthorized = true
             authorizationDenied = false
             refreshEvents()
             return
         }
+        // Keep the 7-day date grid visible regardless of Calendar setting or permission state
+        guard AppSettings.shared.calendarEnabled else {
+            rebuildWeekStrip(with: [])
+            return
+        }
+
 
         let status = EKEventStore.authorizationStatus(for: .event)
         switch status {
