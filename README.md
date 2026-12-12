@@ -1,12 +1,25 @@
 # Notchda
 
-A native macOS app that turns the MacBook notch into a quiet, pure-black island for media, your day, and a drop shelf.
+A native macOS app that turns the MacBook notch into a quiet island with a black notch band and a fading glass body for media, your day, and a drop shelf.
 
 The app UI is in Korean.
 
-<img src="docs/images/media.gif" width="720" alt="Collapsed artwork wings expand into media, then tracks and album colors change">
+Album art and its ambient gradient blend smoothly as tracks change. The notch-ear header stays pure black while the expanded glass body fades toward its lower edge.
 
-Album art and its ambient gradient blend smoothly as tracks change. The notch-ear header and shell outside the media body stay pure black.
+## Demos
+
+All scenes share one capture canvas and display at `width="360"`. Calendar and
+output-device recordings are pending; their destination paths are reserved below.
+
+| Media | Volume |
+| --- | --- |
+| <img src="docs/images/media.gif" width="360" alt="Artwork wings expand into media and tracks blend"> | <img src="docs/images/volume.gif" width="360" alt="Media volume and right-ear level HUD"> |
+| **Tabs** | **Controls** |
+| <img src="docs/images/tabs.gif" width="360" alt="Home, media and shelf transitions"> | <img src="docs/images/controls.gif" width="360" alt="Volume and brightness fills invert their icons"> |
+| **Shelf** | **Calendar** |
+| <img src="docs/images/shelf.gif" width="360" alt="File drop and clipboard history"> | [Calendar recording pending](docs/images/calendar.gif) <!-- <img src="docs/images/calendar.gif" width="360" alt="Weekly calendar and selected dates"> --> |
+| **Output devices** | |
+| [Devices recording pending](docs/images/devices.gif) <!-- <img src="docs/images/devices.gif" width="360" alt="Output selection and return to media"> --> | |
 
 ## Features
 
@@ -21,25 +34,17 @@ Apple Music, Spotify and YouTube Music have dedicated source badges and music wi
 | Podcasts, including Apple Podcasts | Playback and 15-second skips |
 | Other Now Playing apps | App icon and controls based on the reported content type |
 
-<img src="docs/images/volume.gif" width="720" alt="Media volume changes while a speaker and level bar appear in the right notch ear">
-
 Swipe vertically with two fingers over media to change volume. A temporary HUD replaces the tabs in the right ear.
 
 ### Notch ears and tabs
-
-<img src="docs/images/tabs.gif" width="720" alt="Home, media and shelf switch with a horizontal swipe transition">
 
 Swipe horizontally with two fingers to switch tabs. The right ear holds three tab symbols; the left shows weather, an active timer, or the Files · Clipboard switch. Idle stays at the physical notch size; playback adds artwork and waveform wings. Displays without a notch use a 30 pt header band.
 
 ### Home
 
-<img src="docs/images/controls.gif" width="720" alt="Volume and brightness sliders sweep from low to high, with white icons turning black as the fill rises">
-
 Volume and brightness icons smoothly change from white to black as the fill passes them. Home also has keyboard brightness, weather, a week calendar and a dial timer with 5, 10 and 25 minute presets. Drag the dial or type `5:00`, `10m` or `45s`; a running timer appears as a countdown when collapsed.
 
 ### Shelf
-
-<img src="docs/images/shelf.gif" width="720" alt="A file drop opens the shelf, followed by clipboard history in the same surface">
 
 Drop files onto the notch to park them, then drag them into another app. Switch Files · Clipboard in the left ear. Local encrypted clipboard history supports search, pinning and `⌥↩` to paste into the previous app.
 
@@ -91,6 +96,7 @@ Run the binary directly, for example `build/Notchda.app/Contents/MacOS/Notchda -
 | `--spaces-check` | Verify the panel stays in its own Space across resizes, without showing a window |
 | `--performance-check` | Measure CPU for the collapsed and expanded media states (8 s each), then exit |
 | `--animation-demo` | Cycle notch, track-change, and seek animations with synthetic tracks |
+| `--glass-backdrop visual\|glass` | Select the expanded-body backdrop (default `glass`; macOS 14–15 use visual) |
 | `--visual-audit <DIR>` | Render every tab and state to PNG plus a motion clip |
 
 ## Architecture
