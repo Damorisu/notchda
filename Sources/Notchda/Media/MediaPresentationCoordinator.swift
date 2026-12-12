@@ -16,10 +16,18 @@ final class MediaPresentationCoordinator {
     private var maximumTask: Task<Void, Never>?
     private var absenceTask: Task<Void, Never>?
 
+    private var transportDeadline: Date?
+    private var playbackTask: Task<Void, Never>?
+
+    /// Keep the current cover, palette and compact wings during skip feedback.
+    func beginTransportTransition() {
+        transportDeadline = Date().addingTimeInterval(absenceInterval)
+    }
+
     init(
         quietInterval: TimeInterval = 0.035,
         maximumInterval: TimeInterval = 0.095,
-        absenceInterval: TimeInterval = 0.72
+        absenceInterval: TimeInterval = 1.5
     ) {
         self.quietInterval = quietInterval
         self.maximumInterval = max(maximumInterval, quietInterval)
@@ -37,6 +45,22 @@ final class MediaPresentationCoordinator {
         }
         absenceTask?.cancel()
         absenceTask = nil
+        playbackTask?.cancel()
+        playbackTask = nil
+        if let deadline = transportDeadline,
+           incomingTrack.logicalIdentifier == committedTrack?.logicalIdentifier,
+           !incomingTrack.isPlaying, incomingTrack.playbackRate <= 0,
+           deadline.timeIntervalSinceNow > 0 {
+            cancelPending()
+            playbackTask = runAfter(deadline.timeIntervalSinceNow) { [weak self] in
+                self?.transportDeadline = nil
+                self?.receive(incomingTrack)
+            }
+            return
+        }
+        if incomingTrack.logicalIdentifier != committedTrack?.logicalIdentifier {
+            transportDeadline = nil
+        }
 
         if sameVisualSnapshot(incomingTrack, committedTrack), !hasCandidate {
             commitImmediately(incomingTrack)
@@ -73,6 +97,7 @@ final class MediaPresentationCoordinator {
     }
 
     func reset(to track: NowPlayingTrack?) {
+        transportDeadline = nil
         cancelPending()
         committedTrack = track
         onCommit?(track)
@@ -123,6 +148,8 @@ final class MediaPresentationCoordinator {
     }
 
     private func cancelPending() {
+        playbackTask?.cancel()
+        playbackTask = nil
         quietTask?.cancel()
         maximumTask?.cancel()
         absenceTask?.cancel()
