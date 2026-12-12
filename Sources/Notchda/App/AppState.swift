@@ -352,6 +352,8 @@ final class AppState {
     }
 
     var auditHomePalette: HomePalette?
+    var auditHomeRain: Bool?
+    var auditBackgroundOnly = false
     var auditDropTargeted = false
     var interactionPreview = 0
     private var isButtonInteractionActive = false

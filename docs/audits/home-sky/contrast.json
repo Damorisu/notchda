@@ -1,0 +1,117 @@
+{
+  "foreground": "sRGB white, alpha 0.95",
+  "method": "WCAG relative luminance on rendered underlays; minimum across every pixel in each region",
+  "regions_points": {
+    "header": [
+      70,
+      5,
+      175,
+      30
+    ],
+    "body": [
+      70,
+      40,
+      490,
+      285
+    ]
+  },
+  "variants": {
+    "background_home_dawn_clear_dark": {
+      "header": 18.8,
+      "body": 12.727,
+      "slider_normal_bound": 9.456,
+      "slider_selected_bound": 7.329
+    },
+    "background_home_dawn_clear_bright": {
+      "header": 18.8,
+      "body": 8.358,
+      "slider_normal_bound": 6.361,
+      "slider_selected_bound": 5.139
+    },
+    "background_home_dawn_rain_dark": {
+      "header": 18.8,
+      "body": 13.067,
+      "slider_normal_bound": 9.687,
+      "slider_selected_bound": 7.483
+    },
+    "background_home_dawn_rain_bright": {
+      "header": 18.8,
+      "body": 8.59,
+      "slider_normal_bound": 6.507,
+      "slider_selected_bound": 5.238
+    },
+    "background_home_day_clear_dark": {
+      "header": 18.8,
+      "body": 12.364,
+      "slider_normal_bound": 9.213,
+      "slider_selected_bound": 7.166
+    },
+    "background_home_day_clear_bright": {
+      "header": 18.8,
+      "body": 8.146,
+      "slider_normal_bound": 6.226,
+      "slider_selected_bound": 5.047
+    },
+    "background_home_day_rain_dark": {
+      "header": 18.8,
+      "body": 12.72,
+      "slider_normal_bound": 9.445,
+      "slider_selected_bound": 7.32
+    },
+    "background_home_day_rain_bright": {
+      "header": 18.8,
+      "body": 8.371,
+      "slider_normal_bound": 6.364,
+      "slider_selected_bound": 5.139
+    },
+    "background_home_dusk_clear_dark": {
+      "header": 18.8,
+      "body": 12.748,
+      "slider_normal_bound": 9.506,
+      "slider_selected_bound": 7.376
+    },
+    "background_home_dusk_clear_bright": {
+      "header": 18.8,
+      "body": 8.404,
+      "slider_normal_bound": 6.403,
+      "slider_selected_bound": 5.174
+    },
+    "background_home_dusk_rain_dark": {
+      "header": 18.8,
+      "body": 13.082,
+      "slider_normal_bound": 9.725,
+      "slider_selected_bound": 7.519
+    },
+    "background_home_dusk_rain_bright": {
+      "header": 18.8,
+      "body": 8.625,
+      "slider_normal_bound": 6.54,
+      "slider_selected_bound": 5.265
+    },
+    "background_home_night_clear_dark": {
+      "header": 18.8,
+      "body": 12.412,
+      "slider_normal_bound": 9.198,
+      "slider_selected_bound": 7.138
+    },
+    "background_home_night_clear_bright": {
+      "header": 18.8,
+      "body": 8.145,
+      "slider_normal_bound": 6.208,
+      "slider_selected_bound": 5.027
+    },
+    "background_home_night_rain_dark": {
+      "header": 18.8,
+      "body": 12.802,
+      "slider_normal_bound": 9.475,
+      "slider_selected_bound": 7.33
+    },
+    "background_home_night_rain_bright": {
+      "header": 18.8,
+      "body": 8.421,
+      "slider_normal_bound": 6.388,
+      "slider_selected_bound": 5.152
+    }
+  },
+  "minimum_contrast": 5.027
+}

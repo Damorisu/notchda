@@ -280,11 +280,22 @@ enum VisualAudit {
         canvasContainer.brightBackground = true
         model.setAnimationPreviewExpanded(true)
         model.activeTab = .home
-        for palette in HomePalette.allCases {
-            model.auditHomePalette = palette
-            renderCurrentState(fileName: "background_home_\(palette.rawValue)_bright.png", settleSeconds: 1.3)
+        for bright in [false, true] {
+            canvasContainer.brightBackground = bright
+            for palette in HomePalette.allCases {
+                model.auditHomePalette = palette
+                for rain in [false, true] {
+                    model.auditHomeRain = rain
+                    let stem = "background_home_\(palette.rawValue)_\(rain ? "rain" : "clear")_\(bright ? "bright" : "dark")"
+                    renderCurrentState(fileName: "\(stem).png", settleSeconds: 1.3)
+                    model.auditBackgroundOnly = true
+                    renderCurrentState(fileName: "\(stem)_underlay.png", settleSeconds: 0.1)
+                    model.auditBackgroundOnly = false
+                }
+            }
         }
         model.auditHomePalette = nil
+        model.auditHomeRain = nil
         model.activeTab = .shelf
         model.shelfSubMode = .files
         renderCurrentState(fileName: "background_files_bright.png", settleSeconds: 0.4)

@@ -95,13 +95,21 @@ enum ReadmeDemo {
                     )
                 }
             }),
-            weather: WeatherService(),
+            weather: WeatherService(fixedSnapshot: WeatherSnapshot(
+                temperature: 22, conditionSymbol: "sun.max.fill", conditionText: "맑음",
+                highTemperature: 26, lowTemperature: 17, locationName: "서울",
+                conditionTint: Color(red: 1, green: 0.72, blue: 0.18)
+            )),
             shelf: ShelfService(inMemoryOnly: true),
             timer: TimerService(defaults: defaults, soundEffectRunner: {}, observeWorkspaceWake: false),
             hardware: hardware,
             clipboard: clipboard,
             desktopContextProvider: { _ in false }
         )
+        if [.controls, .calendar, .interaction].contains(scene) {
+            model.auditHomePalette = .dusk
+            model.auditHomeRain = false
+        }
         model.isReadmeDemo = true
         model.acceptsPointerHover = false
         model.nowPlaying.setAnimationPreviewTrack(0, playing: scene == .media || scene == .viz, immediately: true)

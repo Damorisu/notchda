@@ -2,21 +2,35 @@ import AppKit
 import SwiftUI
 
 enum HomePalette: String, CaseIterable {
-    case day, dusk, night
+    case dawn, day, dusk, night
 
     static func resolve(hour: Int, symbol: String) -> Self {
-        if symbol.contains("rain") || symbol.contains("drizzle") || symbol.contains("snow") || symbol.contains("sleet") || hour < 6 || hour >= 20 { return .night }
-        return (17..<20).contains(hour) || hour == 6 ? .dusk : .day
+        if hour < 5 || hour >= 20 { return .night }
+        if hour < 7 { return .dawn }
+        return (17..<20).contains(hour) ? .dusk : .day
     }
 
-    var colors: [Color] {
-        let hex: [UInt32]
+    static func isPrecipitating(_ symbol: String) -> Bool {
+        ["rain", "drizzle", "snow", "sleet"].contains { symbol.contains($0) }
+    }
+
+    // Lower-body anchors in Oklab: L 0.34–0.38, chroma 0.07–0.09.
+    func colors(rain: Bool) -> [Color] {
+        let anchors: [(Double, Double, Double)]
         switch self {
-        case .day: hex = [0x070C16, 0x142642, 0x0A1626]
-        case .dusk: hex = [0x100B14, 0x2B1828, 0x1F1418]
-        case .night: hex = [0x050810, 0x0E1C2E, 0x08111C]
+        case .dawn: anchors = [(0.36, 0.07, -0.05), (0.38, 0.065, 0.035), (0.35, 0.035, -0.07)]
+        case .day: anchors = [(0.35, -0.025, -0.085), (0.38, -0.035, -0.075), (0.36, 0.005, -0.09)]
+        case .dusk: anchors = [(0.36, 0.075, -0.05), (0.38, 0.065, 0.055), (0.35, 0.065, -0.045)]
+        case .night: anchors = [(0.34, 0.005, -0.075), (0.36, -0.015, -0.08), (0.35, 0, -0.07)]
         }
-        return hex.map { Color(rgb: $0) }
+        return anchors.map { lightness, a, b in
+            let lab = OklabColor(L: lightness - (rain ? 0.015 : 0),
+                                 a: a * (rain ? 0.8 : 1), b: b * (rain ? 0.8 : 1))
+            let rgb = lab.toLinearRGB()
+            return Color(red: OklabColor.linearToSRGB(rgb.red),
+                         green: OklabColor.linearToSRGB(rgb.green),
+                         blue: OklabColor.linearToSRGB(rgb.blue))
+        }
     }
 }
 
@@ -32,20 +46,25 @@ struct HomeContextBackground: View {
     let headerHeight: CGFloat
     let reduceMotion: Bool
     var override: HomePalette?
+    var rainOverride: Bool?
     @State private var hour = Calendar.current.component(.hour, from: Date())
 
     var body: some View {
         let palette = override ?? HomePalette.resolve(hour: hour, symbol: weather.snapshot.conditionSymbol)
         ZStack {
-            mesh(palette).id(palette).transition(.opacity)
+            mesh(palette, rain: rainOverride ?? HomePalette.isPrecipitating(weather.snapshot.conditionSymbol))
+                .id(palette).transition(.opacity)
+            if palette == .night {
+                ProceduralGrain().opacity(0.025).blendMode(.screen)
+            }
         }
-        .opacity(0.48)
+        .opacity(0.68)
         .mask {
             VStack(spacing: 0) {
                 Color.clear.frame(height: headerHeight + 22)
                 LinearGradient(stops: [
-                    .init(color: .clear, location: 0), .init(color: .black.opacity(0.9), location: 0.18),
-                    .init(color: .black.opacity(0.55), location: 0.72), .init(color: .black.opacity(0.18), location: 1)
+                    .init(color: .clear, location: 0), .init(color: .black.opacity(0.45), location: 0.35),
+                    .init(color: .black.opacity(0.9), location: 0.72), .init(color: .black, location: 1)
                 ], startPoint: .top, endPoint: .bottom)
             }
         }
@@ -61,16 +80,19 @@ struct HomeContextBackground: View {
         .allowsHitTesting(false)
     }
 
-    @ViewBuilder private func mesh(_ palette: HomePalette) -> some View {
-        let colors = palette.colors
+    @ViewBuilder private func mesh(_ palette: HomePalette, rain: Bool) -> some View {
+        let colors = palette.colors(rain: rain)
         if #available(macOS 15, *) {
             MeshGradient(width: 3, height: 3, points: [
                 SIMD2<Float>(0, 0), SIMD2<Float>(0.5, 0), SIMD2<Float>(1, 0),
                 SIMD2<Float>(0, 0.5), SIMD2<Float>(0.5, 0.5), SIMD2<Float>(1, 0.5),
                 SIMD2<Float>(0, 1), SIMD2<Float>(0.5, 1), SIMD2<Float>(1, 1)
-            ], colors: [colors[0], colors[1], colors[0], colors[2], colors[1], colors[2], colors[0], colors[2], colors[0]])
+            ], colors: [.black, .black, .black, colors[0], colors[2], colors[0], colors[0], colors[2], colors[1]])
         } else {
-            RadialGradient(colors: [colors[1], colors[0]], center: .top, startRadius: 0, endRadius: 450)
+            ZStack {
+                LinearGradient(colors: [.black, colors[2]], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [colors[1], .clear], center: .bottomTrailing, startRadius: 0, endRadius: 300)
+            }
         }
     }
 }

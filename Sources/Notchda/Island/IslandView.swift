@@ -115,7 +115,7 @@ struct IslandRootView: View {
 
                 if model.activeTab == .home && expansion > 0.001 {
                     HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
-                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette)
+                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette, rainOverride: model.auditHomeRain)
                         .opacity(contentProgress)
                 }
 
@@ -131,7 +131,7 @@ struct IslandRootView: View {
                 .opacity(compactOpacity)
                 .allowsHitTesting(false)
 
-                if model.presentation.usesExpandedLayout || expansion > 0.001 {
+                if !model.auditBackgroundOnly && (model.presentation.usesExpandedLayout || expansion > 0.001) {
                     ExpandedIslandView(
                         model: model,
                         contentRevealProgress: contentProgress
