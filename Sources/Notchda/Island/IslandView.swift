@@ -469,7 +469,10 @@ struct ExpandedIslandView: View, Equatable {
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.presentedTab)
-        .onAppear { model.contentPrepared(for: model.activeTab) }
+        .onAppear {
+            model.contentPreparationAvailable = true
+            model.contentPrepared(for: model.activeTab)
+        }
     }
     private func reportBodyChanges() {
         if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }

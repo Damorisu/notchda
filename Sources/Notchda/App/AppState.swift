@@ -48,6 +48,7 @@ final class AppState {
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
     var activeTab: IslandExpandedTab = .home
+    @ObservationIgnored var contentPreparationAvailable = false
     @ObservationIgnored private var expansionPending = false
     var presentedTab: IslandExpandedTab = .home
     var shelfSubMode: ShelfSubMode = .files
@@ -454,7 +455,7 @@ final class AppState {
 
     private func animatePresentation(_ next: IslandPresentation) {
         guard !isReadmeDemo || next == .expanded || presentation != .expanded else { return }
-        if next == .expanded, presentation == .collapsed, presentedTab != activeTab {
+        if contentPreparationAvailable, next == .expanded, presentation == .collapsed, presentedTab != activeTab {
             expansionPending = true
             return
         }
