@@ -16,37 +16,41 @@ final class MotionAudit: NSObject {
     private var totalLong = 0
     private var maximum = 0.0
 
-    private var commitObservers: [CFRunLoopObserver] = []
-    private var commitWindowStart = 0.0
-    private var commitWindowTotal = 0.0
-    private var commitWindows = 0
+    private var busyObservers: [CFRunLoopObserver] = []
+    private var mainBusyStart = 0.0
+    private var mainBusyTotal = 0.0
+    private var mainBusyCycles = 0
+    private var mainBusyMax = 0.0
 
-    // Bracket beforeWaiting observers, including Core Animation's implicit commit.
-    // This is main-thread wall time, also including other beforeWaiting observers;
-    // it excludes GPU execution and is not an exact CA-only CPU measurement.
-    private func startCommitMeasurement() {
-        commitWindowTotal = 0
-        commitWindows = 0
-        commitWindowStart = 0
-        let activities = CFRunLoopActivity.beforeWaiting.rawValue
-        let begin = CFRunLoopObserverCreateWithHandler(nil, activities, true, CFIndex.min) { [weak self] _, _ in
-            MainActor.assumeIsolated { self?.commitWindowStart = CACurrentMediaTime() }
+    // Measure awake main-run-loop wall time, including layout and CA observers.
+    // The first partial cycle starts immediately before the transition action;
+    // subsequent cycles span afterWaiting (first) through beforeWaiting (last).
+    // This excludes sleeping and GPU execution, but includes synchronous waits.
+    private func startBusyMeasurement() {
+        mainBusyTotal = 0
+        mainBusyCycles = 0
+        mainBusyMax = 0
+        mainBusyStart = CACurrentMediaTime()
+        let begin = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, CFIndex.min) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.mainBusyStart = CACurrentMediaTime() }
         }!
-        let end = CFRunLoopObserverCreateWithHandler(nil, activities, true, CFIndex.max) { [weak self] _, _ in
+        let end = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, CFIndex.max) { [weak self] _, _ in
             MainActor.assumeIsolated {
-                guard let self, self.commitWindowStart > 0 else { return }
-                self.commitWindowTotal += CACurrentMediaTime() - self.commitWindowStart
-                self.commitWindows += 1
-                self.commitWindowStart = 0
+                guard let self, self.mainBusyStart > 0 else { return }
+                let busy = CACurrentMediaTime() - self.mainBusyStart
+                self.mainBusyTotal += busy
+                self.mainBusyMax = max(self.mainBusyMax, busy)
+                self.mainBusyCycles += 1
+                self.mainBusyStart = 0
             }
         }!
-        commitObservers = [begin, end]
-        for observer in commitObservers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
+        busyObservers = [begin, end]
+        for observer in busyObservers { CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes) }
     }
 
-    private func stopCommitMeasurement() {
-        for observer in commitObservers { CFRunLoopObserverInvalidate(observer) }
-        commitObservers = []
+    private func stopBusyMeasurement() {
+        for observer in busyObservers { CFRunLoopObserverInvalidate(observer) }
+        busyObservers = []
     }
 
     @objc private func frame(_ sender: CADisplayLink) {
@@ -66,11 +70,11 @@ final class MotionAudit: NSObject {
         start = CACurrentMediaTime()
         previous = start
         link?.add(to: .main, forMode: .common)
-        startCommitMeasurement()
+        startBusyMeasurement()
         action()
         // Fixed maximum window includes the full spring tail, identically for every run.
         try? await Task.sleep(for: .milliseconds(800))
-        stopCommitMeasurement()
+        stopBusyMeasurement()
         link?.invalidate()
         link = nil
         let late = intervals.filter { $0 > nominal * 1.5 }.count
@@ -78,7 +82,7 @@ final class MotionAudit: NSObject {
         let maxMS = (intervals.max() ?? 0) * 1000
         totalFrames += intervals.count; totalLate += late; totalLong += long
         maximum = max(maximum, maxMS)
-        print(String(format: "MOTION %@ frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms commitWindowSum=%.2fms commitWindows=%d", name, intervals.count, late, long, maxMS, first * 1000, commitWindowTotal * 1000, commitWindows))
+        print(String(format: "MOTION %@ frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms mainBusyMax=%.2fms mainBusySum=%.2fms mainBusyCycles=%d", name, intervals.count, late, long, maxMS, first * 1000, mainBusyMax * 1000, mainBusyTotal * 1000, mainBusyCycles))
         fflush(stdout)
         try? await Task.sleep(for: .milliseconds(150))
     }
