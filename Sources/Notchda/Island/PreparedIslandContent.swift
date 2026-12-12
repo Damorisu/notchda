@@ -45,10 +45,9 @@ struct PreparedIslandContent<Selection: Hashable, Content: View>: View {
                     .opacity(visible ? 1 : 0)
                     .offset(y: entering && !moving ? rise : 0)
                     .scaleEffect(visible ? 1 : scale(item), anchor: anchor)
-                    .allowsHitTesting(interactive && visible && !entering)
-                    .disabled(!interactive || !visible || entering)
-                    .accessibilityHidden(!interactive || !visible || entering)
-                    .environment(\.islandTabActive, interactive && visible && !entering)
+                    .allowsHitTesting(interactive && visible)
+                    .accessibilityHidden(!interactive || !visible)
+                    .environment(\.islandTabActive, interactive && visible)
                     .onAppear {
                         if entering { start(item) }
                     }

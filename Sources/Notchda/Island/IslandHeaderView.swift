@@ -29,7 +29,7 @@ struct IslandHeaderView: View {
     @ViewBuilder
     private var leadingEar: some View {
         Group {
-            switch model.activeTab {
+            switch model.presentedTab {
             case .home:
                 if model.settings.weatherEnabled {
                     WeatherEarStatus(weather: model.weather, onOpen: model.openWeatherApp)
@@ -44,12 +44,12 @@ struct IslandHeaderView: View {
                 ShelfModeEarToggle(model: model)
             }
         }
-        .id(model.activeTab)
+        .id(model.presentedTab)
         .transition(.opacity)
     }
 
     private var trailingEar: some View {
-        let showsHUD = model.isVolumeHUDVisible && model.activeTab == .media
+        let showsHUD = model.isVolumeHUDVisible && model.presentedTab == .media
         return ZStack {
             if showsHUD {
                 VolumeEarHUD(state: model.hardware.audioOutput)
@@ -92,7 +92,7 @@ struct IslandTabCapsule: View {
     var body: some View {
         HStack(spacing: 0) {
             ForEach(IslandExpandedTab.allCases) { tab in
-                let isSelected = model.activeTab == tab
+                let isSelected = model.presentedTab == tab
                 Button {
                     guard model.activeTab != tab else { return }
                     withAnimation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring) { model.activeTab = tab }
@@ -117,7 +117,7 @@ struct IslandTabCapsule: View {
             }
         }
         .islandControlGroup(spacing: 0)
-        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring, value: model.activeTab)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring, value: model.presentedTab)
         .modifier(EarCapsuleBackground())
     }
 }

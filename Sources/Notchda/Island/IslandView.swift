@@ -128,12 +128,12 @@ struct IslandRootView: View {
                 // surface never adopts a future intrinsic width or height.
                 IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.presentedTab != .media)
 
-                if model.presentedTab == .media && expansion > 0.001 {
+                if model.presentedTab == .media || model.activeTab == .media {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
                         enabled: !model.settings.reduceMotion,
-                        visible: model.presentation.usesExpandedLayout,
+                        visible: model.presentation.usesExpandedLayout && model.presentedTab == .media,
                         headerHeight: model.geometry.headerHeight
                     )
                     .mask {
@@ -142,7 +142,7 @@ struct IslandRootView: View {
                             Image(decorative: VerticalGradientTexture.ambientMask, scale: 1).resizable().interpolation(.high)
                         }
                     }
-                    .opacity(contentProgress)
+                    .opacity(model.presentedTab == .media ? contentProgress : 0)
                 }
 
                 if compactOpacity > 0 {

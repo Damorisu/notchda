@@ -356,7 +356,7 @@ struct MediaView: View {
     var body: some View {
         let transitionAllowed = !settings.reduceMotion
             && !systemReduceMotion
-            && model.presentation == .expanded
+            && model.presentation == .expanded && model.activeTab == .media && !model.hardware.showsAudioDevices
 
         GeometryReader { proxy in
             PreparedIslandContent(selection: model.hardware.showsAudioDevices,
@@ -569,7 +569,7 @@ struct MediaView: View {
         } label: {
             AudioWaveformView(
                 isPlaying: track.isPlaying && media.isPlaying,
-                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media,
+                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && !model.hardware.showsAudioDevices,
                 barCount: 14, tint: accent, glowRadius: 2,
                 reduceMotion: settings.reduceMotion, style: settings.visualizationStyle,
                 trackSeed: SyntheticBands.seed(track.transitionIdentifier),
