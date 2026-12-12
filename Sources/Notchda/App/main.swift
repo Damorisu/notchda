@@ -1,6 +1,11 @@
 import AppKit
 import Darwin
 
+if CommandLine.arguments.contains("--qa-scene"), QASceneOptions.parse(CommandLine.arguments) == nil {
+    fputs("usage: Notchda --qa-scene <collapsed|home|media|shelf-files|shelf-clips|devices> [--backdrop none|light|dark|art] [--duration seconds]\n", stderr)
+    Darwin.exit(2)
+}
+
 if CommandLine.arguments.contains("--readme-demo"),
    !ReadmeDemo.validArguments(CommandLine.arguments) {
     fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices|viz> [--glass-backdrop <glass|visual>] [--dry-timeline] [--no-backdrop]\n", stderr)
@@ -27,6 +32,10 @@ if CommandLine.arguments.contains("--dry-timeline"),
     let dir = CommandLine.arguments[idx + 1]
     Darwin.exit(MainActor.assumeIsolated { VisualAudit.run(outputDirectoryPath: dir) })
 } else {
+    if CommandLine.arguments.contains("--motion-audit"), NSScreen.screens.isEmpty {
+        fputs("MOTION unavailable reason=no-display\n", stderr)
+        Darwin.exit(1)
+    }
     let application = NSApplication.shared
     let delegate = AppDelegate()
     application.delegate = delegate

@@ -16,6 +16,7 @@ enum MediaBassPulseBus {
 }
 
 struct MediaBassPulse: NSViewRepresentable {
+    @Environment(\.islandTabActive) private var tabActive
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     let track: NowPlayingTrack
     let color: Color
@@ -28,7 +29,7 @@ struct MediaBassPulse: NSViewRepresentable {
     }
     func updateNSView(_ view: BassPulseLayerView, context: Context) {
         view.configure(seed: SyntheticBands.seed(track.transitionIdentifier), color: NSColor(color),
-                       enabled: track.isPlaying && !reduceMotion && !systemReduceMotion, ambient: ambient)
+                       enabled: tabActive && track.isPlaying && !reduceMotion && !systemReduceMotion, ambient: ambient)
     }
 }
 
@@ -54,7 +55,7 @@ final class BassPulseLayerView: NSView {
         if !enabled { receive(seed: seed, bass: 0) }
     }
     func receive(seed: UInt64, bass: Double) {
-        guard self.seed == seed else { return }
+        guard self.seed == seed, enabled || halo.opacity != 0 else { return }
         let value = enabled ? min(1, max(0, bass)) : 0
         CATransaction.begin(); CATransaction.setDisableActions(true)
         halo.opacity = Float(value * (ambient ? 0.025 : 0.13))

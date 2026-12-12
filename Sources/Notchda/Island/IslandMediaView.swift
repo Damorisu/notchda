@@ -334,7 +334,6 @@ struct MediaView: View {
     let model: AppState
     private let media: NowPlayingService
     private let settings: AppSettings
-    let contentRevealProgress: CGFloat
     @State private var trackTransition = TrackVisualTransitionState()
     @State private var artworkTransition = TrackVisualTransitionState(mode: .artwork)
     @State private var metadataTrack: NowPlayingTrack?
@@ -348,9 +347,8 @@ struct MediaView: View {
     @State private var transportResponse: CGFloat = 0
     @State private var transportResponseGeneration = 0
 
-    init(model: AppState, contentRevealProgress: CGFloat) {
+    init(model: AppState) {
         self.model = model
-        self.contentRevealProgress = contentRevealProgress
         media = model.nowPlaying
         settings = model.settings
     }
@@ -358,18 +356,18 @@ struct MediaView: View {
     var body: some View {
         let transitionAllowed = !settings.reduceMotion
             && !systemReduceMotion
-            && model.presentation == .expanded
-            && contentRevealProgress > 0.985
+            && model.presentation == .expanded && model.activeTab == .media && !model.hardware.showsAudioDevices
 
         GeometryReader { proxy in
-            ZStack(alignment: .topTrailing) {
-                if model.hardware.showsAudioDevices {
+            PreparedIslandContent(selection: model.hardware.showsAudioDevices,
+                animation: settings.reduceMotion || systemReduceMotion ? .linear(duration: 0) : .spring(response: 0.24, dampingFraction: 0.86),
+                animate: model.presentation.usesExpandedLayout,
+                scale: { $0 ? 0.88 : 1 },
+                anchor: UnitPoint(x: 1 - 15 / max(1, proxy.size.width),
+                    y: (Self.artworkSize - 15) / max(1, proxy.size.height))) { devices in
+                if devices {
                     AudioOutputDeviceList(hardware: model.hardware)
-                        .frame(maxWidth: 280)
-                        .transition(.scale(scale: 0.88, anchor: UnitPoint(
-                            x: 1 - 15 / max(1, proxy.size.width),
-                            y: (Self.artworkSize - 15) / max(1, proxy.size.height)
-                        )).combined(with: .opacity))
+                        .frame(maxWidth: .infinity)
                 } else if let track = trackTransition.displayedTrack ?? media.track {
                     player(track)
                 } else {
@@ -378,7 +376,6 @@ struct MediaView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
-        .animation(settings.reduceMotion || systemReduceMotion ? nil : .easeOut(duration: 0.18), value: model.hardware.showsAudioDevices)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
@@ -484,8 +481,13 @@ struct MediaView: View {
                             isEnabled: controlsMatchCurrentTrack,
                             action: media.nextTrack
                         )
+                        Spacer(minLength: 0)
+                        MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
+                            label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
+                            model.hardware.showsAudioDevices = true
+                        }
                     }
-                    .islandControlGroup()
+                    .islandControlGroup(spacing: 12)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -493,12 +495,7 @@ struct MediaView: View {
                 .overlay(alignment: .topTrailing) {
                     visualization(track, accent: controlAccent.color)
                 }
-                .overlay(alignment: .bottomTrailing) {
-                    MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
-                        label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
-                        model.hardware.showsAudioDevices = true
-                    }
-                }
+
             }
 
             Spacer(minLength: 0)
@@ -569,7 +566,7 @@ struct MediaView: View {
         } label: {
             AudioWaveformView(
                 isPlaying: track.isPlaying && media.isPlaying,
-                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && contentRevealProgress > 0.05,
+                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && !model.hardware.showsAudioDevices,
                 barCount: 14, tint: accent, glowRadius: 2,
                 reduceMotion: settings.reduceMotion, style: settings.visualizationStyle,
                 trackSeed: SyntheticBands.seed(track.transitionIdentifier),
@@ -577,7 +574,10 @@ struct MediaView: View {
                 palette: NotchOklabPaletteCache.shared.palette(
                     for: track.artworkIdentifier ?? track.transitionIdentifier,
                     accent: track.accent, artwork: track.artwork
-                )
+                ),
+                moodHint: TrackMoodHint(track: track, palette: NotchOklabPaletteCache.shared.palette(
+                    for: track.artworkIdentifier ?? track.transitionIdentifier,
+                    accent: track.accent, artwork: track.artwork))
             )
             .frame(width: 160, height: 40)
             .contentShape(Rectangle())
@@ -821,13 +821,14 @@ struct MediaControlButton: View {
             Image(systemName: symbol)
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
-                .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .foregroundStyle(controlForeground(prominent: prominent))
+                .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Circle())
         }
         .buttonStyle(IslandInteractionButtonStyle())
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.38)
+        .qaControl(symbol == "forward.fill" ? "media-next" : (symbol == "play.fill" || symbol == "pause.fill") ? "media-play" : label.hasPrefix("출력 장치:") ? "media-devices" : "media-previous")
         .accessibilityLabel(label)
     }
 }
@@ -857,6 +858,7 @@ struct MediaPressButtonStyle: ButtonStyle {
 }
 
 struct MediaProgressView: View {
+    @Environment(\.islandTabActive) private var tabActive
     let track: NowPlayingTrack
     let tint: Color
     let isInteractive: Bool
@@ -872,7 +874,7 @@ struct MediaProgressView: View {
     var body: some View {
         let canSeek = isInteractive && track.duration > 0
 
-        TimelineView(.periodic(from: .now, by: track.isPlaying ? 0.5 : 60)) { timeline in
+        TimelineView(.animation(minimumInterval: track.isPlaying ? 0.5 : 60, paused: !tabActive)) { timeline in
             let elapsed = track.elapsed(at: timeline.date)
             let progress = track.duration > 0 ? min(max(elapsed / track.duration, 0), 1) : 0
             let interactionFraction = dragFraction ?? hoverFraction

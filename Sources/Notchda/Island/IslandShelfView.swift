@@ -8,6 +8,7 @@ struct ShelfTabView: View {
     let clipboard: ClipboardService
     let settings: AppSettings
     let onDropURLs: ([URL]) -> Void
+    @Environment(\.islandReduceMotion) private var reduceMotion
     @State private var isDropTargeted = false
 
     private static let columnCount = 4
@@ -28,8 +29,11 @@ struct ShelfTabView: View {
     }
 
     var body: some View {
-        Group {
-            switch model.shelfSubMode {
+        PreparedIslandContent(selection: model.shelfSubMode,
+            animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
+            rise: reduceMotion ? 0 : IslandDesignTokens.contentRise,
+            animate: model.presentation.usesExpandedLayout) { mode in
+            switch mode {
             case .files:
                 if shelf.items.isEmpty {
                     emptyDropZone
@@ -44,16 +48,10 @@ struct ShelfTabView: View {
                 )
             }
         }
-        .transition(IslandDesignTokens.contentTransition)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background {
-            ShelfContextBackground(clipboard: model.shelfSubMode == .clipboard,
-                                   targeted: isDropTargeted || model.auditDropTargeted,
-                                   reduceMotion: settings.reduceMotion)
-        }
         .modifier(ShelfDropInteraction(targeted: $isDropTargeted, model: model, receive: extractURLs))
     }
 
@@ -244,6 +242,7 @@ struct ClipboardShelfView: View {
                 TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
                     .foregroundStyle(IslandDesignTokens.tertiaryText))
                     .textFieldStyle(.plain)
+                    .background(TextInputRegion())
                     .font(.system(size: IslandDesignTokens.bodySize))
                     .foregroundStyle(IslandDesignTokens.primaryText)
             }
@@ -270,7 +269,7 @@ struct ClipboardShelfView: View {
         .padding(.leading, 11)
         .padding(.trailing, 9)
         .frame(height: Self.searchHeight)
-        .islandControlGlass(Capsule(), fill: IslandDesignTokens.cardFill)
+        .islandControlGlass(Capsule(), fill: IslandDesignTokens.cardFill, interactive: false)
         .overlay(Capsule().strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth))
     }
 
@@ -297,7 +296,7 @@ struct ClipboardShelfView: View {
         return ScrollViewReader { scroller in
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(spacing: 4) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         ClipboardRowView(
                             item: item,
                             isSelected: selectedID == item.id,
@@ -310,9 +309,11 @@ struct ClipboardShelfView: View {
                             onDelete: { clipboard.deleteItem(id: item.id) }
                         )
                         .id(item.id)
+                        .qaControl("clip-\(index)")
                     }
                 }
             }
+            .qaControl("clip-list")
             .onChange(of: clipboard.selectedItemID) { _, id in
                 guard let id else { return }
                 scroller.scrollTo(id)
@@ -351,6 +352,7 @@ struct ClipboardShelfView: View {
                     model.pasteClipboardItem(item)
                 }
             }
+            .islandControlGroup(spacing: 6)
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -359,6 +361,7 @@ struct ClipboardShelfView: View {
 
     private func previewButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         IslandCapsuleButton(title: title, prominent: prominent, height: 24, action: action)
+            .qaControl(title == "복사" ? "clip-copy" : "clip-paste")
     }
 
     private var disabledState: some View {
@@ -452,6 +455,7 @@ private struct ClipboardRowView: View {
         .onTapGesture(perform: onSelect)
         .modifier(IslandRowFeedback())
         .focusable()
+        .modifier(KeyboardFocusRing(shape: RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius)))
         .onKeyPress(.return) { onSelect(); return .handled }
         .accessibilityLabel(item.displayTitle)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -525,6 +529,7 @@ struct ShelfItemCardView: View {
         .onHover { isHovered = $0 }
         .modifier(IslandRowFeedback())
         .focusable()
+        .modifier(KeyboardFocusRing(shape: RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius)))
         .onKeyPress(.return) { onOpen(); return .handled }
         .accessibilityLabel(item.name)
         .accessibilityAction(named: "열기", onOpen)

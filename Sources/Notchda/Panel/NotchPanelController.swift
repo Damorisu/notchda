@@ -228,8 +228,65 @@ struct TabSwipeTracker {
 }
 
 final class NotchPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var keyInputAllowed = false
+    var inputFocus: PanelInputFocus = .none {
+        didSet {
+            guard oldValue != inputFocus, model?.isQAScene == true else { return }
+            print("FOCUS \(inputFocus.rawValue)")
+            fflush(stdout)
+        }
+    }
+
+    func endInputSession() {
+        inputFocus = .none
+        model?.keyboardNavigation = false
+        keyInputAllowed = false
+        _ = makeFirstResponder(nil)
+        if isKeyWindow { resignKey() }
+    }
+    weak var model: AppState?
+    override var canBecomeKey: Bool { (keyInputAllowed || inputFocus != .none) && model?.presentation == .expanded }
     override var canBecomeMain: Bool { false }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            let textInput = contentView.map { TextInputRegion.contains(event.locationInWindow, in: $0) } ?? false
+            if textInput { inputFocus = model?.timer.isEditingTimeText == true ? .timer : .search }
+            keyInputAllowed = textInput || inputFocus != .none
+            if keyInputAllowed { makeKey() }
+            else {
+                _ = makeFirstResponder(nil)
+                model?.timer.cancelTimeTextEditing()
+                if isKeyWindow { resignKey() }
+            }
+        }
+        super.sendEvent(event)
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let accepted = super.makeFirstResponder(responder)
+        if accepted, responder is NSTextView {
+            inputFocus = model?.timer.isEditingTimeText == true ? .timer : .search
+        }
+        return accepted
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        reportKeyState()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        reportKeyState()
+    }
+
+    private func reportKeyState() {
+        guard model?.isQAScene == true else { return }
+        print("KEY \(isKeyWindow ? 1 : 0)")
+        fflush(stdout)
+    }
+
 }
 
 private struct PanelLayoutInput: Equatable {
@@ -241,6 +298,7 @@ private struct PanelLayoutInput: Equatable {
 
 final class NotchPanelController: NSObject {
     private let model: AppState
+    private let motionAudit = CommandLine.arguments.contains("--motion-audit")
     private let panel: NotchPanel
     private let stationarySpace = StationaryPanelSpace()
     private var panelObservations: [ObservationLoop] = []
@@ -248,6 +306,7 @@ final class NotchPanelController: NSObject {
     private var localClickMonitor: Any?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private var globalKeyMonitor: Any?
     private var globalMouseDownMonitor: Any?
     private var localMouseDownMonitor: Any?
     private var globalDragMonitor: Any?
@@ -262,15 +321,12 @@ final class NotchPanelController: NSObject {
     private var activeDragSessionHasFiles = false
     private var isExpandedForDrag = false
 
-    private var springAnimator: PanelFrameSpringAnimator
-    private var displayLink: CADisplayLink?
-    private var fallbackAnimationTimer: Timer?
-    private var lastAnimationTickTime: TimeInterval?
+    private var pointerTimer: Timer?
+    private var pointerInsideShell: Bool?
 
     init(model: AppState) {
         self.model = model
-        let initialFrame = NotchGeometry.fallback.panelFrame(for: .collapsed)
-        self.springAnimator = PanelFrameSpringAnimator(initialFrame: initialFrame)
+        let initialFrame = NotchGeometry.fallback.fixedHostPanelFrame()
         self.panel = NotchPanel(
             contentRect: initialFrame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -287,12 +343,21 @@ final class NotchPanelController: NSObject {
     func show() {
         refreshTargetScreen(animated: false)
         panel.orderFrontRegardless()
+        if pointerTimer == nil || pointerTimer?.isValid == false {
+            let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePointerRouting() }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            pointerTimer = timer
+        }
+        updatePointerRouting()
         stationarySpace.attach(windowNumber: panel.windowNumber)
     }
 
     /// Explicit teardown; the controller otherwise lives for the whole process.
     func shutdown() {
-        stopFrameAnimationDrivers()
+        model.resetTransientInteractions()
+        pointerTimer?.invalidate()
         panel.orderOut(nil)
         panel.close()
         stationarySpace.stop()
@@ -302,6 +367,7 @@ final class NotchPanelController: NSObject {
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
+        if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
         if let globalMouseDownMonitor { NSEvent.removeMonitor(globalMouseDownMonitor) }
         if let localMouseDownMonitor { NSEvent.removeMonitor(localMouseDownMonitor) }
         if let globalDragMonitor { NSEvent.removeMonitor(globalDragMonitor) }
@@ -312,6 +378,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func configurePanel() {
+        panel.model = model
         let hostingView = FirstMouseHostingView(rootView: IslandRootView(model: model))
         hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: panel.contentLayoutRect.size)
@@ -319,6 +386,13 @@ final class NotchPanelController: NSObject {
         hostingView.wantsLayer = true
         hostingView.layer?.masksToBounds = true
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        hostingView.containsInteractivePoint = { [weak self, weak hostingView] point in
+            guard let self, let hostingView else { return false }
+            // hitTest receives a point in the superview, not the flipped host.
+            let windowPoint = hostingView.superview?.convert(point, to: nil) ?? point
+            let screenPoint = self.panel.convertPoint(toScreen: windowPoint)
+            return self.shellContains(screenPoint)
+        }
         panel.contentView = hostingView
         panel.backgroundColor = .clear
         panel.isOpaque = false
@@ -343,6 +417,8 @@ final class NotchPanelController: NSObject {
         panel.registerForDraggedTypes([.fileURL])
     }
 
+    private var lastInputTab: IslandExpandedTab?
+
     private func observeChanges() {
         panelObservations.append(Notchda.observe({ [model] in
             PanelLayoutInput(
@@ -354,15 +430,17 @@ final class NotchPanelController: NSObject {
         }) { [weak self] input in
             guard let self else { return }
             let presentation = input.presentation
+            self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.firstResponder is NSTextView, timerEditing: self.model.timer.isEditingTimeText, keyboardNavigation: self.model.keyboardNavigation)
+            if presentation == .collapsed || self.lastInputTab != input.activeTab {
+                self.panel.endInputSession()
+                self.model.timer.cancelTimeTextEditing()
+            }
+            self.lastInputTab = input.activeTab
+            self.panel.keyInputAllowed = self.panel.keyInputAllowed || self.panel.inputFocus != .none
             if presentation == .collapsed, self.panel.isKeyWindow {
-                self.panel.makeFirstResponder(nil)
+                _ = self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
             }
-            self.setPanelFrame(
-                input.geometry.panelFrame(for: presentation, activity: input.activity, activeTab: input.activeTab),
-                animated: true,
-                targetExpanded: presentation.usesExpandedLayout
-            )
             self.updateGlobalClickMonitor(presentation: presentation)
         })
 
@@ -389,7 +467,7 @@ final class NotchPanelController: NSObject {
             // expanded panel or a half-finished frame spring from the previous one.
             self.model.resetTransientInteractions()
             self.volumeScroll.reset()
-            self.panel.makeFirstResponder(nil)
+            _ = self.panel.makeFirstResponder(nil)
             self.refreshTargetScreen(animated: false)
             self.stationarySpace.attach(windowNumber: self.panel.windowNumber)
         })
@@ -397,11 +475,11 @@ final class NotchPanelController: NSObject {
         observers.append(observeNotifications(Notification.Name("com.apple.screenIsLocked"), on: DistributedNotificationCenter.default()) { [weak self] in
             self?.model.resetTransientInteractions()
             self?.volumeScroll.reset()
-            self?.panel.makeFirstResponder(nil)
+            _ = self?.panel.makeFirstResponder(nil)
         })
 
         observers.append(observeNotifications(NSWorkspace.screensDidSleepNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
-            self?.stopFrameAnimationDrivers()
+            self?.pointerTimer?.invalidate()
             self?.panel.orderOut(nil)
         })
 
@@ -411,15 +489,43 @@ final class NotchPanelController: NSObject {
 
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
+            if let self, event.window === self.panel {
+                self.panel.keyInputAllowed = self.panel.contentView.map {
+                    TextInputRegion.contains(event.locationInWindow, in: $0)
+                } ?? false
+            }
+            self?.model.keyboardNavigation = false
             self?.handleGlobalClick(at: NSEvent.mouseLocation)
             return event
         }
 
         updateGlobalClickMonitor()
 
+        panelObservations.append(Notchda.observe({ [model] in model.timer.isEditingTimeText }) { [weak self] editing in
+            guard let self else { return }
+            if editing { self.panel.inputFocus = .timer }
+            else if self.panel.inputFocus == .timer { self.panel.inputFocus = .none }
+            self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.inputFocus != .none, timerEditing: editing, keyboardNavigation: self.model.keyboardNavigation)
+            if editing { self.panel.makeKey() }
+            else if !self.panel.keyInputAllowed {
+                _ = self.panel.makeFirstResponder(nil)
+                self.panel.resignKey()
+            }
+        })
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.model.presentation == .expanded,
+                  [48, 125, 126, 36, 76].contains(event.keyCode) else { return }
+            self.model.keyboardNavigation = true
+            self.panel.keyInputAllowed = true
+            self.panel.makeKey()
+            NSApp.postEvent(event, atStart: false)
+        }
+
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.model.presentation == .expanded else { return event }
+            if event.keyCode == 48 { self.model.keyboardNavigation = true; self.panel.keyInputAllowed = true; self.panel.makeKey() }
             if event.keyCode == 53 {
+                self.panel.endInputSession()
                 if self.model.timer.isEditingTimeText {
                     self.model.timer.cancelTimeTextEditing()
                     return nil
@@ -428,7 +534,9 @@ final class NotchPanelController: NSObject {
                 return nil
             }
             if self.model.timer.isEditingTimeText && (event.keyCode == 36 || event.keyCode == 76) {
-                _ = self.model.timer.commitTimeTextEditing(startImmediately: false)
+                if self.model.timer.commitTimeTextEditing(startImmediately: false) {
+                    self.panel.endInputSession()
+                }
                 return nil
             }
             if self.model.activeTab == .shelf && self.model.shelfSubMode == .clipboard {
@@ -440,6 +548,9 @@ final class NotchPanelController: NSObject {
                     self.model.clipboard.selectPreviousItem()
                     return nil
                 case 36, 76: // Return / Enter
+                    if self.panel.firstResponder is NSTextView {
+                        self.panel.endInputSession()
+                    }
                     if let item = self.model.clipboard.selectedItem {
                         if event.modifierFlags.contains(.option) || event.modifierFlags.contains(.command) {
                             self.model.clipboard.pasteItem(
@@ -459,8 +570,10 @@ final class NotchPanelController: NSObject {
             return event
         }
 
-        globalMouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
-            self?.handleGlobalMouseDown()
+        if !motionAudit {
+            globalMouseDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+                self?.handleGlobalMouseDown()
+            }
         }
 
         localMouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
@@ -468,9 +581,11 @@ final class NotchPanelController: NSObject {
             return event
         }
 
-        globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.handleGlobalDrag(at: NSEvent.mouseLocation)
+        if !motionAudit {
+            globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.handleGlobalDrag(at: NSEvent.mouseLocation)
+                }
             }
         }
 
@@ -479,9 +594,11 @@ final class NotchPanelController: NSObject {
             return event
         }
 
-        globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
-            DispatchQueue.main.async {
-                self?.handleGlobalMouseUp(at: NSEvent.mouseLocation)
+        if !motionAudit {
+            globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.handleGlobalMouseUp(at: NSEvent.mouseLocation)
+                }
             }
         }
 
@@ -549,7 +666,7 @@ final class NotchPanelController: NSObject {
 
     private func updateGlobalClickMonitor(presentation: IslandPresentation? = nil) {
         let activePresentation = presentation ?? model.presentation
-        let shouldMonitor = activePresentation == .expanded || model.settings.screenPolicy == .activeDisplay
+        let shouldMonitor = !motionAudit && (activePresentation == .expanded || model.settings.screenPolicy == .activeDisplay)
         if shouldMonitor, globalClickMonitor == nil {
             globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
                 [weak self] _ in
@@ -564,8 +681,9 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalClick(at point: NSPoint) {
+        guard !motionAudit else { return }
         if model.presentation == .collapsed,
-           panel.frame.contains(point),
+           shellContains(point),
            model.timer.isActive {
             model.openTimerControls()
             return
@@ -573,15 +691,20 @@ final class NotchPanelController: NSObject {
 
         if model.settings.screenPolicy == .activeDisplay,
            model.presentation == .collapsed,
-           !panel.frame.contains(point) {
+           !shellContains(point) {
             refreshTargetScreen(animated: true)
         }
 
-        guard model.presentation == .expanded, !panel.frame.contains(point) else { return }
+        guard model.presentation == .expanded, !shellContains(point) else { return }
+        panel.endInputSession()
+        if model.timer.isEditingTimeText {
+            model.timer.cancelTimeTextEditing()
+        }
         model.collapse()
     }
 
     private func handleGlobalMouseDown() {
+        guard !motionAudit else { return }
         dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
         activeDragSessionHasFiles = false
     }
@@ -644,24 +767,26 @@ final class NotchPanelController: NSObject {
     }
 
     private func handleGlobalDrag(at point: NSPoint) {
+        guard !motionAudit else { return }
         guard checkDragHasFiles() else { return }
 
         if model.presentation == .collapsed {
             isExpandedForDrag = true
             model.expandForDrop()
-        } else if model.activeTab != .shelf && panel.frame.insetBy(dx: -50, dy: -50).contains(point) {
+        } else if model.activeTab != .shelf && activeShellScreenRect().insetBy(dx: -50, dy: -50).contains(point) {
             model.expandForDrop()
         }
     }
 
     private func handleGlobalMouseUp(at point: NSPoint) {
+        guard !motionAudit else { return }
         model.scheduleDesktopContextRefresh()
         dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
         activeDragSessionHasFiles = false
 
         if isExpandedForDrag {
             isExpandedForDrag = false
-            let activeTargetFrame = panel.frame.union(
+            let activeTargetFrame = activeShellScreenRect().union(
                 model.geometry.panelFrame(
                     for: .expanded,
                     activity: model.collapsedActivity,
@@ -680,16 +805,14 @@ final class NotchPanelController: NSObject {
         if model.geometry != geometry { model.geometry = geometry }
         model.scheduleDesktopContextRefresh()
         model.hardware.updatePreferredScreen(screen)
-        setPanelFrame(
-            geometry.panelFrame(
-                for: model.presentation,
-                activity: model.collapsedActivity,
-                activeTab: model.activeTab
-            ),
-            animated: animated,
-            targetExpanded: model.presentation.usesExpandedLayout
-        )
+        let frame = geometry.fixedHostPanelFrame()
+        if panel.frame != frame { panel.setFrame(frame, display: true) }
         panel.contentView?.layer?.contentsScale = screen.backingScaleFactor
+        if model.isQAScene {
+            let notch = geometry.panelFrame(for: .collapsed, activity: model.collapsedActivity)
+            print(QAScene.controlLine(id: "notch", rect: notch, desktopTop: NSScreen.screens.first?.frame.maxY ?? 0))
+            fflush(stdout)
+        }
     }
 
     private func targetScreen() -> NSScreen? {
@@ -710,93 +833,69 @@ final class NotchPanelController: NSObject {
         }
     }
 
-    private func setPanelFrame(_ frame: NSRect, animated: Bool, targetExpanded: Bool) {
-        let reduceMotion = model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        guard animated, !reduceMotion else {
-            stopFrameAnimationDrivers()
-            springAnimator.snap(to: frame)
-            if panel.frame != frame {
-                panel.setFrame(frame, display: true)
-            }
-            return
-        }
-
-        // Preserve any in-flight position & velocity when retargeting mid-animation
-        if displayLink == nil && fallbackAnimationTimer == nil {
-            springAnimator.snap(to: panel.frame)
-        }
-        springAnimator.retarget(to: frame, targetExpanded: targetExpanded)
-        if springAnimator.isSettled {
-            stopFrameAnimationDrivers()
-            if panel.frame != frame {
-                panel.setFrame(frame, display: true)
-            }
-            return
-        }
-        startFrameAnimationDriversIfNeeded()
+    private func activeShellScreenRect() -> NSRect {
+        model.geometry.panelFrame(for: model.presentation, activity: model.collapsedActivity, activeTab: model.activeTab)
     }
 
-    private func startFrameAnimationDriversIfNeeded() {
-        guard displayLink == nil && fallbackAnimationTimer == nil else { return }
-        lastAnimationTickTime = CACurrentMediaTime()
-
-        if let screen = panel.screen ?? NSScreen.main {
-            let link = screen.displayLink(target: self, selector: #selector(handleDisplayLinkTick(_:)))
-            link.add(to: .main, forMode: .common)
-            displayLink = link
-            return
-        }
-
-        let timer = Timer(timeInterval: animationFrameInterval, repeats: true) { [weak self] _ in
-            // Added to the main run loop below.
-            MainActor.assumeIsolated { self?.stepSpringAnimation(now: CACurrentMediaTime()) }
-        }
-        timer.tolerance = 0.001
-        RunLoop.main.add(timer, forMode: .common)
-        fallbackAnimationTimer = timer
+    private func shellContains(_ point: NSPoint) -> Bool {
+        PanelHitRegion.contains(point, frame: activeShellScreenRect(), physicalNotch: model.geometry.hasPhysicalNotch,
+            expanded: model.presentation.usesExpandedLayout)
     }
 
-    private func stopFrameAnimationDrivers() {
-        displayLink?.invalidate()
-        displayLink = nil
-        fallbackAnimationTimer?.invalidate()
-        fallbackAnimationTimer = nil
-        lastAnimationTickTime = nil
-    }
-
-    @objc private func handleDisplayLinkTick(_ link: CADisplayLink) {
-        stepSpringAnimation(now: CACurrentMediaTime())
-    }
-
-    private func stepSpringAnimation(now: TimeInterval) {
-        let dt: Double
-        if let last = lastAnimationTickTime {
-            dt = min(max(now - last, 1.0 / 240.0), 0.050)
-        } else {
-            dt = animationFrameInterval
+    private func updatePointerRouting() {
+        guard !motionAudit else { return }
+        let point = NSEvent.mouseLocation
+        let inside = shellContains(point)
+        if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
+        if pointerInsideShell != inside {
+            pointerInsideShell = inside
+            model.hoverChanged(inside)
         }
-        lastAnimationTickTime = now
-
-        let nextFrame = springAnimator.step(dt: dt)
-        panel.setFrame(nextFrame, display: true)
-
-        if springAnimator.isSettled {
-            let finalFrame = springAnimator.targetFrame
-            stopFrameAnimationDrivers()
-            if panel.frame != finalFrame {
-                panel.setFrame(finalFrame, display: true)
-            }
-        }
-    }
-
-    private var animationFrameInterval: TimeInterval {
-        let framesPerSecond = panel.screen?.maximumFramesPerSecond
-            ?? NSScreen.main?.maximumFramesPerSecond
-            ?? 60
-        return 1.0 / Double(max(60, framesPerSecond))
     }
 }
 
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    var containsInteractivePoint: ((NSPoint) -> Bool)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if let containsInteractivePoint, !containsInteractivePoint(point) { return nil }
+        return super.hitTest(point)
+    }
 }
+
+nonisolated enum PanelKeyPolicy {
+    static func allows(textInput: Bool, timerEditing: Bool, keyboardNavigation: Bool) -> Bool {
+        textInput || timerEditing || keyboardNavigation
+    }
+}
+
+nonisolated enum PanelHitRegion {
+    static func contains(_ point: NSPoint, frame: NSRect, physicalNotch: Bool, expanded: Bool) -> Bool {
+        guard frame.contains(point) else { return false }
+        if !expanded { return true }
+        let local = CGPoint(x: point.x - frame.minX, y: frame.maxY - point.y)
+        return IslandShape(hasPhysicalNotch: physicalNotch, expansion: 1)
+            .path(in: CGRect(origin: .zero, size: frame.size)).contains(local)
+    }
+}
+
+/// Marks SwiftUI text fields without depending on private hosting view classes.
+struct TextInputRegion: NSViewRepresentable {
+    final class Marker: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context: Context) {}
+    static func contains(_ windowPoint: NSPoint, in view: NSView) -> Bool {
+        containsLocalPoint(view.convert(windowPoint, from: nil), in: view)
+    }
+    private static func containsLocalPoint(_ point: NSPoint, in view: NSView) -> Bool {
+        guard !view.isHidden, view.alphaValue > 0 else { return false }
+        if view is Marker, view.bounds.intersection(view.visibleRect).contains(point) { return true }
+        return view.subviews.contains {
+            containsLocalPoint($0.convert(point, from: view), in: $0)
+        }
+    }
+}
+
+nonisolated enum PanelInputFocus: String { case search, timer, none }

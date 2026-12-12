@@ -12,11 +12,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
-        if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+        if let options = QASceneOptions.parse(CommandLine.arguments) {
+            model = QAScene.makeModel(options)
+        } else if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             model = ReadmeDemo.makeModel(scene: scene)
         } else {
-            let diagnostic = animationDemo || CommandLine.arguments.contains("--performance-check")
+            let diagnostic = CommandLine.arguments.contains("--motion-audit") || animationDemo || CommandLine.arguments.contains("--performance-check")
             if diagnostic {
                 model = ReadmeDemo.makeModel(scene: .media)
                 model.isReadmeDemo = CommandLine.arguments.contains("--performance-check")
@@ -50,7 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItemController = statusItemController
         panelController.show()
 
-        if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+        if let options = QASceneOptions.parse(CommandLine.arguments) {
+            readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry, style: options.backdrop)
+            QAScene.run(options)
+        } else if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             if !CommandLine.arguments.contains("--no-backdrop") {
                 readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
@@ -71,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false
             runAnimationDemo()
+        } else if CommandLine.arguments.contains("--motion-audit") {
+            MotionAudit.run(model: model)
         } else if CommandLine.arguments.contains("--performance-check") {
             PerformanceAudit.run(model: model)
         } else {

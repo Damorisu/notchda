@@ -112,3 +112,69 @@ reports a rejected switch without changing the checkmark. Live AirPlay discovery
 is available through the route-picker row. See [refresh and rendering notes](performance-output.md).
 
 The recorder parks the cursor in the lower screen corner before capture and restores its original position on exit, including interrupted runs.
+
+## Interactive quality captures
+
+`Notchda --qa-scene <home|media|shelf-files|shelf-clips|devices>` holds the panel
+expanded with working pointer input, synthetic fixtures, memory stores and mock
+hardware. Weather is clear and the Home palette stays at dusk. `--backdrop
+none|light|dark|art` selects desktop, document, dark or blurred colour backgrounds;
+each preserves the hardware notch silhouette. `--duration SECONDS` defaults to 60;
+closing stdin also exits. Keep stdin open for a manual review. After expansion,
+stdout emits `READY` and `CONTROL <id> x y w h` in global top-left screen points.
+Control rectangles update as the layout changes.
+
+```bash
+./scripts/ux-capture.sh --out /tmp/ux-review --dry-run
+./scripts/ux-capture.sh --out /tmp/ux-review --app .build/debug/Notchda home media
+./scripts/ux-capture.sh --out /tmp/ux-review --backdrop light,dark,art,none shelf-clips devices
+```
+
+The default is all five scenes on `light,dark,none`, using the recorder's centered
+800×360pt region. Eight step types cover baseline, hover, held press, 0.3 s after
+release, 1.5 s after release, outside click, tab transition and list scrolling.
+Each visible primary control gets its own reset scene; scrolling applies to clips
+and devices. PNG names and expected results are listed in `manifest.md`.
+The cursor is restored on completion or interruption. Actual capture requires a
+graphical login, Screen Recording and Accessibility permissions, Python 3 and the
+command line compiler. `--dry-run` opens no GUI and creates no output files.
+
+Validate without capture with `swift test --parallel` and
+`python3 -m unittest discover -s scripts/tests`.
+
+### Transition measurements
+
+Time-limited `xctrace` recordings can leave 5–10 GB `instruments*.ktrace` files in `$TMPDIR`; `measure.sh` removes them on exit only when no `xctrace record` is running.
+
+Build with `scripts/build-app.sh`, then run the exact binary:
+
+```sh
+build/Notchda.app/Contents/MacOS/Notchda --motion-audit
+scripts/perf/measure.sh build/Notchda.app/Contents/MacOS/Notchda /tmp/notchda-motion.trace 40 -- --motion-audit
+python3 scripts/perf/hitch.py /tmp/notchda-motion.trace --seconds 40
+python3 scripts/perf/stages.py /tmp/notchda-motion.trace
+python3 scripts/perf/motion.py /tmp/notchda-motion.trace transitions 3 3.95 4.9
+```
+
+`--motion-audit` uses memory-only fixtures, mock hardware, and no live media,
+clipboard history, or keychain. It repeats expansion, animated tab changes,
+files/clips, output devices, and collapse three times. Each transition samples
+main-run-loop display callbacks for 0.8 seconds; `r1-expand-home` identifies the
+first expansion. `late` exceeds 1.5 times the requested display interval; `long`
+exceeds 33 ms. `prepare` measures action to animation start; `first` measures
+animation start to its first display callback.
+These callbacks measure app delivery stalls, not proof of compositor presentation.
+Compare identical display/refresh/pointer conditions and use attached Animation
+Hitches traces for compositor/GPU costs. Continuous glass rendering while the
+pointer is stationary is separate from moving-transition results.
+
+The script runs the specified binary directly and uses `--attach`: `--launch`
+can resolve the bundle ID to a different installed build. Keep other instances
+closed before measuring. Trace destinations must be new. `hitch.py --seconds`
+uses recording duration for ms/s; no ratio is inferred from sparse hitch events.
+`motion.py` takes offsets from trace start and reports hitch events, not frames;
+replace example offsets with measured transition starts. App logs are beside the
+trace. Add `--motion-body-changes` to `--motion-audit` to inspect expanded-body
+invalidation with `_printChanges`; collect timing separately without this logging.
+Real display access is required for this audit and pixel comparisons. Preserve
+glass, grain, and shadow appearance unless paired captures demonstrate equivalence.

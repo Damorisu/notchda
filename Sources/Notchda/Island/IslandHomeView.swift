@@ -63,6 +63,7 @@ struct CalendarSpotlightView: View {
             navButton(symbol: "chevron.right", help: "다음 주") { calendar.moveWeek(by: 1) }
         }
         .frame(height: 28)
+        .islandControlGroup(spacing: 4)
     }
 
     private func navButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -73,7 +74,7 @@ struct CalendarSpotlightView: View {
                 .frame(width: 28, height: 28)
                 .islandControlGlass(Circle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(focusShape: Circle()))
         .help(help)
         .accessibilityLabel(help)
     }
@@ -114,7 +115,8 @@ struct CalendarSpotlightView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(IslandInteractionButtonStyle())
+                .buttonStyle(IslandInteractionButtonStyle(focusShape: RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)))
+                .qaControl("calendar-\(day.dayNumber)")
                 .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
                 .accessibilityAddTraits(day.isSelected ? .isSelected : [])
             }
@@ -254,6 +256,7 @@ struct HomeTimerBarView: View {
                 }
             )
             .frame(width: Self.dialSize, height: Self.dialSize)
+            .qaControl("timer-dial")
 
             VStack(spacing: IslandDesignTokens.spacing) {
                 if timer.isEditingTimeText {
@@ -263,7 +266,7 @@ struct HomeTimerBarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .islandControlGroup()
+            .islandControlGroup(spacing: 6)
         }
         .padding(IslandDesignTokens.spacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -350,8 +353,9 @@ struct HomeTimerBarView: View {
                 .islandControlGlass(Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(focusShape: Circle()))
         .help(help)
+        .qaControl(symbol == "minus" ? "timer-minus" : "timer-plus")
         .accessibilityLabel(help)
     }
 
@@ -370,6 +374,7 @@ struct HomeTimerBarView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(IslandInteractionButtonStyle())
+        .qaControl("timer-preset-\(Int(preset.seconds / 60))")
     }
 
     private func capsuleButton(
@@ -378,6 +383,7 @@ struct HomeTimerBarView: View {
         action: @escaping () -> Void
     ) -> some View {
         IslandCapsuleButton(title: title, prominent: prominent, height: Self.buttonHeight, action: action)
+            .qaControl("timer-start")
     }
 
     private var statusColor: Color {
@@ -397,6 +403,7 @@ struct HomeTimerBarView: View {
 /// Interactive 60-minute circular timer dial with continuous signed-angle delta tracking
 /// (no 0°/360° wrap-around jump) and a center `mm:ss` readout / inline `TextField`.
 struct CircularTimerDialView: View {
+    @Environment(\.keyboardNavigation) private var keyboardNavigation
     @Environment(\.auditImageRendering) private var auditImageRendering
     @Bindable var timer: TimerService
     let tint: Color
@@ -469,12 +476,13 @@ struct CircularTimerDialView: View {
                         .monospacedDigit()
                         .foregroundStyle(IslandDesignTokens.primaryText)
                         .frame(width: 38, height: 18)
+                        .background(TextInputRegion())
                         .background(
                             RoundedRectangle(cornerRadius: 5, style: .continuous)
                                 .fill(IslandDesignTokens.controlFill)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 5, style: .continuous)
-                                        .strokeBorder(IslandDesignTokens.emphasizedBorder, lineWidth: 1)
+                                        .strokeBorder(keyboardNavigation ? IslandDesignTokens.emphasizedBorder : .clear, lineWidth: 1)
                                 )
                         )
                         .focused(isTimeFieldFocused)
@@ -498,7 +506,7 @@ struct CircularTimerDialView: View {
                             .frame(width: radius * 1.3, height: radius * 1.3)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(IslandInteractionButtonStyle())
+                    .buttonStyle(IslandInteractionButtonStyle(focusShape: Circle()))
                     .help("클릭해 시간 입력 · 테두리를 드래그해 조절")
                 }
             }
@@ -536,6 +544,7 @@ struct CircularTimerDialView: View {
         }
         .accessibilityElement(children: .combine)
         .focusable()
+        .modifier(KeyboardFocusRing(shape: Circle()))
         .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow]) { press in
             guard press.modifiers.isEmpty else { return .ignored }
             timer.stepDuration(by: press.key == .upArrow || press.key == .rightArrow ? 1 : -1)

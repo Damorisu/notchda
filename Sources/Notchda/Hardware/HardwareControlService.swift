@@ -149,6 +149,28 @@ final class HardwareControlService {
         refreshFromSystem()
     }
 
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    func refreshFromSystemAsync() {
+        guard backend is LiveHardwareControlBackend else { refreshFromSystem(); return }
+        guard refreshTask == nil else { return }
+        let targets = DisplayBrightnessAdapter.targets(for: preferredScreen)
+        let writes = (displayWriteCount, keyboardWriteCount, audioWriteCount)
+        refreshTask = Task { [weak self] in
+            let snapshot = await Task.detached(priority: .userInitiated) {
+                let state = DisplayBrightnessAdapter().queryState(targets: targets)
+                let keyboard = KeyboardBacklightAdapter().queryState()
+                let audio = SystemAudioOutputAdapter()
+                return (state, keyboard, audio.queryState(), audio.outputDevices())
+            }.value
+            guard let self else { return }
+            defer { self.refreshTask = nil }
+            if writes.0 == self.displayWriteCount && !self.isWritingDisplay && self.displayState != snapshot.0 { self.displayState = snapshot.0 }
+            if writes.1 == self.keyboardWriteCount && !self.isWritingKeyboard && self.keyboardState != snapshot.1 { self.keyboardState = snapshot.1 }
+            if writes.2 == self.audioWriteCount && !self.isWritingAudio && self.audioState != snapshot.2 { self.audioState = snapshot.2 }
+            if self.audioDevices != snapshot.3 { self.audioDevices = snapshot.3 }
+        }
+    }
+
     /// Reads current hardware values without writing back or snapping external values (e.g. 37.5% stays 37.5%).
     func refreshFromSystem() {
         refreshAudioDevices()

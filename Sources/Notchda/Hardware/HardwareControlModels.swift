@@ -38,14 +38,14 @@ enum HardwareLevelPolicy {
 
 // MARK: - Hardware State Models
 
-enum DisplayTargetKind: String, Equatable {
+nonisolated enum DisplayTargetKind: String, Sendable, Equatable {
     case builtIn
     case externalControllable
     case externalUnsupported
     case unavailable
 }
 
-struct DisplayBrightnessState: Equatable {
+nonisolated struct DisplayBrightnessState: Sendable, Equatable {
     var displayID: CGDirectDisplayID
     var displayName: String
     var kind: DisplayTargetKind
@@ -54,7 +54,7 @@ struct DisplayBrightnessState: Equatable {
     var statusNote: String?
 }
 
-struct KeyboardBacklightState: Equatable {
+nonisolated struct KeyboardBacklightState: Sendable, Equatable {
     var keyboardID: UInt64
     var isSupported: Bool
     var brightness: Float // 0.0 ... 1.0
@@ -73,7 +73,7 @@ enum AudioTransportKind: String, Equatable {
     case unknown = "오디오 출력"
 }
 
-struct AudioOutputState: Equatable {
+nonisolated struct AudioOutputState: Sendable, Equatable {
     var deviceID: AudioDeviceID = 0
     var deviceName: String = "시스템 출력"
     var transportKind: AudioTransportKind = .unknown
@@ -130,7 +130,7 @@ protocol HardwareControlBackend: AnyObject {
     func setAudioMuted(_ muted: Bool) -> Bool
 }
 
-struct AudioOutputDevice: Identifiable, Equatable {
+nonisolated struct AudioOutputDevice: Sendable, Identifiable, Equatable {
     let id: AudioDeviceID
     let name: String
     let kind: AudioTransportKind
@@ -139,7 +139,7 @@ struct AudioOutputDevice: Identifiable, Equatable {
 }
 
 extension AudioTransportKind {
-    var symbol: String {
+    nonisolated var symbol: String {
         switch self {
         case .builtIn: "hifispeaker.fill"
         case .headphones: "headphones"

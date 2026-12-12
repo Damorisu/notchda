@@ -51,6 +51,15 @@ nonisolated enum IslandDesignTokens {
 
     // Motion
     static let spring = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    static let shellExpandSpring = Animation.spring(response: 0.36, dampingFraction: 0.82, blendDuration: 0.08)
+    static let shellCollapseSpring = Animation.spring(response: 0.32, dampingFraction: 0.94, blendDuration: 0.06)
+    static let tabHeightSpring = Animation.spring(response: 0.30, dampingFraction: 0.88, blendDuration: 0.06)
+    static let wingSpring = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.06)
+    static let tabCapsuleSpring = Animation.spring(response: 0.30, dampingFraction: 0.78, blendDuration: 0.05)
+    static let tabCapsuleLeadingEdgeSpring = Animation.spring(response: 0.22, dampingFraction: 0.80)
+    static let tabCapsuleTrailingEdgeSpring = Animation.spring(response: 0.34, dampingFraction: 0.86)
+    static let controlPressSpring = Animation.spring(response: 0.20, dampingFraction: 0.72)
+    static let reduceMotionAnimation = Animation.easeOut(duration: 0.14)
     static let contentRise: CGFloat = 4
     /// Content crossfade with a short rise.
     @MainActor static var contentTransition: AnyTransition {
@@ -68,8 +77,17 @@ extension View {
         fill: Color = IslandDesignTokens.cardFill,
         stroke: Color = IslandDesignTokens.hairline
     ) -> some View {
+        modifier(IslandCardSurface(radius: radius, fill: fill, stroke: stroke))
+    }
+}
+
+private struct IslandCardSurface: ViewModifier {
+    let radius: CGFloat
+    let fill: Color
+    let stroke: Color
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(shape.fill(fill))
+        content.background(shape.fill(fill))
             .overlay(shape.strokeBorder(stroke, lineWidth: IslandDesignTokens.hairlineWidth))
     }
 }
@@ -79,6 +97,7 @@ struct IslandRootView: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let shellSize = model.geometry.size(for: model.presentation, activity: model.collapsedActivity, activeTab: model.presentedTab)
         GeometryReader { proxy in
             let expansion = shellExpansion(for: proxy.size)
             let ornamentReveal = compactOrnamentReveal(for: proxy.size)
@@ -94,63 +113,58 @@ struct IslandRootView: View {
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
                 // surface never adopts a future intrinsic width or height.
-                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion)
+                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.presentedTab != .media)
 
-                if model.activeTab == .media && expansion > 0.001 {
+                if model.presentedTab == .media || model.activeTab == .media {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
                         enabled: !model.settings.reduceMotion,
-                        visible: model.presentation.usesExpandedLayout,
+                        visible: model.presentation.usesExpandedLayout && model.presentedTab == .media,
                         headerHeight: model.geometry.headerHeight
                     )
                     .mask {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: model.geometry.headerHeight)
-                            LinearGradient(colors: [.black, .black.opacity(0.55), .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+                            Image(decorative: VerticalGradientTexture.ambientMask, scale: 1).resizable().interpolation(.high)
                         }
                     }
-                    .opacity(contentProgress)
+                    .opacity(model.presentedTab == .media ? contentProgress : 0)
                 }
 
-                if model.activeTab == .home && expansion > 0.001 {
-                    HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
-                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette, rainOverride: model.auditHomeRain)
-                        .opacity(contentProgress)
-                }
-
-                CollapsedView(
-                    geometry: model.geometry,
-                    media: model.nowPlaying,
-                    timer: model.timer,
-                    activity: model.collapsedActivity,
-                    mediaRevealProgress: ornamentReveal,
-                    shellExpansion: expansion,
-                    settings: model.settings
-                )
-                .opacity(compactOpacity)
-                .allowsHitTesting(false)
-
-                if !model.auditBackgroundOnly && (model.presentation.usesExpandedLayout || expansion > 0.001) {
-                    ExpandedIslandView(
-                        model: model,
-                        contentRevealProgress: contentProgress
+                if compactOpacity > 0 {
+                    CollapsedView(
+                        geometry: model.geometry,
+                        media: model.nowPlaying,
+                        timer: model.timer,
+                        activity: model.collapsedActivity,
+                        mediaRevealProgress: ornamentReveal,
+                        shellExpansion: expansion,
+                        settings: model.settings
                     )
-                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
-                    .offset(y: IslandDesignTokens.contentRise * (1 - contentProgress))
+                    .opacity(compactOpacity)
+                    .allowsHitTesting(false)
+                }
+
+                if !model.auditBackgroundOnly {
+                    ExpandedIslandView(model: model)
+                    .equatable()
+                    .frame(width: NotchGeometry.expandedWidth, height: model.geometry.headerHeight + NotchGeometry.contentHeight(for: model.presentedTab), alignment: .top)
+                    .scaleEffect(x: reducedMotion ? 1 : 0.92 + 0.08 * contentProgress,
+                                 y: reducedMotion ? 1 : 0.88 + 0.12 * contentProgress, anchor: .top)
+                    .offset(y: reducedMotion ? 0 : IslandDesignTokens.contentRise * (1 - contentProgress))
                     .opacity(contentProgress)
                     .allowsHitTesting(contentProgress > 0.92)
                     .accessibilityHidden(contentProgress < 0.92)
                 }
 
-                IslandShape(
-                    hasPhysicalNotch: model.geometry.hasPhysicalNotch,
-                    expansion: expansion
-                )
-                .stroke(
-                    LinearGradient(colors: [.clear, .white.opacity((contrast == .increased ? 0.30 : 0.12) * expansion)], startPoint: .top, endPoint: .bottom),
-                    lineWidth: contrast == .increased ? 1 : 0.5
-                )
+                Image(decorative: VerticalGradientTexture.rim, scale: 1)
+                    .resizable().interpolation(.high)
+                    .opacity((contrast == .increased ? 0.30 : 0.12) * expansion)
+                    .mask {
+                        IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: expansion)
+                            .stroke(.white, lineWidth: contrast == .increased ? 1 : 0.5)
+                    }
                 .allowsHitTesting(false)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
@@ -158,23 +172,31 @@ struct IslandRootView: View {
                 hasPhysicalNotch: model.geometry.hasPhysicalNotch,
                 expansion: expansion
             ))
-            .shadow(
-                color: .black.opacity(shadowOpacity),
-                radius: 8 + 6 * expansion,
-                y: 3 + 4 * expansion
-            )
+            .background {
+                let silhouette = IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: expansion)
+                silhouette.fill(.black)
+                    .shadow(color: .black.opacity(shadowOpacity), radius: 8 + 6 * expansion, y: 3 + 4 * expansion)
+                    .overlay { silhouette.fill(.black).blendMode(.destinationOut) }
+                    .compositingGroup()
+                    .allowsHitTesting(false)
+            }
             // The camera cutout belongs to the display, not to a Space's window snapshot.
             // Keep that footprint transparent, including shadows, and paint nothing at idle.
-            .mask {
-                HardwareNotchExclusionMask(geometry: model.geometry)
-                    .fill(style: FillStyle(eoFill: true))
-            }
+            .clipShape(HardwareNotchExclusionMask(geometry: model.geometry), style: FillStyle(eoFill: true))
             .opacity(isHardwareOnly ? 0 : 1)
         }
-        .contentShape(Rectangle())
-        .allowsHitTesting(!model.isReadmeDemo)
-        .onHover(perform: model.hoverChanged)
+        .frame(width: shellSize.width, height: shellSize.height, alignment: .top)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.wingSpring, value: model.collapsedActivity)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.presentedTab)
+        .animation(reducedMotion ? IslandDesignTokens.reduceMotionAnimation : model.presentation.usesExpandedLayout ? IslandDesignTokens.shellExpandSpring : IslandDesignTokens.shellCollapseSpring, value: model.presentation)
+        .contentShape(IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: model.presentation.usesExpandedLayout ? 1 : 0))
+        .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.interactionPreview, model.interactionPreview)
+        .environment(\.keyboardNavigation, model.keyboardNavigation)
+        .environment(\.islandReduceMotion, reducedMotion)
+        .onChange(of: model.presentation) { _, _ in TransitionRenderBudget.begin() }
+        .onChange(of: model.activeTab) { _, _ in TransitionRenderBudget.begin() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
@@ -183,7 +205,14 @@ struct IslandRootView: View {
         .modifier(IslandNativeInteractions(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
+        .focusEffectDisabled()
+        // Keep SwiftUI glass controls in the same active, non-key appearance.
+        .environment(\.controlActiveState, .active)
         .environment(\.colorScheme, .dark)
+    }
+
+    private var reducedMotion: Bool {
+        model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
     private struct IslandNativeInteractions: ViewModifier {
@@ -191,11 +220,10 @@ struct IslandRootView: View {
         let model: AppState
 
         func body(content: Content) -> some View {
-            if auditImageRendering || model.isReadmeDemo {
+            if auditImageRendering || (model.isReadmeDemo && !model.isQAScene) {
                 content
             } else {
                 content
-                    .onDisappear { model.resetTransientInteractions() }
                     .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
                     .contextMenu {
                         Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
@@ -407,42 +435,72 @@ nonisolated struct IslandShape: InsettableShape {
     }
 }
 
-struct ExpandedIslandView: View {
+struct ExpandedIslandView: View, Equatable {
     let model: AppState
-    let contentRevealProgress: CGFloat
 
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model }
+
+    @Environment(\.islandReduceMotion) private var reduceMotion
     var body: some View {
+        let _ = reportBodyChanges()
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
-
-            ZStack(alignment: .top) {
-                switch model.activeTab {
-                case .home:
-                    HomeTabCardView(model: model)
-                        .frame(height: NotchGeometry.contentHeight(for: .home), alignment: .top)
-                        .transition(IslandDesignTokens.contentTransition)
-                case .media:
-                    MediaView(
-                        model: model,
-                        contentRevealProgress: contentRevealProgress
-                    )
-                    .frame(height: NotchGeometry.contentHeight(for: .media), alignment: .top)
-                    .transition(IslandDesignTokens.contentTransition)
-                case .shelf:
-                    ShelfTabView(
-                        model: model,
-                        shelf: model.shelf,
-                        clipboard: model.clipboard,
-                        settings: model.settings,
-                        onDropURLs: model.handleDroppedURLs
-                    )
-                    .frame(height: NotchGeometry.contentHeight(for: .shelf), alignment: .top)
-                    .transition(IslandDesignTokens.contentTransition)
-                }
+            PreparedIslandContent(selection: model.activeTab,
+                animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring,
+                rise: reduceMotion ? 0 : IslandDesignTokens.contentRise,
+                interactive: model.presentation.usesExpandedLayout,
+                animate: model.presentation.usesExpandedLayout,
+                didStart: { model.contentPrepared(for: $0) }) { tab in
+                StableTabContent(model: model, tab: tab)
+                    .equatable()
+                    .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
             }
             .frame(maxWidth: .infinity, alignment: .top)
+            .frame(height: NotchGeometry.contentHeight(for: model.presentedTab), alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .top)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.presentedTab)
+        .onAppear {
+            model.contentPreparationAvailable = true
+        }
+    }
+    private func reportBodyChanges() {
+        if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }
+    }
+
+}
+
+private struct StableTabContent: View, Equatable {
+    let model: AppState
+    let tab: IslandExpandedTab
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model && lhs.tab == rhs.tab }
+    var body: some View {
+        let _ = reportChanges()
+        content
+    }
+    private func reportChanges() {
+        if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }
+    }
+    @ViewBuilder private var content: some View {
+        switch tab {
+        case .home: HomeTabCardView(model: model)
+        case .media: MediaView(model: model)
+        case .shelf: ShelfTabView(model: model, shelf: model.shelf, clipboard: model.clipboard,
+            settings: model.settings, onDropURLs: model.handleDroppedURLs)
+        }
+    }
+}
+
+private struct IslandReduceMotionKey: EnvironmentKey { static let defaultValue = false }
+private struct IslandTabActiveKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    var islandReduceMotion: Bool {
+        get { self[IslandReduceMotionKey.self] }
+        set { self[IslandReduceMotionKey.self] = newValue }
+    }
+    var islandTabActive: Bool {
+        get { self[IslandTabActiveKey.self] }
+        set { self[IslandTabActiveKey.self] = newValue }
     }
 }
 

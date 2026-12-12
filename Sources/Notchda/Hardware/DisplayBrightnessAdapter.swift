@@ -58,63 +58,41 @@ nonisolated final class DisplayBrightnessAdapter {
     }
 
     func queryState(for screen: NSScreen?) -> DisplayBrightnessState {
-        let resolvedScreen = screen ?? NSScreen.main ?? NSScreen.screens.first
-        guard let targetScreen = resolvedScreen,
-              let screenNumber = targetScreen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
-            return DisplayBrightnessState(
-                displayID: CGMainDisplayID(),
-                displayName: "디스플레이 없음",
-                kind: .unavailable,
-                brightness: 0.5,
-                isSupported: false,
-                statusNote: "연결된 화면을 찾을 수 없음"
-            )
+        queryState(targets: Self.targets(for: screen))
+    }
+
+    static func targets(for screen: NSScreen?) -> [(id: CGDirectDisplayID, name: String)] {
+        let screens = [screen ?? NSScreen.main ?? NSScreen.screens.first].compactMap { $0 } + NSScreen.screens
+        return screens.compactMap { screen in
+            guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+            return (number.uint32Value, screen.localizedName)
         }
+    }
 
-        let displayID = CGDirectDisplayID(screenNumber.uint32Value)
-        let isBuiltIn = CGDisplayIsBuiltin(displayID) != 0
-        let name = targetScreen.localizedName
-
-        if let value = readBrightness(displayID: displayID) {
-            registerIfNeeded(displayID: displayID)
-            return DisplayBrightnessState(
-                displayID: displayID,
-                displayName: name,
-                kind: isBuiltIn ? .builtIn : .externalControllable,
-                brightness: min(1, max(0, value)),
-                isSupported: true,
-                statusNote: isBuiltIn ? "내장 디스플레이" : "외장 디스플레이"
-            )
+    func queryState(targets: [(id: CGDirectDisplayID, name: String)]) -> DisplayBrightnessState {
+        guard let target = targets.first else {
+            return DisplayBrightnessState(displayID: CGMainDisplayID(), displayName: "디스플레이 없음", kind: .unavailable,
+                brightness: 0.5, isSupported: false, statusNote: "연결된 화면을 찾을 수 없음")
         }
-
-        // If target screen is an unsupported external monitor, check whether a built-in display exists as a fallback
-        if !isBuiltIn {
-            for candidate in NSScreen.screens {
-                if let num = candidate.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber {
-                    let candidateID = CGDirectDisplayID(num.uint32Value)
-                    if CGDisplayIsBuiltin(candidateID) != 0, let value = readBrightness(displayID: candidateID) {
-                        registerIfNeeded(displayID: candidateID)
-                        return DisplayBrightnessState(
-                            displayID: candidateID,
-                            displayName: candidate.localizedName,
-                            kind: .builtIn,
-                            brightness: min(1, max(0, value)),
-                            isSupported: true,
-                            statusNote: "내장 화면 제어 (\(name) 미지원)"
-                        )
-                    }
+        let builtIn = CGDisplayIsBuiltin(target.id) != 0
+        if let value = readBrightness(displayID: target.id) {
+            registerIfNeeded(displayID: target.id)
+            return DisplayBrightnessState(displayID: target.id, displayName: target.name,
+                kind: builtIn ? .builtIn : .externalControllable, brightness: min(1, max(0, value)),
+                isSupported: true, statusNote: builtIn ? "내장 디스플레이" : "외장 디스플레이")
+        }
+        if !builtIn {
+            for candidate in targets.dropFirst() where CGDisplayIsBuiltin(candidate.id) != 0 {
+                if let value = readBrightness(displayID: candidate.id) {
+                    registerIfNeeded(displayID: candidate.id)
+                    return DisplayBrightnessState(displayID: candidate.id, displayName: candidate.name, kind: .builtIn,
+                        brightness: min(1, max(0, value)), isSupported: true, statusNote: "내장 화면 제어 (\(target.name) 미지원)")
                 }
             }
         }
-
-        return DisplayBrightnessState(
-            displayID: displayID,
-            displayName: name,
-            kind: isBuiltIn ? .unavailable : .externalUnsupported,
-            brightness: 0.5,
-            isSupported: false,
-            statusNote: isBuiltIn ? "밝기 제어 불가" : "외장 모니터 밝기 제어 미지원"
-        )
+        return DisplayBrightnessState(displayID: target.id, displayName: target.name,
+            kind: builtIn ? .unavailable : .externalUnsupported, brightness: 0.5, isSupported: false,
+            statusNote: builtIn ? "밝기 제어 불가" : "외장 모니터 밝기 제어 미지원")
     }
 
     func readBrightness(displayID: CGDirectDisplayID) -> Float? {

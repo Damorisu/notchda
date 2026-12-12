@@ -64,7 +64,8 @@ import Testing
         #expect(AppSettings(defaults: defaults).visualizationStyle == .dotMatrix)
         settings.visualizationStyle = settings.visualizationStyle.next
         #expect(settings.visualizationStyle == .jellyWave)
-        #expect(settings.visualizationStyle.next == .mirrorPeak)
+        #expect(settings.visualizationStyle.next == .waveLine)
+        #expect(settings.visualizationStyle.next.next == .mirrorPeak)
     }
     @Test func silenceFallsBackAndSoundResetsTheDeadline() {
         var fallback = AudioSilenceFallback()
@@ -171,13 +172,16 @@ import Testing
         #expect(!AudioProcessTarget.matches("com.google.ChromeOther", source: "com.google.Chrome"))
         #expect(!AudioProcessTarget.matches("com.apple.Music", source: ""))
     }
-    @Test func diagnosticsCannotCreateTapsOrReadKeychain() throws {
+    @Test func diagnosticsCannotCreateTapsOrReadKeychain() async throws {
         try #require(DiagnosticIsolation.isActive)
         #expect(throws: (any Error).self) { try ClipboardEncryptedStore.defaultKeychainSymmetricKey() }
         if #available(macOS 14.2, *) {
             let tap = ProcessAudioCapture()
-            #expect(!tap.start(bundleID: "com.apple.Music"))
-            tap.stop()
+            let started = await withCheckedContinuation { continuation in
+                tap.startAsync(bundleID: "com.apple.Music") { continuation.resume(returning: $0) }
+            }
+            #expect(!started)
+            tap.stopAsync()
         }
     }
     @Test func demoCyclesEachStyleOnBothSurfacesUsingMocks() {

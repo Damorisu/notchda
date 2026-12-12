@@ -6,7 +6,7 @@ nonisolated enum ReadmeDemoScene: String, CaseIterable {
 
     var duration: TimeInterval {
         switch self {
-        case .viz: 12
+        case .viz: Double(AudioVisualizationStyle.allCases.count) * 4
         case .media: 10
         case .volume: 8
         case .tabs: 7
@@ -70,7 +70,7 @@ enum ReadmeDemo {
         return seen.contains("--readme-demo")
     }
 
-    static func makeModel(scene: ReadmeDemoScene = .media) -> AppState {
+    static func makeModel(scene: ReadmeDemoScene = .media, qa: Bool = false) -> AppState {
         let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.reduceMotion = false
@@ -79,6 +79,9 @@ enum ReadmeDemo {
         let hardwareBackend = VisualAuditHardwareBackend()
         hardwareBackend.audio.deviceName = "Test Speakers"
         hardwareBackend.audio.transportKind = .builtIn
+        if qa {
+            hardwareBackend.devices += (4...18).map { AudioOutputDevice(id: UInt32($0), name: "Test Output \($0)", kind: .headphones) }
+        }
         let hardware = HardwareControlService(backend: hardwareBackend, observeSystemNotifications: false)
         let clipboard = ClipboardService(settings: settings, pasteboard: NSPasteboard(name: .init("notchda.readme-demo")), observeSystemEvents: false, inMemoryOnly: true)
         let model = AppState(
