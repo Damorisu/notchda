@@ -239,12 +239,13 @@ final class NotchPanel: NSPanel {
 
     func endInputSession() {
         inputFocus = .none
+        model?.keyboardNavigation = false
         keyInputAllowed = false
         makeFirstResponder(nil)
         if isKeyWindow { resignKey() }
     }
     weak var model: AppState?
-    override var canBecomeKey: Bool { keyInputAllowed && model?.presentation == .expanded }
+    override var canBecomeKey: Bool { (keyInputAllowed || inputFocus != .none) && model?.presentation == .expanded }
     override var canBecomeMain: Bool { false }
 
     override func sendEvent(_ event: NSEvent) {
@@ -260,6 +261,14 @@ final class NotchPanel: NSPanel {
             }
         }
         super.sendEvent(event)
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let accepted = super.makeFirstResponder(responder)
+        if accepted, responder is NSTextView {
+            inputFocus = model?.timer.isEditingTimeText == true ? .timer : .search
+        }
+        return accepted
     }
 
     override func becomeKey() {
@@ -521,7 +530,9 @@ final class NotchPanelController: NSObject {
                 return nil
             }
             if self.model.timer.isEditingTimeText && (event.keyCode == 36 || event.keyCode == 76) {
-                _ = self.model.timer.commitTimeTextEditing(startImmediately: false)
+                if self.model.timer.commitTimeTextEditing(startImmediately: false) {
+                    self.panel.endInputSession()
+                }
                 return nil
             }
             if self.model.activeTab == .shelf && self.model.shelfSubMode == .clipboard {

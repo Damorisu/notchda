@@ -38,3 +38,23 @@ import Testing
     #expect(panel.inputFocus == .none)
     #expect(!panel.keyInputAllowed)
 }
+
+@Test func textSessionKeepsKeyEligibilityAcrossTransientPolicyUpdates() {
+    _ = NSApplication.shared
+    let model = ReadmeDemo.makeModel(scene: .controls)
+    let panel = NotchPanel(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+    panel.model = model
+    model.presentation = .expanded
+    for focus: PanelInputFocus in [.search, .timer] {
+        panel.inputFocus = focus
+        panel.keyInputAllowed = false
+        #expect(panel.canBecomeKey)
+        model.keyboardNavigation = true
+        panel.endInputSession()
+        #expect(!panel.canBecomeKey)
+        #expect(!model.keyboardNavigation)
+    }
+    panel.inputFocus = .search
+    model.presentation = .collapsed
+    #expect(!panel.canBecomeKey)
+}
