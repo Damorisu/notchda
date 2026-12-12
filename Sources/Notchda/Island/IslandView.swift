@@ -76,6 +76,7 @@ extension View {
 
 struct IslandRootView: View {
     let model: AppState
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         GeometryReader { proxy in
@@ -93,7 +94,7 @@ struct IslandRootView: View {
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
                 // surface never adopts a future intrinsic width or height.
-                Color.black
+                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion)
 
                 if model.activeTab == .media && expansion > 0.001 {
                     MediaAmbientBackground(
@@ -103,6 +104,12 @@ struct IslandRootView: View {
                         visible: model.presentation.usesExpandedLayout,
                         headerHeight: model.geometry.headerHeight
                     )
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: model.geometry.headerHeight)
+                            LinearGradient(colors: [.black, .black.opacity(0.55), .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+                        }
+                    }
                     .opacity(contentProgress)
                 }
 
@@ -135,8 +142,8 @@ struct IslandRootView: View {
                     expansion: expansion
                 )
                 .stroke(
-                    Color.white.opacity(0.02 + 0.035 * expansion),
-                    lineWidth: 0.65
+                    LinearGradient(colors: [.clear, .white.opacity((contrast == .increased ? 0.30 : 0.12) * expansion)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: contrast == .increased ? 1 : 0.5
                 )
                 .allowsHitTesting(false)
             }

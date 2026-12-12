@@ -7,7 +7,7 @@ Notchda should read as part of the hardware: a pure black shape that grows out o
 - **One surface, one job.** Each tab shows the controls for its job and nothing that repeats another tab.
 - **Use the ears.** The strips left and right of the camera are the header. Nothing is stacked under the notch to hold tabs.
 - **Context first.** The island opens on what is happening: a dragged file opens the shelf, playback opens media, otherwise home.
-- **Black, not glass.** `#000000` on the header and shell outside the media body. Media alone may carry a subtle artwork-derived Oklab gradient inside the body, with white text contrast above 4.5:1. Artwork retains its image treatment; media transitions may briefly blur artwork and text.
+- **Black notch, fading glass body.** `#000000` on the collapsed shell and header ears. Expanded bodies use a uniform behind-window backdrop clipped to the animated island outline, with a black ease-out scrim at 100%, 75%, 55%, 35%, 22% from the header edge to the bottom. A 0.5 pt edge highlight fades from zero to 12%. Media alone may carry a subtle artwork-derived Oklab gradient inside the body, with white text contrast above 4.5:1. Artwork retains its image treatment; media transitions may briefly blur artwork and text.
 - **Color means state.** The track accent appears only on the scrubber and the waveform. Controls and text otherwise use white at fixed opacities, except calendar event/date colors, timer state colors and hardware error indicators. Artwork, source icons and collapsed artwork presentation retain their colors.
 
 ## Tokens
@@ -76,3 +76,13 @@ Heights are the body below the ears.
 - Alcove: swipe between surfaces, transient HUD for volume and brightness.
 - boring.notch and Atoll: header in the notch ears; ongoing activities shown in the ears of other surfaces.
 - NotchDrop and Droppy: drag-first entry and one shelf for files and clipboard.
+
+## Liquid Glass
+
+The body uses `NSGlassEffectView` on macOS 26 and `NSVisualEffectView` with `.hudWindow`, `.behindWindow`, `.active` on macOS 14–15. `--glass-backdrop visual|glass` selects the backend for inactive-panel comparison; the default is `glass`, with an automatic older-system fallback. The panel remains clear, nonopaque and without a native shadow. One animated shell clip owns the silhouette throughout expansion.
+
+Reduce Transparency replaces the body with opaque black and restores existing control fills. Increase Contrast strengthens the scrim and edge. The regular glass backdrop has a dark tint to support white text; the 22% bottom overlay alone cannot guarantee 4.5:1 over arbitrary bright windows. Validate contrast over bright and dark real windows as well as the offscreen audit, which cannot sample behind-window glass.
+
+Artwork colors keep their existing interpolation and fade downward above the backdrop. Glass belongs only to controls: media transport and output buttons, home slider bases, timer and quick actions, clipboard search and copy/paste, and the header selection. Calendar cards remain opaque dark; artwork, lists and previews never receive glass effects. Adjacent controls share a container, with no nested control glass. macOS 14–15 retain their existing control fills.
+
+References: [AppKit glass](https://developer.apple.com/documentation/appkit/nsglasseffectview), [custom control glass](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views).
