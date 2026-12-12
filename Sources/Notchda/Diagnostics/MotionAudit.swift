@@ -15,6 +15,7 @@ final class MotionAudit: NSObject {
     private var totalLate = 0
     private var totalLong = 0
     private var maximum = 0.0
+    private var prepareMaximum = 0.0
 
     private var busyObservers: [CFRunLoopObserver] = []
     private var mainBusyStart = 0.0
@@ -23,7 +24,7 @@ final class MotionAudit: NSObject {
     private var mainBusyMax = 0.0
 
     // Measure awake main-run-loop wall time, including layout and CA observers.
-    // The first partial cycle starts immediately before the transition action;
+    // The first partial cycle starts at the actual animation boundary;
     // subsequent cycles span afterWaiting (first) through beforeWaiting (last).
     // This excludes sleeping and GPU execution, but includes synchronous waits.
     private func startBusyMeasurement() {
@@ -67,11 +68,32 @@ final class MotionAudit: NSObject {
         first = 0
         link = screen.displayLink(target: self, selector: #selector(frame(_:)))
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: Float(1 / nominal), maximum: Float(1 / nominal), preferred: Float(1 / nominal))
-        start = CACurrentMediaTime()
-        previous = start
-        link?.add(to: .main, forMode: .common)
-        startBusyMeasurement()
+        start = 0
+        let requested = CACurrentMediaTime()
+        var prepare = 0.0
+        PreparedMotionSignal.animationWillStart = { [weak self] in
+            guard let self, self.start == 0 else { return }
+            PreparedMotionSignal.animationWillStart = nil
+            self.start = CACurrentMediaTime()
+            prepare = self.start - requested
+            self.previous = self.start
+            self.link?.add(to: .main, forMode: .common)
+            self.startBusyMeasurement()
+        }
         action()
+        let deadline = requested + 2
+        while start == 0, CACurrentMediaTime() < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        guard start > 0 else {
+            PreparedMotionSignal.animationWillStart = nil
+            link?.invalidate()
+            link = nil
+            print("MOTION \(name) ERROR animation-start boundary missing")
+            fflush(stdout)
+            return
+        }
+        prepareMaximum = max(prepareMaximum, prepare * 1000)
         // Fixed maximum window includes the full spring tail, identically for every run.
         try? await Task.sleep(for: .milliseconds(800))
         stopBusyMeasurement()
@@ -82,7 +104,7 @@ final class MotionAudit: NSObject {
         let maxMS = (intervals.max() ?? 0) * 1000
         totalFrames += intervals.count; totalLate += late; totalLong += long
         maximum = max(maximum, maxMS)
-        print(String(format: "MOTION %@ frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms mainBusyMax=%.2fms mainBusySum=%.2fms mainBusyCycles=%d", name, intervals.count, late, long, maxMS, first * 1000, mainBusyMax * 1000, mainBusyTotal * 1000, mainBusyCycles))
+        print(String(format: "MOTION %@ prepare=%.2fms frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms mainBusyMax=%.2fms mainBusySum=%.2fms mainBusyCycles=%d", name, prepare * 1000, intervals.count, late, long, maxMS, first * 1000, mainBusyMax * 1000, mainBusyTotal * 1000, mainBusyCycles))
         fflush(stdout)
         try? await Task.sleep(for: .milliseconds(150))
     }
@@ -125,7 +147,7 @@ final class MotionAudit: NSObject {
                 await audit.measure("r\(round)-collapse") { model.collapse() }
                 model.activeTab = .home
             }
-            print(String(format: "MOTION summary frames=%d late=%d long=%d max=%.2fms", audit.totalFrames, audit.totalLate, audit.totalLong, audit.maximum))
+            print(String(format: "MOTION summary frames=%d late=%d long=%d max=%.2fms prepareMax=%.2fms", audit.totalFrames, audit.totalLate, audit.totalLong, audit.maximum, audit.prepareMaximum))
             fflush(stdout)
             NSApp.terminate(nil)
         }
