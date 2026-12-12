@@ -277,6 +277,24 @@ enum VisualAudit {
             }
         }
 
+        canvasContainer.brightBackground = true
+        model.setAnimationPreviewExpanded(true)
+        model.activeTab = .home
+        for palette in HomePalette.allCases {
+            model.auditHomePalette = palette
+            renderCurrentState(fileName: "background_home_\(palette.rawValue)_bright.png", settleSeconds: 1.3)
+        }
+        model.auditHomePalette = nil
+        model.activeTab = .shelf
+        model.shelfSubMode = .files
+        renderCurrentState(fileName: "background_files_bright.png", settleSeconds: 0.4)
+        model.auditDropTargeted = true
+        renderCurrentState(fileName: "background_drop_bright.png", settleSeconds: 0.4)
+        model.auditDropTargeted = false
+        model.shelfSubMode = .clipboard
+        renderCurrentState(fileName: "background_clipboard_bright.png", settleSeconds: 0.4)
+        canvasContainer.brightBackground = false
+
         // 1. Expanded Home: calendar/timer beside filled Control Center surfaces.
         model.setAnimationPreviewExpanded(true)
         model.activeTab = .home
@@ -438,7 +456,7 @@ enum VisualAudit {
         // Render the actual README event states with isolated demo fixtures.
         canvasContainer.showsMenuBar = false
         hostWindow.setContentSize(NSSize(width: 800, height: 360))
-        for scene in [ReadmeDemoScene.volume, .tabs, .shelf, .viz, .devices] {
+        for scene in [ReadmeDemoScene.volume, .tabs, .controls, .calendar, .shelf, .viz, .devices] {
             model = ReadmeDemo.makeModel(scene: scene)
             model.geometry = geometry
             for (index, event) in ReadmeDemo.timeline(scene: scene).enumerated() {
@@ -723,6 +741,7 @@ private final class AuditCanvasContainerView: NSView {
     }
 
     var showsMenuBar = true
+    var brightBackground = false
 
     override var isFlipped: Bool { true }
 
@@ -760,7 +779,7 @@ private final class AuditCanvasContainerView: NSView {
         let menuHeight = geometry.hasPhysicalNotch ? geometry.physicalNotchHeight : 24
         let content = ZStack(alignment: .topLeading) {
             LinearGradient(
-                colors: [Color(red: 0.11, green: 0.13, blue: 0.18), Color(red: 0.06, green: 0.07, blue: 0.10)],
+                colors: brightBackground ? [.white, .white] : [Color(red: 0.11, green: 0.13, blue: 0.18), Color(red: 0.06, green: 0.07, blue: 0.10)],
                 startPoint: .top, endPoint: .bottom
             )
             if showsMenuBar {

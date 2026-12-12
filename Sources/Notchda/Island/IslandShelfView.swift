@@ -54,12 +54,25 @@ struct ShelfTabView: View {
                                    targeted: isDropTargeted || model.auditDropTargeted,
                                    reduceMotion: settings.reduceMotion)
         }
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
-            if model.shelfSubMode != .files {
-                model.shelfSubMode = .files
+        .modifier(ShelfDropInteraction(targeted: $isDropTargeted, model: model, receive: extractURLs))
+    }
+
+    private struct ShelfDropInteraction: ViewModifier {
+        @Environment(\.auditImageRendering) private var auditImageRendering
+        @Binding var targeted: Bool
+        let model: AppState
+        let receive: ([NSItemProvider]) -> Void
+
+        func body(content: Content) -> some View {
+            if auditImageRendering || model.isReadmeDemo {
+                content
+            } else {
+                content.onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
+                    model.shelfSubMode = .files
+                    receive(providers)
+                    return true
+                }
             }
-            extractURLs(from: providers)
-            return true
         }
     }
 
@@ -177,6 +190,7 @@ struct ShelfTabView: View {
 }
 
 struct ClipboardShelfView: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     let model: AppState
     @Bindable var clipboard: ClipboardService
     let settings: AppSettings
@@ -221,11 +235,18 @@ struct ClipboardShelfView: View {
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
                 .foregroundStyle(IslandDesignTokens.tertiaryText)
 
-            TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
-                .foregroundStyle(IslandDesignTokens.tertiaryText))
-                .textFieldStyle(.plain)
-                .font(.system(size: IslandDesignTokens.bodySize))
-                .foregroundStyle(IslandDesignTokens.primaryText)
+            if auditImageRendering {
+                Text(clipboard.searchQuery.isEmpty ? (isPaused ? "기록 일시정지됨" : "검색") : clipboard.searchQuery)
+                    .font(.system(size: IslandDesignTokens.bodySize))
+                    .foregroundStyle(IslandDesignTokens.tertiaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
+                    .foregroundStyle(IslandDesignTokens.tertiaryText))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: IslandDesignTokens.bodySize))
+                    .foregroundStyle(IslandDesignTokens.primaryText)
+            }
 
             if !clipboard.searchQuery.isEmpty {
                 capsuleIcon("xmark.circle.fill", help: "검색어 지우기") {

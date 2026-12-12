@@ -195,6 +195,7 @@ struct IslandRootView: View {
                 content
             } else {
                 content
+                    .onDisappear { model.resetTransientInteractions() }
                     .onDrop(of: [.fileURL], delegate: IslandDropDelegate(model: model))
                     .contextMenu {
                         Button(model.presentation == .expanded ? "아일랜드 닫기" : "아일랜드 열기") {
@@ -465,19 +466,19 @@ struct PointingHandCursorModifier: ViewModifier {
     @State private var isPushed = false
 
     func body(content: Content) -> some View {
-        if #available(macOS 15, *), cursor == .pointingHand {
-            content.pointerStyle(.link)
+        if #available(macOS 15, *) {
+            content.pointerStyle(cursor == .pointingHand ? .link : .grabIdle)
         } else {
-        content
-            .onHover { hovering in
-                if hovering, !isPushed {
-                    cursor.push()
-                    isPushed = true
-                } else if !hovering {
-                    popIfNeeded()
+            content
+                .onHover { hovering in
+                    if hovering, !isPushed {
+                        cursor.push()
+                        isPushed = true
+                    } else if !hovering {
+                        popIfNeeded()
+                    }
                 }
-            }
-            .onDisappear(perform: popIfNeeded)
+                .onDisappear(perform: popIfNeeded)
         }
     }
 

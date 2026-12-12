@@ -13,6 +13,7 @@ enum PerformanceAudit {
                 await measure(model: model, expanded: false)
                 await measure(model: model, expanded: true)
             }
+            await measureHome(model: model)
             NSApp.terminate(nil)
         }
     }
@@ -46,6 +47,21 @@ enum PerformanceAudit {
             }
             NSApp.windows.forEach { if let view = $0.contentView { report(view) } }
         }
+        fflush(stdout)
+    }
+
+    private static func measureHome(model: AppState) async {
+        model.activeTab = .home
+        model.setAnimationPreviewExpanded(true)
+        try? await Task.sleep(for: .seconds(3))
+        let start = cpuSeconds()
+        let startedAt = CACurrentMediaTime()
+        let frames = frameCount()
+        try? await Task.sleep(for: .seconds(8))
+        let wall = CACurrentMediaTime() - startedAt
+        let cpu = max(0, cpuSeconds() - start) / max(wall, 0.001) * 100
+        let valid = model.presentation.usesExpandedLayout && model.activeTab == .home && frameCount() == frames
+        print(String(format: "PERFORMANCE state=expanded-home valid=%@ cpu=%.2f%% seconds=%.2f renderedFrames=%d", valid.description, cpu, wall, frameCount() - frames))
         fflush(stdout)
     }
 
