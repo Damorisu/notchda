@@ -734,6 +734,7 @@ final class NotchShaderHostNSView: NSView {
     // captured by NSView.cacheDisplay. The live app always uses GPU presentation.
     private let rendersSnapshot = CommandLine.arguments.contains("--visual-audit")
 
+    private var renderedLogicalSize: CGSize = .zero
     private var currentNotchHeight: CGFloat = 32
     private var isPlaying: Bool = false
     private var isVisible: Bool = false
@@ -801,7 +802,17 @@ final class NotchShaderHostNSView: NSView {
         let changed = frame.size != newSize
         super.setFrameSize(newSize)
         if changed && isVisible && newSize.width > 10 && newSize.height > 10 {
-            needsDisplay = true
+            // A prepared, paused background may have rendered at collapsed bounds.
+            // Refresh at the final bounds even when phase/palette ticks are idle.
+            // Reuse the throttled loop so shell layout never renders synchronously.
+            startRenderLoopIfNeeded()
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        if rendersSnapshot, bounds.size != renderedLogicalSize {
+            renderSingleFrame(isAnimatingPhase: false)
         }
     }
 
@@ -853,7 +864,7 @@ final class NotchShaderHostNSView: NSView {
         guard isVisible, !isSystemSleeping, !isHiddenOrHasHiddenAncestor,
               window?.isVisible == true, window?.occlusionState.contains(.visible) == true,
               layer is CAMetalLayer else { return false }
-        return shouldAnimatePhase || interpolator.isTransitioningPalette
+        return bounds.size != renderedLogicalSize || shouldAnimatePhase || interpolator.isTransitioningPalette
     }
 
     private func updateLoopStateAndRender() {
@@ -906,6 +917,7 @@ final class NotchShaderHostNSView: NSView {
         let targetSize = bounds.size.width > 10 && bounds.size.height > 10
             ? bounds.size
             : CGSize(width: 476, height: 220)
+        renderedLogicalSize = targetSize
         let state = interpolator.step(
             now: CACurrentMediaTime(),
             isAnimatingPhase: isAnimatingPhase && (rendersSnapshot || window?.occlusionState.contains(.visible) == true),
