@@ -58,13 +58,8 @@ struct IslandBodyBackdrop: View {
                         .resizable().interpolation(.high)
                 }
                 .opacity(continuous ? 1 : 0)
-                LinearGradient(stops: [
-                    .init(color: .black, location: 0),
-                    .init(color: .black.opacity(0.68), location: 0.22),
-                    .init(color: .black.opacity(contrast == .increased ? 0.62 : 0.42), location: 0.52),
-                    .init(color: .black.opacity(contrast == .increased ? 0.54 : 0.24), location: 0.80),
-                    .init(color: .black.opacity(contrast == .increased ? 0.48 : 0.14), location: 1)
-                ], startPoint: .top, endPoint: .bottom)
+                Image(decorative: contrast == .increased ? VerticalGradientTexture.mediaHigh : VerticalGradientTexture.media, scale: 1)
+                    .resizable().interpolation(.high)
                 .frame(height: max(0, proxy.size.height - headerHeight))
                 .offset(y: headerHeight)
                 .opacity(continuous ? 0 : expansion)
@@ -321,5 +316,33 @@ nonisolated struct GlassBackdropOptions {
         if let name = value("--glass-material"), let material = materials[name] { options.material = material }
         if let text = value("--glass-tint"), let tint = Double(text), tint.isFinite, (0...1).contains(tint) { options.tint = tint }
         return options
+    }
+}
+
+/// Immutable premultiplied textures stretch in the compositor as the shell resizes.
+nonisolated enum VerticalGradientTexture {
+    static let media = image(white: 0, stops: [(0, 1), (0.22, 0.68), (0.52, 0.42), (0.80, 0.24), (1, 0.14)])
+    static let mediaHigh = image(white: 0, stops: [(0, 1), (0.22, 0.68), (0.52, 0.62), (0.80, 0.54), (1, 0.48)])
+    static let rim = image(white: 1, stops: [(0, 0), (1, 1)])
+    static let ambientMask = image(white: 0, stops: [(0, 1), (0.5, 0.55), (1, 0.22)])
+
+    private static func image(white: Double, stops: [(Double, Double)]) -> CGImage {
+        let height = 4096
+        let pixels: [UInt16] = (0..<height).flatMap { row in
+            let t = Double(row) / Double(height - 1)
+            let upper = stops.firstIndex { $0.0 >= t } ?? stops.count - 1
+            let lower = max(0, upper - 1)
+            let span = stops[upper].0 - stops[lower].0
+            let f = span > 0 ? (t - stops[lower].0) / span : 0
+            let alpha = stops[lower].1 + f * (stops[upper].1 - stops[lower].1)
+            let a = UInt16((alpha * 65535).rounded())
+            let c = UInt16((white * alpha * 65535).rounded())
+            return [c, c, c, a]
+        }
+        let data = pixels.withUnsafeBytes { Data($0) }
+        return CGImage(width: 1, height: height, bitsPerComponent: 16, bitsPerPixel: 64,
+            bytesPerRow: 8, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue).union(.byteOrder16Little),
+            provider: CGDataProvider(data: data as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
     }
 }

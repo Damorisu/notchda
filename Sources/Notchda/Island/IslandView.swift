@@ -134,7 +134,7 @@ struct IslandRootView: View {
                     .mask {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: model.geometry.headerHeight)
-                            LinearGradient(colors: [.black, .black.opacity(0.55), .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+                            Image(decorative: VerticalGradientTexture.ambientMask, scale: 1).resizable().interpolation(.high)
                         }
                     }
                     .opacity(contentProgress)
@@ -166,14 +166,13 @@ struct IslandRootView: View {
                     .accessibilityHidden(contentProgress < 0.92)
                 }
 
-                IslandShape(
-                    hasPhysicalNotch: model.geometry.hasPhysicalNotch,
-                    expansion: expansion
-                )
-                .stroke(
-                    LinearGradient(colors: [.clear, .white.opacity((contrast == .increased ? 0.30 : 0.12) * expansion)], startPoint: .top, endPoint: .bottom),
-                    lineWidth: contrast == .increased ? 1 : 0.5
-                )
+                Image(decorative: VerticalGradientTexture.rim, scale: 1)
+                    .resizable().interpolation(.high)
+                    .opacity((contrast == .increased ? 0.30 : 0.12) * expansion)
+                    .mask {
+                        IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: expansion)
+                            .stroke(.white, lineWidth: contrast == .increased ? 1 : 0.5)
+                    }
                 .allowsHitTesting(false)
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
