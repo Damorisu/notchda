@@ -828,6 +828,7 @@ struct MediaControlButton: View {
         .buttonStyle(IslandInteractionButtonStyle())
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.38)
+        .qaControl(symbol == "forward.fill" ? "media-next" : (symbol == "play.fill" || symbol == "pause.fill") ? "media-play" : label.hasPrefix("출력 장치:") ? "media-devices" : "media-previous")
         .accessibilityLabel(label)
     }
 }

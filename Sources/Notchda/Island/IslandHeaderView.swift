@@ -109,6 +109,7 @@ struct IslandTabCapsule: View {
                 }
                 .modifier(TabSelectionGlass(selected: isSelected, namespace: selection))
                 .buttonStyle(IslandInteractionButtonStyle())
+                .qaControl("tab-" + (tab == .home ? "home" : tab == .media ? "media" : "shelf"))
                 .help(tab.rawValue)
                 .accessibilityLabel(tab.rawValue)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])

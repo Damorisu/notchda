@@ -310,9 +310,11 @@ struct ClipboardShelfView: View {
                             onDelete: { clipboard.deleteItem(id: item.id) }
                         )
                         .id(item.id)
+                        .qaControl("clip-\(items.firstIndex(where: { $0.id == item.id }) ?? 0)")
                     }
                 }
             }
+            .qaControl("clip-list")
             .onChange(of: clipboard.selectedItemID) { _, id in
                 guard let id else { return }
                 scroller.scrollTo(id)
@@ -359,6 +361,7 @@ struct ClipboardShelfView: View {
 
     private func previewButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         IslandCapsuleButton(title: title, prominent: prominent, height: 24, action: action)
+            .qaControl(title == "복사" ? "clip-copy" : "clip-paste")
     }
 
     private var disabledState: some View {

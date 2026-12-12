@@ -12,7 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     override init() {
         let animationDemo = CommandLine.arguments.contains("--animation-demo")
-        if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+        if let options = QASceneOptions.parse(CommandLine.arguments) {
+            model = QAScene.makeModel(options)
+        } else if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             model = ReadmeDemo.makeModel(scene: scene)
         } else {
@@ -50,7 +52,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItemController = statusItemController
         panelController.show()
 
-        if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
+        if let options = QASceneOptions.parse(CommandLine.arguments) {
+            readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry, style: options.backdrop)
+            QAScene.run(options)
+        } else if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             if !CommandLine.arguments.contains("--no-backdrop") {
                 readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)

@@ -320,6 +320,10 @@ final class NowPlayingService {
 
     func nextTrack() {
         guard rawTrack != nil else { return }
+        if resources == nil, CommandLine.arguments.contains("--qa-scene") {
+            setAnimationPreviewTrack(1)
+            return
+        }
         presentationCoordinator.beginTransportTransition()
         transportRevision &+= 1
         send(.next)

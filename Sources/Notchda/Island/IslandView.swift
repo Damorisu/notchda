@@ -172,7 +172,7 @@ struct IslandRootView: View {
             .opacity(isHardwareOnly ? 0 : 1)
         }
         .contentShape(Rectangle())
-        .allowsHitTesting(!model.isReadmeDemo)
+        .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
         .onHover(perform: model.hoverChanged)
         .environment(\.interactionPreview, model.interactionPreview)
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }

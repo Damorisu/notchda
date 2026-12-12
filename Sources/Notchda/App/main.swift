@@ -1,6 +1,11 @@
 import AppKit
 import Darwin
 
+if CommandLine.arguments.contains("--qa-scene"), QASceneOptions.parse(CommandLine.arguments) == nil {
+    fputs("usage: Notchda --qa-scene <home|media|shelf-files|shelf-clips|devices> [--backdrop none|light|dark|art] [--duration seconds]\n", stderr)
+    Darwin.exit(2)
+}
+
 if CommandLine.arguments.contains("--readme-demo"),
    !ReadmeDemo.validArguments(CommandLine.arguments) {
     fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices|viz> [--glass-backdrop <glass|visual>] [--dry-timeline] [--no-backdrop]\n", stderr)
