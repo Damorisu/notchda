@@ -29,11 +29,11 @@ nonisolated struct VisualizationDynamics {
                 levels[i] += (value - levels[i]) * 0.78
                 levelVelocities[i] = 0
             } else {
-                levelVelocities[i] += dt * 5
+                levelVelocities[i] += dt * 12
                 levels[i] = max(value, levels[i] - levelVelocities[i] * dt)
             }
             if levels[i] >= peaks[i] {
-                peaks[i] = levels[i]; holds[i] = 0.16; velocities[i] = 0
+                peaks[i] = levels[i]; holds[i] = 0.25; velocities[i] = 0
             } else if holds[i] > 0 { holds[i] -= dt }
             else {
                 velocities[i] += dt * 2.8
@@ -53,10 +53,16 @@ nonisolated enum SyntheticBands {
         let offset = Double(seed % 997) / 997
         return (0..<6).map { index in
             let subdivisions = index < 2 ? 1.0 : index < 4 ? 2.0 : 4.0
-            let phase = (beat * subdivisions + offset * Double(index)).truncatingRemainder(dividingBy: 1)
-            let envelope = phase < 0.045 ? phase / 0.045 : exp(-(phase - 0.045) * (index < 2 ? 6 : 12))
-            let variation = 0.72 + 0.22 * sin(beat * 0.37 + Double(index) * 1.7 + offset * 6)
-            return min(1, 0.08 + envelope * variation)
+            let shifted = beat * subdivisions + (index == 0 ? 0 : Double(index) * 0.173 + offset * 0.3)
+            let phase = shifted - floor(shifted)
+            let envelope = phase < 0.035 ? phase / 0.035 : exp(-(phase - 0.035) * (index < 2 ? 9 : 14))
+            let strongBeat = Int(floor(beat)) % 2 == 0
+            let accent = strongBeat ? 1.0 : 0.76
+            let variation = index < 2
+                ? accent * (0.90 + 0.10 * sin(beat * 0.31 + Double(index)))
+                : 0.48 + 0.32 * (0.5 + 0.5 * sin(beat * 0.71 + Double(index) * 2.3 + offset * 6))
+            let floorLevel = 0.17 + 0.04 * sin(beat * 0.43 + Double(index) * 1.9)
+            return min(1, floorLevel + envelope * variation)
         }
     }
 }

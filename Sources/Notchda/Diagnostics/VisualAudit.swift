@@ -429,8 +429,8 @@ enum VisualAudit {
         // Render the actual README event states with isolated demo fixtures.
         canvasContainer.showsMenuBar = false
         hostWindow.setContentSize(NSSize(width: 800, height: 360))
-        for scene in [ReadmeDemoScene.volume, .tabs, .shelf] {
-            model = ReadmeDemo.makeModel()
+        for scene in [ReadmeDemoScene.volume, .tabs, .shelf, .viz] {
+            model = ReadmeDemo.makeModel(scene: scene)
             model.geometry = geometry
             for (index, event) in ReadmeDemo.timeline(scene: scene).enumerated() {
                 event.apply(model)
@@ -440,6 +440,28 @@ enum VisualAudit {
                     settleSeconds: 0.20
                 )
             }
+        }
+
+        // Render native graph layers directly: ImageRenderer cannot evaluate
+        // asynchronous NSViewRepresentable snapshots in a fresh display list.
+        for style in AudioVisualizationStyle.allCases {
+            let graph = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 56))
+            graph.configure(playing: true, visible: true, count: 14, color: .cyan, glow: 5,
+                            reduceMotion: true, style: style, seed: 17, palette: .fallback)
+            graph.layoutSubtreeIfNeeded()
+            if let context = CGContext(data: nil, width: 640, height: 224, bitsPerComponent: 8,
+                                       bytesPerRow: 2560, space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                context.scaleBy(x: 4, y: 4)
+                context.setFillColor(NSColor(srgbRed: 0.08, green: 0.13, blue: 0.24, alpha: 1).cgColor)
+                context.fill(graph.bounds)
+                graph.layer?.render(in: context)
+                if let image = context.makeImage(),
+                   let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                    try? data.write(to: outputURL.appendingPathComponent("graph_\(style.rawValue).png"))
+                }
+            }
+            graph.stop()
         }
 
         hostWindow.close()

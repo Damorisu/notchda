@@ -73,6 +73,30 @@ import Testing
         #expect(frames.flatMap { $0 }.allSatisfy { $0 >= 0 && $0 <= 1 })
         #expect((frames.map { $0[0] }.max()! - frames.map { $0[0] }.min()!) > 0.5)
     }
+    @Test func synthesisHasStrongDownbeatsAndIndependentBands() {
+        for seed: UInt64 in [0, 17, 997, SyntheticBands.seed("test track")] {
+            let secondsPerBeat = 60 / (96 + Double(seed % 33))
+            let kick = SyntheticBands.values(time: secondsPerBeat * 0.035, seed: seed)
+            let rest = SyntheticBands.values(time: secondsPerBeat * 0.85, seed: seed)
+            let weak = SyntheticBands.values(time: secondsPerBeat * 1.035, seed: seed)
+            #expect(kick[0] >= 0.85 && kick[0] <= 1)
+            #expect(rest[0] >= 0.15 && rest[0] <= 0.25)
+            #expect(kick[0] > weak[0])
+            #expect(kick.max()! - kick.min()! > 0.4)
+        }
+    }
+    @Test func peakHoldsForAQuarterSecondBeforeAccelerating() {
+        var dynamics = VisualizationDynamics()
+        dynamics.advance([1], dt: 0.01)
+        let peak = dynamics.peaks[0]
+        for _ in 0..<25 { dynamics.advance([0], dt: 0.01) }
+        #expect(dynamics.peaks[0] == peak)
+        dynamics.advance([0], dt: 0.01)
+        let firstDrop = peak - dynamics.peaks[0]
+        dynamics.advance([0], dt: 0.01)
+        #expect(firstDrop > 0)
+        #expect(dynamics.peaks[0] < peak - 2 * firstDrop)
+    }
     @Test func everyStyleRendersInsideItsTinySurface() {
         for style in AudioVisualizationStyle.allCases {
             let view = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 26, height: 16))

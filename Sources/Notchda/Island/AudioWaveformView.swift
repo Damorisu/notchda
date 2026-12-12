@@ -68,8 +68,8 @@ final class WaveformLayerView: NSView {
         wantsLayer = true
         gradient.mask = shape
         gradient.startPoint = CGPoint(x: 0, y: 0)
-        gradient.endPoint = CGPoint(x: 1, y: 1)
-        bassGlow.shadowRadius = 3
+        gradient.endPoint = CGPoint(x: 0, y: 1)
+        bassGlow.shadowRadius = 5
         bassGlow.shadowOpacity = 0.2
         bassGlow.shadowOffset = .zero
         layer?.addSublayer(bassGlow)
@@ -82,6 +82,9 @@ final class WaveformLayerView: NSView {
         edgeFade.startPoint = CGPoint(x: 0, y: 0.5)
         edgeFade.endPoint = CGPoint(x: 1, y: 0.5)
         layer?.mask = edgeFade
+        caps.shadowColor = NSColor.white.cgColor
+        caps.shadowRadius = 4
+        caps.shadowOffset = .zero
         caps.fillColor = NSColor.white.cgColor
         layer?.addSublayer(caps)
         let workspace = NSWorkspace.shared.notificationCenter
@@ -114,7 +117,7 @@ final class WaveformLayerView: NSView {
                    seed: UInt64 = 0, bundle: String = "", capture: Bool = false, palette: NotchOklabPalette? = nil) {
         if !hasConfigured || self.seed != seed {
             dynamics = VisualizationDynamics()
-            dynamics.advance(SyntheticBands.values(time: 0.27, seed: seed))
+            dynamics.advance(SyntheticBands.values(time: 0.02, seed: seed))
         }
         hasConfigured = true
         if self.seed != seed || self.bundle != bundle || wantsCapture != capture {
@@ -125,18 +128,36 @@ final class WaveformLayerView: NSView {
         self.playing = playing; self.visible = visible; reduced = reduceMotion
         self.style = style; self.seed = seed; self.bundle = bundle; wantsCapture = capture
         albumColors = palette.map { palette in
-            [palette.primary, palette.secondary, palette.tertiary].map { value in
-                let rgb = value.toLinearRGB()
+            [palette.primary, palette.secondary, palette.tertiary].enumerated().map { index, value in
+                let bright = value.withAdjustedPolar(
+                    minLuminance: 0.76 + Double(index) * 0.045,
+                    maxLuminance: 0.76 + Double(index) * 0.045,
+                    minChroma: 0.12, maxChroma: 0.20, chromaScale: 1.45,
+                    fallbackHueRadians: value.hueRadians)
+                let rgb = bright.toLinearRGB()
                 func encode(_ value: Double) -> Double {
                     value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055
                 }
                 return NSColor(srgbRed: encode(rgb.red), green: encode(rgb.green), blue: encode(rgb.blue), alpha: 1)
             }
         } ?? []
-        gradient.colors = albumColors.isEmpty ? [color.blended(withFraction: 0.38, of: .white)!.cgColor, color.cgColor,
-                           color.blended(withFraction: 0.22, of: .black)!.cgColor] : albumColors.map(\.cgColor)
-        bassGlow.fillColor = color.withAlphaComponent(0.12).cgColor
-        bassGlow.shadowColor = color.cgColor
+        if albumColors.isEmpty {
+            let rgb = color.usingColorSpace(.sRGB) ?? .white
+            let base = OklabColor.fromSRGB(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)
+            albumColors = [0.76, 0.805, 0.85].map { lightness in
+                let value = base.withAdjustedPolar(minLuminance: lightness, maxLuminance: lightness,
+                    minChroma: 0.12, maxChroma: 0.20, chromaScale: 1.45,
+                    fallbackHueRadians: base.hueRadians).toLinearRGB()
+                return NSColor(srgbRed: OklabColor.linearToSRGB(value.red),
+                               green: OklabColor.linearToSRGB(value.green),
+                               blue: OklabColor.linearToSRGB(value.blue), alpha: 1)
+            }
+        }
+        gradient.colors = [albumColors[0].cgColor, albumColors[1].cgColor,
+                           albumColors[2].blended(withFraction: 0.65, of: .white)!.cgColor]
+        gradient.locations = [0, 0.65, 1]
+        bassGlow.fillColor = albumColors[0].withAlphaComponent(0.22).cgColor
+        bassGlow.shadowColor = albumColors[0].cgColor
         updateMotion(); render()
     }
     func stop() {
@@ -200,14 +221,14 @@ final class WaveformLayerView: NSView {
         }
         switch style {
         case .mirrorPeak:
-            let baseline = large ? bounds.height * 0.30 : bounds.midY
+            let baseline = large ? bounds.height * 0.40 : bounds.midY
             for i in 0..<columns {
-                let amplitude = max(0.12, level(dynamics.levels, i)) * height * (large ? 0.67 : 0.5)
+                let amplitude = max(0.12, level(dynamics.levels, i)) * height * (large ? 0.43 : 0.5)
                 let x = CGFloat(i) * width + 0.6
                 let barWidth = max(1, width - (large ? 3 : 1.2))
-                path.addRoundedRect(in: CGRect(x: x, y: large ? baseline : baseline - amplitude, width: barWidth, height: large ? amplitude : amplitude * 2), cornerWidth: 1, cornerHeight: 1)
-                if large { reflected.addRect(CGRect(x: x, y: max(0, baseline - amplitude * 0.35), width: barWidth, height: amplitude * 0.35)) }
-                let peak = max(0.12, level(dynamics.peaks, i)) * height * (large ? 0.67 : 0.5)
+                path.addRoundedRect(in: CGRect(x: x, y: large ? baseline : baseline - amplitude, width: barWidth, height: large ? amplitude : amplitude * 2), cornerWidth: barWidth / 2, cornerHeight: barWidth / 2)
+                if large { reflected.addRoundedRect(in: CGRect(x: x, y: baseline - amplitude, width: barWidth, height: amplitude), cornerWidth: barWidth / 2, cornerHeight: barWidth / 2) }
+                let peak = max(0.12, level(dynamics.peaks, i)) * height * (large ? 0.43 : 0.5)
                 peakPath.addRect(CGRect(x: x, y: min(bounds.height - 1, baseline + peak), width: barWidth, height: 0.8))
                 if !large { peakPath.addRect(CGRect(x: x, y: baseline - peak, width: barWidth, height: 0.8)) }
             }
@@ -257,27 +278,28 @@ final class WaveformLayerView: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         edgeFade.frame = bounds
         gradient.frame = bounds; shape.frame = bounds; shape.path = path
-        gradient.opacity = style == .jellyWave ? 0.55 : 1
+        gradient.opacity = style == .jellyWave ? 0.86 : 1
         unlit.frame = bounds
         if style == .dotMatrix && rebuildGrid { unlit.path = offPath; gridSize = bounds.size }
         unlit.isHidden = style != .dotMatrix
-        unlit.fillColor = tint.withAlphaComponent(0.065).cgColor
+        unlit.fillColor = NSColor.white.withAlphaComponent(0.06).cgColor
         reflection.frame = bounds; reflection.path = reflected
-        reflection.fillColor = tint.withAlphaComponent(0.16).cgColor
+        reflection.fillColor = albumColors[0].withAlphaComponent(0.36).cgColor
         for (index, layer) in ribbons.enumerated() {
             layer.frame = bounds
             layer.path = style == .jellyWave ? ribbon(index + 1) : nil
             let ribbonColor = albumColors.isEmpty ? tint : albumColors[index + 1]
-            layer.fillColor = ribbonColor.withAlphaComponent(0.32).cgColor
+            layer.fillColor = ribbonColor.withAlphaComponent(0.68).cgColor
+            layer.strokeColor = ribbonColor.blended(withFraction: 0.6, of: .white)!.withAlphaComponent(0.9).cgColor
+            layer.lineWidth = 0.7
             layer.compositingFilter = "screenBlendMode"
         }
-        if bassGlow.frame != bounds {
-            bassGlow.frame = bounds
-            let halo = CGPath(ellipseIn: bounds.insetBy(dx: 4, dy: 4), transform: nil)
-            bassGlow.path = halo
-            bassGlow.shadowPath = halo
-        }
-        bassGlow.opacity = glow > 0 ? Float(0.08 + dynamics.levels[0] * 0.10) : 0
+        bassGlow.frame = bounds
+        bassGlow.path = path
+        bassGlow.shadowPath = path
+        bassGlow.opacity = glow > 0 ? Float(0.25 + dynamics.levels[0] * 0.65) : 0
+        caps.shadowPath = peakPath
+        caps.shadowOpacity = Float(0.3 + dynamics.levels[0] * 0.6)
         caps.frame = bounds; caps.path = peakPath
         CATransaction.commit()
     }
