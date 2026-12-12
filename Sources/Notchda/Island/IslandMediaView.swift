@@ -87,22 +87,22 @@ struct AlbumArtworkView: View {
         .overlay(alignment: .bottomTrailing) {
             if showsSourceIcon,
                let sourceIcon = MediaSourceIconResolver.icon(for: sourceTrack ?? track) {
-                let badgeSize: CGFloat = 18
-                let badgeShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+                let badgeSize: CGFloat = isExpanded ? 27 : 18
+                let badgeShape = RoundedRectangle(cornerRadius: isExpanded ? 7 : 5, style: .continuous)
 
                 Image(nsImage: sourceIcon)
                     .resizable()
                     .interpolation(.high)
                     .foregroundStyle(IslandDesignTokens.primaryText)
                     .aspectRatio(contentMode: .fill)
-                    .padding(1.5)
+                    .padding(isExpanded ? 2 : 1.5)
                     .frame(width: badgeSize, height: badgeSize)
                     .background(badgeShape.fill(Color.black))
                     .clipShape(badgeShape)
                     .overlay {
-                        badgeShape.strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth)
+                        badgeShape.strokeBorder(Color.white.opacity(0.28), lineWidth: isExpanded ? 1 : IslandDesignTokens.hairlineWidth)
                     }
-                    .offset(x: 4, y: 4)
+                    .offset(x: isExpanded ? 5 : 4, y: isExpanded ? 5 : 4)
                     .accessibilityHidden(true)
             }
         }
