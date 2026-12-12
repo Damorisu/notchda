@@ -4,6 +4,8 @@ import SwiftUI
 /// the left, the tab capsule (or the volume HUD) on the right. The cutout
 /// between them stays empty; `NotchGeometry.earRects` keeps both ears clear.
 struct IslandHeaderView: View {
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
 
     var body: some View {
@@ -37,7 +39,7 @@ struct IslandHeaderView: View {
             case .media:
                 if model.timer.isActive {
                     TimerEarStatus(timer: model.timer) {
-                        withAnimation(IslandDesignTokens.spring) { model.activeTab = .home }
+                        withAnimation(systemReduceMotion || reduceMotion ? nil : IslandDesignTokens.spring) { model.activeTab = .home }
                     }
                 }
             case .shelf:
@@ -59,7 +61,7 @@ struct IslandHeaderView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.16), value: showsHUD)
+        .animation(systemReduceMotion || reduceMotion ? nil : .easeOut(duration: 0.16), value: showsHUD)
     }
 }
 
@@ -85,6 +87,8 @@ private struct EarCapsuleBackground: ViewModifier {
 }
 
 struct IslandTabCapsule: View {
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
     @Namespace private var selection
 
@@ -94,7 +98,7 @@ struct IslandTabCapsule: View {
                 let isSelected = model.activeTab == tab
                 Button {
                     guard model.activeTab != tab else { return }
-                    withAnimation(IslandDesignTokens.spring) { model.activeTab = tab }
+                    withAnimation(systemReduceMotion || reduceMotion ? nil : IslandDesignTokens.spring) { model.activeTab = tab }
                 } label: {
                     Image(systemName: tab.symbolName)
                         .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
@@ -123,6 +127,8 @@ struct IslandTabCapsule: View {
 /// Speaker symbol and level bar shown in place of the tabs while a scroll
 /// changes the volume.
 struct VolumeEarHUD: View {
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceMotion) private var reduceMotion
     let state: HardwareSliderState
 
     var body: some View {
@@ -143,7 +149,7 @@ struct VolumeEarHUD: View {
                             .frame(width: proxy.size.width * level)
                     }
                 }
-                .animation(.easeOut(duration: 0.12), value: level)
+                .animation(systemReduceMotion || reduceMotion ? nil : .easeOut(duration: 0.12), value: level)
         }
         .padding(.horizontal, 9)
         .modifier(EarCapsuleBackground())
@@ -212,6 +218,8 @@ private struct TimerEarStatus: View {
 
 /// `파일 · 클립` text toggle with the active mode's count.
 private struct ShelfModeEarToggle: View {
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
 
     var body: some View {
@@ -219,7 +227,7 @@ private struct ShelfModeEarToggle: View {
             modeButton(.files)
             Text("·")
                 .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
-                .foregroundStyle(IslandDesignTokens.tertiaryText)
+                .foregroundStyle(IslandTextStyle.tertiary)
             modeButton(.clipboard)
         }
         .frame(height: IslandDesignTokens.earControlHeight)
@@ -230,7 +238,7 @@ private struct ShelfModeEarToggle: View {
         let count = isSelected ? itemCount(for: mode) : 0
         return Button {
             guard model.shelfSubMode != mode else { return }
-            withAnimation(IslandDesignTokens.spring) { model.shelfSubMode = mode }
+            withAnimation(systemReduceMotion || reduceMotion ? nil : IslandDesignTokens.spring) { model.shelfSubMode = mode }
         } label: {
             HStack(spacing: 4) {
                 Text(mode.rawValue)
@@ -238,7 +246,7 @@ private struct ShelfModeEarToggle: View {
                 if count > 0 {
                     Text("\(count)")
                         .monospacedDigit()
-                        .foregroundStyle(IslandDesignTokens.secondaryText)
+                        .foregroundStyle(IslandTextStyle.secondary)
                 }
             }
             .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
@@ -265,16 +273,15 @@ private struct ShelfModeEarToggle: View {
 private struct TabSelectionGlass: ViewModifier {
     let selected: Bool
     let namespace: Namespace.ID
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
 
     @ViewBuilder func body(content: Content) -> some View {
-        if selected {
-            if #available(macOS 26, *), !reduceTransparency {
-                content.glassEffect(in: .capsule)
-                    .glassEffectID("tab-selection", in: namespace)
-            } else {
-                content.background(Capsule().fill(IslandDesignTokens.selectedFill))
+        content.background {
+            if selected {
+                Capsule().fill(.white.opacity(0.22))
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.5))
+                    .matchedGeometryEffect(id: "tab-selection", in: namespace)
             }
-        } else { content }
+        }
     }
 }

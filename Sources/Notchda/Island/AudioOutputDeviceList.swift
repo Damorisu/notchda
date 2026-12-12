@@ -28,14 +28,14 @@ struct AudioOutputDeviceList: View {
                             .padding(8)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(IslandInteractionButtonStyle())
+                        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
                         .qaControl("device-\(device.id)")
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
                     if !DiagnosticIsolation.isActive {
                         HStack {
                             Text("AirPlay").font(.system(size: IslandDesignTokens.captionSize))
-                                .foregroundStyle(IslandDesignTokens.secondaryText)
+                                .foregroundStyle(IslandTextStyle.secondary)
                             Spacer()
                             AudioRoutePicker().frame(width: 28, height: 28)
                         }

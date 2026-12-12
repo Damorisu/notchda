@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct CalendarSpotlightView: View {
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceMotion) private var reduceMotion
     let calendar: CalendarService
     let onOpen: () -> Void
 
@@ -19,7 +21,7 @@ struct CalendarSpotlightView: View {
                     alignment: .top
                 )
         }
-        .padding(10)
+        .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .islandCard(fill: Color.black.opacity(0.42))
     }
@@ -49,13 +51,7 @@ struct CalendarSpotlightView: View {
                     )
                     .padding(.horizontal, 7)
                     .frame(height: 28)
-                    .background(
-                        Capsule().fill(
-                            calendar.isCurrentWeekDisplayed
-                                ? IslandDesignTokens.controlFill
-                                : IslandDesignTokens.primaryText
-                        )
-                    )
+                    .islandControlSurface(Capsule(), role: calendar.isCurrentWeekDisplayed ? .standard : .prominent)
             }
             .buttonStyle(IslandInteractionButtonStyle())
             .help("오늘로 이동")
@@ -69,11 +65,11 @@ struct CalendarSpotlightView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: IslandDesignTokens.captionSize - 1, weight: .bold))
-                .foregroundStyle(IslandDesignTokens.secondaryText)
+                .foregroundStyle(IslandTextStyle.secondary)
                 .frame(width: 28, height: 28)
                 .islandControlGlass(Circle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
         .help(help)
         .accessibilityLabel(help)
     }
@@ -83,7 +79,7 @@ struct CalendarSpotlightView: View {
         HStack(spacing: 2) {
             ForEach(calendar.weekDays) { day in
                 Button {
-                    withAnimation(IslandDesignTokens.spring) {
+                    withAnimation(systemReduceMotion || reduceMotion ? nil : IslandDesignTokens.spring) {
                         calendar.selectDate(day.date)
                     }
                 } label: {
@@ -108,13 +104,13 @@ struct CalendarSpotlightView: View {
                     .frame(height: 36)
                     .background {
                         if day.isSelected {
-                            RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(IslandDesignTokens.selectedFill)
                         }
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(IslandInteractionButtonStyle())
+                .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
                 .qaControl("calendar-\(day.dayNumber)")
                 .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
                 .accessibilityAddTraits(day.isSelected ? .isSelected : [])
@@ -150,12 +146,12 @@ struct CalendarSpotlightView: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(IslandDesignTokens.tertiaryText)
+            .foregroundStyle(IslandTextStyle.tertiary)
             .padding(.horizontal, 8)
             .frame(height: Self.eventRowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
     }
 
     private func eventRow(_ event: CalendarEventItem) -> some View {
@@ -175,18 +171,18 @@ struct CalendarSpotlightView: View {
                 Text(calendar.formattedTimeRange(for: event, on: calendar.selectedDate))
                     .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(IslandDesignTokens.secondaryText)
+                    .foregroundStyle(IslandTextStyle.secondary)
                     .lineLimit(1)
             }
             .padding(.horizontal, 7)
             .frame(height: Self.eventRowHeight)
             .frame(maxWidth: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(IslandDesignTokens.cardFill)
             )
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
     }
 
     private func dayNumberColor(for day: CalendarWeekDay) -> Color {
@@ -236,6 +232,9 @@ struct HomeTabCardView: View {
 }
 
 struct HomeTimerBarView: View {
+    @Namespace private var timerMorph
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceMotion) private var reduceMotion
     let timer: TimerService
     @FocusState private var isTimeFieldFocused: Bool
 
@@ -267,7 +266,8 @@ struct HomeTimerBarView: View {
             .frame(maxWidth: .infinity)
             .islandControlGroup()
         }
-        .padding(IslandDesignTokens.spacing)
+        .animation(systemReduceMotion || reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84), value: timer.phase)
+        .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .islandCard(
             stroke: timer.isInFinalTenSeconds
@@ -352,7 +352,7 @@ struct HomeTimerBarView: View {
                 .islandControlGlass(Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
         .help(help)
         .qaControl(symbol == "minus" ? "timer-minus" : "timer-plus")
         .accessibilityLabel(help)
@@ -369,10 +369,10 @@ struct HomeTimerBarView: View {
                 .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.buttonHeight)
-                .islandControlGlass(Capsule(), fill: isCurrent ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
-                .contentShape(Capsule())
+                .islandControlSurface(RoundedRectangle(cornerRadius: 8, style: .continuous), role: isCurrent ? .selected : .standard)
+                .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
         .qaControl("timer-preset-\(Int(preset.seconds / 60))")
     }
 
@@ -381,7 +381,8 @@ struct HomeTimerBarView: View {
         prominent: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        IslandCapsuleButton(title: title, prominent: prominent, height: Self.buttonHeight, action: action)
+        IslandCapsuleButton(title: title, prominent: prominent, height: Self.buttonHeight, cornerRadius: 8, action: action)
+            .matchedGeometryEffect(id: prominent ? "timer-primary" : title, in: timerMorph)
             .qaControl("timer-start")
     }
 
@@ -503,7 +504,7 @@ struct CircularTimerDialView: View {
                             .frame(width: radius * 1.3, height: radius * 1.3)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(IslandInteractionButtonStyle())
+                    .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
                     .help("클릭해 시간 입력 · 테두리를 드래그해 조절")
                 }
             }

@@ -813,6 +813,7 @@ final class NotchPanelController: NSObject {
 }
 
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override var needsPanelToBecomeKey: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 

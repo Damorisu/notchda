@@ -261,7 +261,7 @@ enum VisualAudit {
             canvasContainer.geometry = model.geometry
             canvasContainer.updateHostedView(
                 rootView: IslandRootView(model: model),
-                panelSize: panelFrame.size,
+                panelSize: model.geometry.size(for: model.presentation, activity: model.collapsedActivity, activeTab: model.activeTab),
                 horizontalOffset: horizontalOffset,
                 topOffset: model.geometry.screenFrame.maxY - panelFrame.maxY
             )
@@ -437,6 +437,23 @@ enum VisualAudit {
         renderCurrentState(fileName: "09_shelf_clipboard.png", settleSeconds: 0.12)
 
         // 12. Displays without a notch: the ears use a 30 pt band.
+        canvasContainer.brightBackground = true
+        for tab in IslandExpandedTab.allCases {
+            model.activeTab = tab
+            model.shelfSubMode = .clipboard
+            for mode in ["contrast", "opaque", "motion", "hover", "pressed"] {
+                canvasContainer.increasedContrast = mode == "contrast"
+                canvasContainer.reducedTransparency = mode == "opaque"
+                canvasContainer.reducedMotion = mode == "motion"
+                model.interactionPreview = mode == "hover" ? .hovered : mode == "pressed" ? .pressed : .none
+                renderCurrentState(fileName: "quality_\(tab.symbolName)_\(mode).png", settleSeconds: 0.12)
+            }
+        }
+        model.interactionPreview = .none
+        canvasContainer.increasedContrast = false
+        canvasContainer.reducedTransparency = false
+        canvasContainer.reducedMotion = false
+        canvasContainer.brightBackground = false
         model.geometry = notchlessGeometry
         model.activeTab = .home
         renderCurrentState(fileName: "20_notchless_home.png", settleSeconds: 0.20)
@@ -752,6 +769,9 @@ private final class AuditCanvasContainerView: NSView {
 
     var showsMenuBar = true
     var brightBackground = false
+    var reducedTransparency = false
+    var increasedContrast = false
+    var reducedMotion = false
 
     override var isFlipped: Bool { true }
 
@@ -808,6 +828,7 @@ private final class AuditCanvasContainerView: NSView {
         .frame(width: size.width, height: size.height)
         .environment(\.colorScheme, .dark)
         .environment(\.auditImageRendering, true)
+        .environment(\.islandAuditAccessibility, IslandAuditAccessibility(reduceTransparency: reducedTransparency, reduceMotion: reducedMotion, increasedContrast: increasedContrast))
         let renderer = ImageRenderer(content: content)
         renderer.scale = window?.backingScaleFactor ?? 2
         guard let image = renderer.cgImage else { return nil }

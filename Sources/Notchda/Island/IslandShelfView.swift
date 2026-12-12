@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ShelfTabView: View {
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     let model: AppState
     let shelf: ShelfService
     let clipboard: ClipboardService
@@ -129,13 +130,13 @@ struct ShelfTabView: View {
             HStack {
                 Spacer(minLength: 0)
                 Button {
-                    withAnimation(.easeOut(duration: 0.16)) {
+                    withAnimation(systemReduceMotion || settings.reduceMotion ? nil : .easeOut(duration: 0.16)) {
                         shelf.clearAll()
                     }
                 } label: {
                     Text("비우기")
                         .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
-                        .foregroundStyle(IslandDesignTokens.secondaryText)
+                        .foregroundStyle(IslandTextStyle.secondary)
                         .frame(height: Self.footerHeight)
                         .contentShape(Rectangle())
                 }
@@ -150,7 +151,7 @@ struct ShelfTabView: View {
         ShelfItemCardView(
             item: item,
             onRemove: {
-                withAnimation(.easeOut(duration: 0.16)) {
+                withAnimation(systemReduceMotion || settings.reduceMotion ? nil : .easeOut(duration: 0.16)) {
                     shelf.removeItem(id: item.id)
                 }
             },
@@ -217,7 +218,7 @@ struct ClipboardShelfView: View {
                     HStack(alignment: .top, spacing: IslandDesignTokens.spacing) {
                         historyList(items)
                             .padding(4)
-                            .islandCard(fill: .black.opacity(0.44))
+                            .islandCard(fill: .black.opacity(0.52))
                             .frame(width: Self.listWidth)
 
                         if let activeItem = clipboard.selectedItem ?? items.first {
@@ -235,16 +236,16 @@ struct ClipboardShelfView: View {
         return HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .medium))
-                .foregroundStyle(IslandDesignTokens.tertiaryText)
+                .foregroundStyle(IslandTextStyle.tertiary)
 
             if auditImageRendering {
                 Text(clipboard.searchQuery.isEmpty ? (isPaused ? "기록 일시정지됨" : "검색") : clipboard.searchQuery)
                     .font(.system(size: IslandDesignTokens.bodySize))
-                    .foregroundStyle(IslandDesignTokens.tertiaryText)
+                    .foregroundStyle(IslandTextStyle.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField("", text: $clipboard.searchQuery, prompt: Text(isPaused ? "기록 일시정지됨" : "검색")
-                    .foregroundStyle(IslandDesignTokens.tertiaryText))
+                    .foregroundStyle(IslandTextStyle.tertiary))
                     .textFieldStyle(.plain)
                     .font(.system(size: IslandDesignTokens.bodySize))
                     .foregroundStyle(IslandDesignTokens.primaryText)
@@ -272,7 +273,7 @@ struct ClipboardShelfView: View {
         .padding(.leading, 11)
         .padding(.trailing, 9)
         .frame(height: Self.searchHeight)
-        .islandControlGlass(Capsule(), fill: IslandDesignTokens.cardFill)
+        .background(Capsule().fill(.black.opacity(0.36)))
         .overlay(Capsule().strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth))
     }
 
@@ -289,38 +290,49 @@ struct ClipboardShelfView: View {
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: Circle(), minHitSize: CGSize(width: 22, height: 22)))
         .help(help)
         .accessibilityLabel(help)
     }
 
-    private func historyList(_ items: [ClipboardHistoryItem]) -> some View {
+    @ViewBuilder private func historyList(_ items: [ClipboardHistoryItem]) -> some View {
+        if auditImageRendering {
+            VStack(spacing: 4) { historyRows(Array(items.prefix(5)), selectedID: clipboard.selectedItem?.id ?? items.first?.id) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else {
+            interactiveHistoryList(items)
+        }
+    }
+
+    private func interactiveHistoryList(_ items: [ClipboardHistoryItem]) -> some View {
         let selectedID = clipboard.selectedItem?.id ?? items.first?.id
         return ScrollViewReader { scroller in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(spacing: 4) {
-                    ForEach(items) { item in
-                        ClipboardRowView(
-                            item: item,
-                            isSelected: selectedID == item.id,
-                            onSelect: { clipboard.selectedItemID = item.id },
-                            onCopy: {
-                                clipboard.selectedItemID = item.id
-                                model.copyClipboardItem(item)
-                            },
-                            onTogglePin: { clipboard.togglePin(id: item.id) },
-                            onDelete: { clipboard.deleteItem(id: item.id) }
-                        )
-                        .id(item.id)
-                        .qaControl("clip-\(items.firstIndex(where: { $0.id == item.id }) ?? 0)")
-                    }
-                }
+                LazyVStack(spacing: 4) { historyRows(items, selectedID: selectedID) }
             }
             .qaControl("clip-list")
             .onChange(of: clipboard.selectedItemID) { _, id in
                 guard let id else { return }
                 scroller.scrollTo(id)
             }
+        }
+    }
+
+    private func historyRows(_ items: [ClipboardHistoryItem], selectedID: UUID?) -> some View {
+        ForEach(items) { item in
+            ClipboardRowView(
+                item: item,
+                isSelected: selectedID == item.id,
+                onSelect: { clipboard.selectedItemID = item.id },
+                onCopy: {
+                    clipboard.selectedItemID = item.id
+                    model.copyClipboardItem(item)
+                },
+                onTogglePin: { clipboard.togglePin(id: item.id) },
+                onDelete: { clipboard.deleteItem(id: item.id) }
+            )
+            .id(item.id)
+            .qaControl("clip-\(items.firstIndex(where: { $0.id == item.id }) ?? 0)")
         }
     }
 
@@ -345,9 +357,9 @@ struct ClipboardShelfView: View {
                     .monospacedDigit()
             }
             .font(.system(size: IslandDesignTokens.captionSize))
-            .foregroundStyle(IslandDesignTokens.tertiaryText)
+            .foregroundStyle(IslandTextStyle.tertiary)
 
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 previewButton("복사", prominent: true) {
                     model.copyClipboardItem(item)
                 }
@@ -355,14 +367,15 @@ struct ClipboardShelfView: View {
                     model.pasteClipboardItem(item)
                 }
             }
+            .islandControlGroup()
         }
-        .padding(10)
+        .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .islandCard()
     }
 
     private func previewButton(_ title: String, prominent: Bool, action: @escaping () -> Void) -> some View {
-        IslandCapsuleButton(title: title, prominent: prominent, height: 24, action: action)
+        IslandCapsuleButton(title: title, prominent: prominent, height: 28, cornerRadius: 8, action: action)
             .qaControl(title == "복사" ? "clip-copy" : "clip-paste")
     }
 
@@ -378,7 +391,7 @@ struct ClipboardShelfView: View {
 
             Text("복사한 텍스트와 링크를 암호화해 이 Mac에만 보관합니다. 암호 항목과 제외한 앱은 건너뜁니다.")
                 .font(.system(size: IslandDesignTokens.labelSize))
-                .foregroundStyle(IslandDesignTokens.secondaryText)
+                .foregroundStyle(IslandTextStyle.secondary)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -403,16 +416,17 @@ struct ClipboardShelfView: View {
         VStack(spacing: 8) {
             Image(systemName: symbol)
                 .font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
-                .foregroundStyle(IslandDesignTokens.tertiaryText)
+                .foregroundStyle(IslandTextStyle.tertiary)
             Text(text)
                 .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
-                .foregroundStyle(IslandDesignTokens.secondaryText)
+                .foregroundStyle(IslandTextStyle.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
 private struct ClipboardRowView: View {
+    @Environment(\.islandContrast) private var contrast
     let item: ClipboardHistoryItem
     let isSelected: Bool
     let onSelect: () -> Void
@@ -430,7 +444,7 @@ private struct ClipboardRowView: View {
 
             Text(item.displayTitle)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
+                .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : .white.opacity(contrast == .increased ? 0.88 : 0.78))
                 .lineLimit(1)
 
             Spacer(minLength: 2)
@@ -441,21 +455,22 @@ private struct ClipboardRowView: View {
             }
             if isHovered || isSelected {
                 rowIcon("trash", help: "삭제", action: onDelete)
-                    .foregroundStyle(IslandDesignTokens.tertiaryText)
+                    .foregroundStyle(IslandTextStyle.tertiary)
             }
         }
         .padding(.horizontal, 8)
         .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
-                .fill(isSelected ? IslandDesignTokens.controlFill : Color.clear)
+                .fill(isSelected ? IslandDesignTokens.selectedFill : Color.clear)
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(contrast == .increased ? 0.42 : 0), lineWidth: 1))
         )
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         // The double tap must be declared first or the single tap swallows it.
         .onTapGesture(count: 2, perform: onCopy)
         .onTapGesture(perform: onSelect)
-        .modifier(IslandRowFeedback())
+        .modifier(IslandRowFeedback(cornerRadius: 10))
         .modifier(IslandKeyboardFocus(shape: RoundedRectangle(cornerRadius: 10, style: .continuous)))
         .onKeyPress(.return) { onSelect(); return .handled }
         .accessibilityLabel(item.displayTitle)
@@ -471,7 +486,7 @@ private struct ClipboardRowView: View {
                 .frame(width: 14, height: 14)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: Circle(), minHitSize: CGSize(width: 22, height: 22)))
         .help(help)
         .accessibilityLabel(help)
     }
@@ -504,7 +519,7 @@ struct ShelfItemCardView: View {
             Text(item.sizeFormatted)
                 .font(.system(size: IslandDesignTokens.captionSize))
                 .monospacedDigit()
-                .foregroundStyle(IslandDesignTokens.tertiaryText)
+                .foregroundStyle(IslandTextStyle.tertiary)
                 .lineLimit(1)
         }
         .padding(.horizontal, 8)
@@ -518,7 +533,7 @@ struct ShelfItemCardView: View {
                 Button(action: onRemove) {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
-                        .foregroundStyle(IslandDesignTokens.secondaryText)
+                        .foregroundStyle(IslandTextStyle.secondary)
                 }
                 .buttonStyle(IslandInteractionButtonStyle())
                 .padding(5)
@@ -528,7 +543,7 @@ struct ShelfItemCardView: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous))
         .onHover { isHovered = $0 }
-        .modifier(IslandRowFeedback())
+        .modifier(IslandRowFeedback(cornerRadius: 14))
         .modifier(IslandKeyboardFocus(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)))
         .onKeyPress(.return) { onOpen(); return .handled }
         .accessibilityLabel(item.name)

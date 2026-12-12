@@ -16,7 +16,7 @@ enum MediaBassPulseBus {
 }
 
 struct MediaBassPulse: NSViewRepresentable {
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     let track: NowPlayingTrack
     let color: Color
     let reduceMotion: Bool

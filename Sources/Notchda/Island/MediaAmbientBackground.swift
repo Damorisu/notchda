@@ -2,12 +2,13 @@ import AppKit
 import SwiftUI
 
 struct MediaAmbientBackground: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     let incoming: NowPlayingTrack?
     let playing: Bool
     let enabled: Bool
     let visible: Bool
     let headerHeight: CGFloat
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
 
     var body: some View {
         NotchMetalShaderRepresentable(
@@ -20,7 +21,7 @@ struct MediaAmbientBackground: View {
             reduceMotion: !enabled || systemReduceMotion
         )
         .overlay {
-            if let incoming {
+            if let incoming, !auditImageRendering {
                 MediaBassPulse(track: incoming, color: incoming.accent.color,
                                reduceMotion: !enabled || !visible || !playing, ambient: true)
             }

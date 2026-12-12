@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct CollapsedView: View {
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     let geometry: NotchGeometry
     let media: NowPlayingService
     let timer: TimerService

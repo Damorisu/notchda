@@ -55,8 +55,8 @@ struct ShelfContextBackground: View {
     let clipboard: Bool
     let targeted: Bool
     let reduceMotion: Bool
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     var body: some View {
         RoundedRectangle(cornerRadius: 14, style: .continuous)
             .strokeBorder(Color(rgb: 0x25436B).opacity(targeted && !reduceTransparency ? 0.28 : 0), lineWidth: 1.5)

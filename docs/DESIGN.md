@@ -7,8 +7,8 @@ Notchda should read as part of the hardware: a pure black shape that grows out o
 - **One surface, one job.** Each tab shows the controls for its job and nothing that repeats another tab.
 - **Use the ears.** The strips left and right of the camera are the header. Nothing is stacked under the notch to hold tabs.
 - **Context first.** The island opens on what is happening: a dragged file opens the shelf, playback opens media, otherwise home.
-- **Black notch, fading glass body.** `#000000` on the collapsed shell and header ears. Expanded bodies use a uniform behind-window backdrop clipped to the animated island outline, with a black scrim at positions 0/0.22/0.52/0.80/1 and opacities 1/0.68/0.42/0.24/0.14 from the header edge to the bottom. Regular glass uses black tint 0.50, a 0.5 pt top refraction rim (white 0.16/0.06/0), and deterministic 64 pt tiled grain at 0.035 overlay opacity. A 0.5 pt edge highlight fades from zero to 12%. Media may carry a subtle artwork-derived Oklab gradient inside the body, with white text contrast above 4.5:1. Artwork retains its image treatment; media transitions may briefly blur artwork and text.
-- **Home sky.** Keep the header black and concentrate the sky mesh in the lower body and corners. Dawn (05–07), day (07–17), dusk (17–20), and night use Oklab anchors at L 0.34–0.38 and chroma 0.07–0.09, with 0.68 layer opacity and an increasing lower-body mask. Precipitation preserves the time of day, reducing L by 0.015 and chroma to 80%. Night adds deterministic screen grain at 0.025 before layer opacity. Controls, calendar, and interaction README scenes use clear dusk. [Audit renders and contrast measurements](audits/home-sky/REPORT.md).
+- **Black notch, fading glass body.** The single native glass shell uses Dark Aqua and black tint 0.18. An elliptical scrim centered below the camera uses distance stops 0/0.22/0.48/0.75/1 and alpha 1/0.62/0.34/0.16/0.06, with a 14 pt header feather. Increased contrast uses 1/0.78/0.62/0.50/0.44. There is no procedural shell grain. Text cards use local black wells at 0.42–0.52; reduced transparency replaces the body and cards with opaque #0B0C0F and #181A1F. A 18 pt side and 26 pt bottom window margin preserves contact and floating shadows.
+- **Desktop light.** Home and shelf margins reveal desktop color through the distance scrim. No fixed home mesh or clipboard slate is applied. Drop targeting adds only a restrained blue outline. Album colors and waveform geometry remain unchanged; a local metadata well protects media text.
 - **Color means state.** The track accent appears only on the scrubber and the waveform. Controls and text otherwise use white at fixed opacities, except calendar event/date colors, timer state colors and hardware error indicators. Artwork, source icons and collapsed artwork presentation retain their colors.
 
 ## Tokens
@@ -20,10 +20,10 @@ Notchda should read as part of the hardware: a pure black shape that grows out o
 | Inner element radius | 10 pt |
 | Controls | Capsule |
 | Hairline | 0.5 pt, white 9% |
-| Text | white 95% / 60% / 38% (primary / secondary / tertiary) |
-| Fill | white 6% (card), white 10% (control), white 18% (selected) |
+| Text | white 96% / 78% / 66% (primary / secondary / tertiary) |
+| Fill | black 52% (card), white 11% (control), white 22% (selected), white 92% (prominent) |
 | Type | SF Pro. Title 16 semibold, body 12, label 11, caption 10. Numbers use `monospacedDigit` |
-| Motion | spring response 0.26, damping 0.86; content crossfade with a 4 pt rise |
+| Motion | spring response 0.22, damping 0.90; content crossfade with a 4 pt rise |
 
 ## Header ears
 
@@ -125,4 +125,4 @@ Home uses a static 3×3 mesh on macOS 15+, with a radial fallback on macOS 14. T
 
 Shelf files use top-center radial depth (#1C2433 at 0.42 to #0F141D at 0.24 to clear). A file drop target changes the inner glow to #25436B at 0.45. Clipboard uses an upper-left center (#1A1F29 at 0.38 to #0E1118 at 0.20 to clear). Mode changes crossfade over 0.35 s and drop feedback over 0.15 s; Reduce Motion disables both. Shelf grain uses 0.03 overlay opacity.
 
-The visual audit covers 16 home fixtures: dark/bright desktop × dawn/day/dusk/night × clear/rain, each with a matching underlay, plus shelf files/clipboard/drop and README timeline states. Offscreen rendering models glass with a 50% black surrogate. Native drop handling and search fields use static audit equivalents. Performance checks include expanded home with no waveform frames. See [the audit report](audits/home-sky/REPORT.md) for contrast measurements and validation details.
+The visual audit covers 16 home fixtures: dark/bright desktop × dawn/day/dusk/night × clear/rain, each with a matching underlay, plus shelf files/clipboard/drop and README timeline states. Offscreen rendering models glass tint with an 18% black surrogate and captures reduced transparency, increased contrast, reduced motion, hover and press variants. Native drop handling and search fields use static audit equivalents. Performance checks include expanded home with no waveform frames. See [the audit report](audits/home-sky/REPORT.md) for contrast measurements and validation details.

@@ -17,8 +17,10 @@ enum ControlSliderAxis {
 
 /// A filled surface: the whole control is the drag target, rather than a tiny thumb.
 struct ControlCenterSlider: View {
+    @Environment(\.islandContrast) private var contrast
+    @Environment(\.islandKeyboardNavigation) private var keyboardNavigation
     @Environment(\.auditImageRendering) private var auditImageRendering
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     let title: String
     let symbol: String
     let state: HardwareSliderState
@@ -138,8 +140,8 @@ struct ControlCenterSlider: View {
         .clipShape(shape)
         .overlay {
             shape.strokeBorder(
-                isKeyboardFocused ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.hairline,
-                lineWidth: isKeyboardFocused ? 1 : IslandDesignTokens.hairlineWidth
+                contrast == .increased ? .white.opacity(0.50) : isKeyboardFocused && keyboardNavigation ? IslandDesignTokens.emphasizedBorder : IslandDesignTokens.hairline,
+                lineWidth: contrast == .increased || (isKeyboardFocused && keyboardNavigation) ? 1 : IslandDesignTokens.hairlineWidth
             )
         }
         .overlay(alignment: isVertical ? .top : .trailing) {
@@ -172,7 +174,8 @@ struct ControlCenterSlider: View {
             .font(.system(size: isVertical ? 20 : 13, weight: .medium))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(tint)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .padding(isVertical ? .bottom : .leading, isVertical ? 16 : 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isVertical ? .bottom : .leading)
     }
 
     private func adjustFromKeyboard(_ press: KeyPress) -> KeyPress.Result {

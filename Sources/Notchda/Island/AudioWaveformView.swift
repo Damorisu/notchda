@@ -11,7 +11,7 @@ enum WaveformMotion {
 }
 
 private struct NativeAudioWaveformView: NSViewRepresentable {
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     let source: AudioWaveformView
     func makeNSView(context: Context) -> WaveformLayerView { WaveformLayerView(frame: .zero) }
     func updateNSView(_ view: WaveformLayerView, context: Context) {

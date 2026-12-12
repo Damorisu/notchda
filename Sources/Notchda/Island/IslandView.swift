@@ -26,14 +26,14 @@ nonisolated enum IslandDesignTokens {
     static let hairline = Color.white.opacity(0.09)
 
     // Text
-    static let primaryText = Color.white.opacity(0.95)
-    static let secondaryText = Color.white.opacity(0.60)
-    static let tertiaryText = Color.white.opacity(0.55)
+    static let primaryText = Color.white.opacity(0.96)
+    static let secondaryText = Color.white.opacity(0.78)
+    static let tertiaryText = Color.white.opacity(0.66)
 
     // Fill
-    static let cardFill = Color.black.opacity(0.44)
-    static let controlFill = Color.white.opacity(0.10)
-    static let selectedFill = Color.white.opacity(0.18)
+    static let cardFill = Color.black.opacity(0.52)
+    static let controlFill = Color.white.opacity(0.11)
+    static let selectedFill = Color.white.opacity(0.22)
 
     static let emphasizedBorder = Color.white.opacity(0.38)
     static let subtleBorder = Color.white.opacity(0.18)
@@ -50,7 +50,7 @@ nonisolated enum IslandDesignTokens {
     static let captionSize: CGFloat = 10
 
     // Motion
-    static let spring = Animation.spring(response: 0.26, dampingFraction: 0.86)
+    static let spring = Animation.spring(response: 0.22, dampingFraction: 0.90)
     static let contentRise: CGFloat = 4
     /// Content crossfade with a short rise.
     @MainActor static var contentTransition: AnyTransition {
@@ -76,11 +76,12 @@ private struct IslandCardSurface: ViewModifier {
     let radius: CGFloat
     let fill: Color
     let stroke: Color
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
+    @Environment(\.islandContrast) private var contrast
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content.background(shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : fill))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
             .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
                                         lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
     }
@@ -88,9 +89,9 @@ private struct IslandCardSurface: ViewModifier {
 
 struct IslandRootView: View {
     let model: AppState
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandContrast) private var contrast
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
+    @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -108,23 +109,24 @@ struct IslandRootView: View {
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
                 // surface never adopts a future intrinsic width or height.
-                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion)
+                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, hasPhysicalNotch: model.geometry.hasPhysicalNotch)
 
                 if !reduceTransparency && model.activeTab == .media && expansion > 0.001 {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
-                        enabled: !model.settings.reduceMotion,
+                        enabled: !model.settings.reduceMotion && !systemReduceMotion,
                         visible: model.presentation.usesExpandedLayout,
                         headerHeight: model.geometry.headerHeight
                     )
                     .mask {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: model.geometry.headerHeight)
-                            LinearGradient(colors: [.black, .black.opacity(0.55), .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+                            LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18), .init(color: .black.opacity(0.60), location: 0.65), .init(color: .black.opacity(0.18), location: 1)], startPoint: .top, endPoint: .bottom)
                         }
                     }
                     .opacity(contentProgress)
+                    .transition(.opacity)
                 }
 
                 if !reduceTransparency && model.activeTab == .home && expansion > 0.001 {
@@ -157,6 +159,10 @@ struct IslandRootView: View {
                     .accessibilityHidden(contentProgress < 0.92)
                 }
 
+                IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: expansion)
+                    .stroke(.black.opacity(0.28 * expansion), lineWidth: 0.5)
+                    .allowsHitTesting(false)
+
                 IslandShape(
                     hasPhysicalNotch: model.geometry.hasPhysicalNotch,
                     expansion: expansion
@@ -167,6 +173,7 @@ struct IslandRootView: View {
                 )
                 .allowsHitTesting(false)
             }
+            .animation(model.settings.reduceMotion || systemReduceMotion ? nil : .easeInOut(duration: 0.24), value: model.activeTab)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .clipShape(IslandShape(
                 hasPhysicalNotch: model.geometry.hasPhysicalNotch,
@@ -180,7 +187,9 @@ struct IslandRootView: View {
         .contentShape(IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: model.presentation.usesExpandedLayout ? 1 : 0))
         .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
         .onHover(perform: model.hoverChanged)
+        .transaction { if model.settings.reduceMotion || systemReduceMotion { $0.disablesAnimations = true; $0.animation = nil } }
         .environment(\.interactionPreview, model.interactionPreview)
+        .environment(\.islandReduceMotion, model.settings.reduceMotion || systemReduceMotion)
         .environment(\.islandKeyboardNavigation, model.isKeyboardNavigationActive)
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
@@ -513,13 +522,15 @@ extension View {
 }
 
 struct IslandCapsuleButton: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
     let title: String
     let prominent: Bool
     let height: CGFloat
+    var cornerRadius: CGFloat? = nil
     let action: () -> Void
 
     var body: some View {
+        let shape = cornerRadius.map { AnyShape(RoundedRectangle(cornerRadius: $0, style: .continuous)) } ?? AnyShape(Capsule())
         Button(action: action) {
             Text(title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
@@ -527,9 +538,9 @@ struct IslandCapsuleButton: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .islandControlGlass(Capsule(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
-                .contentShape(Capsule())
+                .islandControlSurface(shape, role: prominent ? .prominent : .standard)
+                .contentShape(shape)
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: shape))
     }
 }
