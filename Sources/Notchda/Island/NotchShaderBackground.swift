@@ -917,7 +917,6 @@ final class NotchShaderHostNSView: NSView {
         let targetSize = bounds.size.width > 10 && bounds.size.height > 10
             ? bounds.size
             : CGSize(width: 476, height: 220)
-        renderedLogicalSize = targetSize
         let state = interpolator.step(
             now: CACurrentMediaTime(),
             isAnimatingPhase: isAnimatingPhase && (rendersSnapshot || window?.occlusionState.contains(.visible) == true),
@@ -925,10 +924,12 @@ final class NotchShaderHostNSView: NSView {
             reduceMotion: reduceMotion
         )
         if let metalLayer = layer as? CAMetalLayer {
-            NotchMetalFlowingGradientRenderer.shared.present(
+            if NotchMetalFlowingGradientRenderer.shared.present(
                 on: metalLayer, logicalSize: targetSize, notchHeight: currentNotchHeight,
                 palette: state.palette, phase: state.phase
-            )
+            ) {
+                renderedLogicalSize = targetSize
+            }
             return
         }
         if let cgImage = NotchMetalFlowingGradientRenderer.shared.renderCGImage(
@@ -937,6 +938,7 @@ final class NotchShaderHostNSView: NSView {
             palette: state.palette,
             phase: state.phase
         ) {
+            renderedLogicalSize = targetSize
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             layer?.contents = cgImage
