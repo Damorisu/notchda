@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             model = ReadmeDemo.makeModel(scene: scene)
         } else {
-            let diagnostic = animationDemo || CommandLine.arguments.contains("--performance-check")
+            let diagnostic = CommandLine.arguments.contains("--motion-audit") || animationDemo || CommandLine.arguments.contains("--performance-check")
             if diagnostic {
                 model = ReadmeDemo.makeModel(scene: .media)
                 model.isReadmeDemo = CommandLine.arguments.contains("--performance-check")
@@ -76,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false
             runAnimationDemo()
+        } else if CommandLine.arguments.contains("--motion-audit") {
+            MotionAudit.run(model: model)
         } else if CommandLine.arguments.contains("--performance-check") {
             PerformanceAudit.run(model: model)
         } else {
