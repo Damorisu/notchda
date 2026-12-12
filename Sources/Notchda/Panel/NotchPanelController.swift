@@ -386,7 +386,9 @@ final class NotchPanelController: NSObject {
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
         hostingView.containsInteractivePoint = { [weak self, weak hostingView] point in
             guard let self, let hostingView else { return false }
-            let screenPoint = self.panel.convertPoint(toScreen: hostingView.convert(point, to: nil))
+            // hitTest receives a point in the superview, not the flipped host.
+            let windowPoint = hostingView.superview?.convert(point, to: nil) ?? point
+            let screenPoint = PanelCoordinates.screenPoint(windowPoint: windowPoint, windowOrigin: self.panel.frame.origin)
             return self.shellContains(screenPoint)
         }
         panel.contentView = hostingView
@@ -856,6 +858,12 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 nonisolated enum PanelKeyPolicy {
     static func allows(textInput: Bool, timerEditing: Bool, keyboardNavigation: Bool) -> Bool {
         textInput || timerEditing || keyboardNavigation
+    }
+}
+
+nonisolated enum PanelCoordinates {
+    static func screenPoint(windowPoint: NSPoint, windowOrigin: NSPoint) -> NSPoint {
+        NSPoint(x: windowOrigin.x + windowPoint.x, y: windowOrigin.y + windowPoint.y)
     }
 }
 
