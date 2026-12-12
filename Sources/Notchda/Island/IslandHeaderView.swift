@@ -273,7 +273,7 @@ private struct TabSelectionGlass: ViewModifier {
         if selected {
             if #available(macOS 26, *), !reduceTransparency {
                 content
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffect(.regular, in: .capsule)
                     .glassEffectID("tab-selection", in: namespace)
                     .glassEffectTransition(.matchedGeometry)
             } else {

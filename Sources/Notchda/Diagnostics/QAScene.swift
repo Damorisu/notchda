@@ -83,23 +83,36 @@ enum QAScene {
 private struct QAControlProbe: NSViewRepresentable {
     let id: String
     func makeNSView(context: Context) -> ProbeView { ProbeView(id: id) }
-    func updateNSView(_ view: ProbeView, context: Context) { view.identifierValue = id }
+    func updateNSView(_ view: ProbeView, context: Context) {
+        view.identifierValue = id
+        view.needsLayout = true
+    }
 
     final class ProbeView: NSView {
         var identifierValue: String
-        private var timer: Timer?
+        private var windowObservers: [NSObjectProtocol] = []
         private var lastLine: String?
         init(id: String) { identifierValue = id; super.init(frame: .zero) }
         required init?(coder: NSCoder) { nil }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        isolated deinit {
+            windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        }
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            timer?.invalidate()
-            guard window != nil else { return }
-            timer = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.report() }
+            windowObservers.forEach { NotificationCenter.default.removeObserver($0) }
+            windowObservers.removeAll()
+            guard let window else { return }
+            for name in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+                windowObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.report() }
+                })
             }
+            needsLayout = true
         }
+        override func layout() { super.layout(); report() }
+        override func setFrameOrigin(_ point: NSPoint) { super.setFrameOrigin(point); report() }
+        override func setFrameSize(_ size: NSSize) { super.setFrameSize(size); report() }
         private func report() {
             guard let window, window.isVisible, !isHiddenOrHasHiddenAncestor else { return }
             let clipped = bounds.intersection(visibleRect)

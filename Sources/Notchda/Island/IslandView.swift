@@ -140,19 +140,21 @@ struct IslandRootView: View {
                     .opacity(contentProgress)
                 }
 
-                CollapsedView(
-                    geometry: model.geometry,
-                    media: model.nowPlaying,
-                    timer: model.timer,
-                    activity: model.collapsedActivity,
-                    mediaRevealProgress: ornamentReveal,
-                    shellExpansion: expansion,
-                    settings: model.settings
-                )
-                .opacity(compactOpacity)
-                .allowsHitTesting(false)
+                if compactOpacity > 0 {
+                    CollapsedView(
+                        geometry: model.geometry,
+                        media: model.nowPlaying,
+                        timer: model.timer,
+                        activity: model.collapsedActivity,
+                        mediaRevealProgress: ornamentReveal,
+                        shellExpansion: expansion,
+                        settings: model.settings
+                    )
+                    .opacity(compactOpacity)
+                    .allowsHitTesting(false)
+                }
 
-                if !model.auditBackgroundOnly {
+                if !model.auditBackgroundOnly && contentProgress > 0 {
                     ExpandedIslandView(
                         model: model,
                         contentRevealProgress: contentProgress
@@ -451,32 +453,21 @@ struct ExpandedIslandView: View {
     let contentRevealProgress: CGFloat
 
     @Environment(\.islandReduceMotion) private var reduceMotion
-    @State private var visitedTabs: Set<IslandExpandedTab> = []
     var body: some View {
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
             ZStack(alignment: .top) {
-                ForEach(IslandExpandedTab.allCases) { tab in
-                    if visitedTabs.contains(tab) || model.activeTab == tab {
-                        tabContent(tab)
-                            .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
-                            .opacity(model.activeTab == tab ? 1 : 0)
-                            .offset(x: reduceMotion || model.activeTab == tab ? 0 :
-                                (IslandExpandedTab.allCases.firstIndex(of: tab)! < IslandExpandedTab.allCases.firstIndex(of: model.activeTab)! ? -12 : 12))
-                            .allowsHitTesting(model.activeTab == tab && model.presentation.usesExpandedLayout)
-                            .accessibilityHidden(model.activeTab != tab || !model.presentation.usesExpandedLayout)
-                            .zIndex(model.activeTab == tab ? 1 : 0)
-                            .environment(\.islandTabActive, model.activeTab == tab && model.presentation.usesExpandedLayout)
-                    }
-                }
+                tabContent(model.activeTab)
+                    .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
+                    .id(model.activeTab)
+                    .transition(reduceMotion ? .opacity : IslandDesignTokens.contentTransition)
+                    .environment(\.islandTabActive, model.presentation.usesExpandedLayout)
             }
             .frame(maxWidth: .infinity, alignment: .top)
             .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.activeTab)
-        .onAppear { visitedTabs.insert(model.activeTab) }
-        .onChange(of: model.activeTab) { old, new in visitedTabs.insert(old); visitedTabs.insert(new) }
     }
     @ViewBuilder private func tabContent(_ tab: IslandExpandedTab) -> some View {
         switch tab {
