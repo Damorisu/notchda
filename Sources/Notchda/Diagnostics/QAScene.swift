@@ -96,8 +96,10 @@ private struct QAControlProbe: NSViewRepresentable {
             }
         }
         private func report() {
-            guard let window, window.isVisible, !isHiddenOrHasHiddenAncestor, visibleRect.width > 0, visibleRect.height > 0 else { return }
-            let rect = window.convertToScreen(convert(visibleRect, to: nil))
+            guard let window, window.isVisible, !isHiddenOrHasHiddenAncestor else { return }
+            let clipped = bounds.intersection(visibleRect)
+            guard !clipped.isNull, clipped.width > 1, clipped.height > 1 else { return }
+            let rect = window.convertToScreen(convert(clipped, to: nil))
             let line = QAScene.controlLine(id: identifierValue, rect: rect, desktopTop: NSScreen.screens.first?.frame.maxY ?? 0)
             if line != lastLine { print(line); fflush(stdout); lastLine = line }
         }

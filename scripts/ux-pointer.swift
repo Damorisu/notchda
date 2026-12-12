@@ -22,7 +22,9 @@ switch command {
 case "move" where args.count == 3: post(.mouseMoved)
 case "down" where args.count == 3: post(.leftMouseDown)
 case "up" where args.count == 3: post(.leftMouseUp)
-case "click" where args.count == 3: post(.leftMouseDown); post(.leftMouseUp)
+case "click" where args.count == 3:
+    post(.mouseMoved); usleep(15_000)
+    post(.leftMouseDown); usleep(20_000); post(.leftMouseUp)
 case "scroll" where args.count == 4:
     guard let delta = Int32(args[3]) else { fail() }
     post(.mouseMoved)
