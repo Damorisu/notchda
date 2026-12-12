@@ -84,11 +84,11 @@ struct ShelfTabView: View {
         VStack(spacing: 8) {
             Image(systemName: isDropTargeted ? "arrow.down.doc.fill" : "arrow.down.doc")
                 .font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
-                .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
+                .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : IslandTextStyle.tertiary.color(contrast))
 
             Text(isDropTargeted ? "놓아서 보관" : "파일을 여기에 놓기")
                 .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
-                .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.88 : 0.78))
+                .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : IslandTextStyle.secondary.color(contrast))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(dropTileBackground)
@@ -172,7 +172,7 @@ struct ShelfTabView: View {
     private var addMoreDropTile: some View {
         Image(systemName: "plus")
             .font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
-            .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
+            .foregroundStyle(isDropTargeted ? IslandDesignTokens.primaryText : IslandTextStyle.tertiary.color(contrast))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(dropTileBackground)
             .help("파일을 끌어다 놓기")
@@ -227,7 +227,6 @@ struct ClipboardShelfView: View {
                 } else {
                     HStack(alignment: .top, spacing: IslandDesignTokens.spacing) {
                         historyList(items)
-                            .padding(0)
                             .frame(width: Self.listWidth)
 
                         if let activeItem = clipboard.selectedItem ?? items.first {
@@ -303,7 +302,7 @@ struct ClipboardShelfView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: IslandDesignTokens.captionSize, weight: .semibold))
-                .foregroundStyle(isActive ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
+                .foregroundStyle(isActive ? IslandDesignTokens.primaryText : IslandTextStyle.tertiary.color(contrast))
                 .frame(width: 18, height: 18)
                 .contentShape(Circle())
         }
@@ -384,7 +383,6 @@ struct ClipboardShelfView: View {
                     model.pasteClipboardItem(item)
                 }
             }
-            .islandControlGroup()
         }
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -458,19 +456,19 @@ private struct ClipboardRowView: View {
         HStack(spacing: 7) {
             Image(systemName: item.kind.symbolName)
                 .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
-                .foregroundStyle(isSelected ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
+                .foregroundStyle(isSelected ? IslandTextStyle.secondary.color(contrast) : IslandTextStyle.tertiary.color(contrast))
                 .frame(width: 12)
 
             Text(item.displayTitle)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: isSelected ? .semibold : .regular))
-                .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : .white.opacity(contrast == .increased ? 0.88 : 0.78))
+                .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : IslandTextStyle.secondary.color(contrast))
                 .lineLimit(1)
 
             Spacer(minLength: 2)
 
             if isHovered || isSelected || item.isPinned {
                 rowIcon(item.isPinned ? "pin.fill" : "pin", help: item.isPinned ? "고정 해제" : "고정", action: onTogglePin)
-                    .foregroundStyle(item.isPinned ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
+                    .foregroundStyle(item.isPinned ? IslandDesignTokens.primaryText : IslandTextStyle.tertiary.color(contrast))
             }
             if isHovered || isSelected {
                 rowIcon("trash", help: "삭제", action: onDelete)
@@ -513,7 +511,6 @@ private struct ClipboardRowView: View {
 }
 
 struct ShelfItemCardView: View {
-    @Environment(\.islandContrast) private var contrast
     let item: ShelfItem
     let onRemove: () -> Void
     let onOpen: () -> Void

@@ -495,7 +495,6 @@ struct MediaView: View {
                             model.hardware.showsAudioDevices = true
                         }
                     }
-                    .islandControlGroup()
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -785,7 +784,6 @@ struct MediaView: View {
                     fallbackURL: URL(string: "https://music.youtube.com")
                 )
             }
-            .islandControlGroup()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -816,7 +814,6 @@ struct MediaView: View {
 }
 
 struct MediaControlButton: View {
-    @Environment(\.islandReduceTransparency) private var reduceTransparency
     let symbol: String
     let label: String
     let size: CGFloat
@@ -830,7 +827,7 @@ struct MediaControlButton: View {
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
                 .islandControlSurface(Circle(), role: prominent ? .prominent : .standard)
-                .foregroundStyle(controlForeground(prominent: prominent, reduceTransparency: reduceTransparency))
+                .foregroundStyle(controlForeground(prominent: prominent))
                 .contentShape(Circle())
         }
         .buttonStyle(IslandInteractionButtonStyle(shape: Circle(), prominent: prominent))

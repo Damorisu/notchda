@@ -430,7 +430,7 @@ enum VisualAudit {
         model.shelfSubMode = .clipboard
         renderCurrentState(fileName: "09_shelf_clipboard.png", settleSeconds: 0.12)
 
-        // 12. Displays without a notch: the ears use a 30 pt band.
+        // Quality fixtures across tabs and accessibility modes.
         canvasContainer.brightBackground = true
         for tab in IslandExpandedTab.allCases {
             model.activeTab = tab
@@ -440,7 +440,7 @@ enum VisualAudit {
                 canvasContainer.reducedTransparency = mode == "opaque"
                 canvasContainer.reducedMotion = mode == "motion"
                 model.interactionPreview = mode == "hover" ? .hovered : mode == "pressed" ? .pressed : .none
-                renderCurrentState(fileName: "quality_\(tab.symbolName)_\(mode).png", settleSeconds: 0.12)
+                renderCurrentState(fileName: "quality_\(tab == .home ? "home" : tab == .media ? "media" : "shelf")_\(mode).png", settleSeconds: 0.12)
             }
         }
         model.interactionPreview = .none
@@ -448,6 +448,7 @@ enum VisualAudit {
         canvasContainer.reducedTransparency = false
         canvasContainer.reducedMotion = false
         canvasContainer.brightBackground = false
+        // 12. Displays without a notch: the ears use a 30 pt band.
         model.geometry = notchlessGeometry
         model.activeTab = .home
         renderCurrentState(fileName: "20_notchless_home.png", settleSeconds: 0.20)

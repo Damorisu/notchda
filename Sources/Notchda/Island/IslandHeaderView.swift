@@ -4,7 +4,6 @@ import SwiftUI
 /// the left, the tab capsule (or the volume HUD) on the right. The cutout
 /// between them stays empty; `NotchGeometry.earRects` keeps both ears clear.
 struct IslandHeaderView: View {
-    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
@@ -105,7 +104,7 @@ struct IslandTabCapsule: View {
                     Image(systemName: tab.symbolName)
                         .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
                         .foregroundStyle(
-                            isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66)
+                            isSelected ? IslandDesignTokens.primaryText : IslandTextStyle.tertiary.color(contrast)
                         )
                         .frame(
                             width: EarMetrics.segmentWidth,
@@ -121,7 +120,6 @@ struct IslandTabCapsule: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .islandControlGroup()
         .modifier(EarCapsuleBackground())
     }
 }
@@ -129,7 +127,6 @@ struct IslandTabCapsule: View {
 /// Speaker symbol and level bar shown in place of the tabs while a scroll
 /// changes the volume.
 struct VolumeEarHUD: View {
-    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let state: HardwareSliderState
@@ -163,7 +160,6 @@ struct VolumeEarHUD: View {
 }
 
 private struct WeatherEarStatus: View {
-    @Environment(\.islandContrast) private var contrast
     let weather: WeatherService
     let onOpen: () -> Void
 
@@ -219,7 +215,7 @@ private struct TimerEarStatus: View {
         if timer.showsUrgentCollapsedPresentation {
             return IslandDesignTokens.urgentTint
         }
-        return timer.phase == .paused ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : IslandDesignTokens.primaryText
+        return timer.phase == .paused ? IslandTextStyle.secondary.color(contrast) : IslandDesignTokens.primaryText
     }
 }
 
@@ -250,7 +246,7 @@ private struct ShelfModeEarToggle: View {
         } label: {
             HStack(spacing: 4) {
                 Text(mode.rawValue)
-                    .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
+                    .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : IslandTextStyle.tertiary.color(contrast))
                 if count > 0 {
                     Text("\(count)")
                         .monospacedDigit()
@@ -282,7 +278,6 @@ private struct ShelfModeEarToggle: View {
 private struct TabSelectionGlass: ViewModifier {
     let selected: Bool
     let namespace: Namespace.ID
-    @Environment(\.islandReduceTransparency) private var reduceTransparency
 
     @ViewBuilder func body(content: Content) -> some View {
         content.background {

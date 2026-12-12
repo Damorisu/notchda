@@ -101,7 +101,6 @@ private struct IslandCardSurface: ViewModifier {
 
 struct IslandRootView: View {
     let model: AppState
-    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandReduceTransparency) private var reduceTransparency
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
 
@@ -139,12 +138,6 @@ struct IslandRootView: View {
                     }
                     .opacity(contentProgress)
                     .transition(.opacity)
-                }
-
-                if !reduceTransparency && model.activeTab == .home && expansion > 0.001 {
-                    HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
-                                          reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette, rainOverride: model.auditHomeRain)
-                        .opacity(contentProgress)
                 }
 
                 CollapsedView(
@@ -535,7 +528,6 @@ extension View {
 }
 
 struct IslandCapsuleButton: View {
-    @Environment(\.islandReduceTransparency) private var reduceTransparency
     let title: String
     let prominent: Bool
     let height: CGFloat
@@ -547,7 +539,7 @@ struct IslandCapsuleButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                .foregroundStyle(controlForeground(prominent: prominent, reduceTransparency: reduceTransparency))
+                .foregroundStyle(controlForeground(prominent: prominent))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)

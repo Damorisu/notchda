@@ -69,7 +69,6 @@ struct IslandBodyBackdrop: View {
 }
 
 private struct IslandControlGlass<S: Shape>: ViewModifier {
-    @Environment(\.islandReduceTransparency) private var reduceTransparency
     @Environment(\.islandContrast) private var contrast
     let shape: S
     let fill: Color
@@ -88,14 +87,10 @@ extension View {
     func islandControlGlass<S: Shape>(_ shape: S, fill: Color = IslandDesignTokens.controlFill) -> some View {
         modifier(IslandControlGlass(shape: shape, fill: fill))
     }
-
-    func islandControlGroup() -> some View {
-        self
-    }
 }
 
 extension View {
-    func controlForeground(prominent: Bool, reduceTransparency: Bool) -> Color {
+    func controlForeground(prominent: Bool) -> Color {
         return prominent ? .black : IslandDesignTokens.primaryText
     }
 }
@@ -267,21 +262,24 @@ extension EnvironmentValues {
     }
 }
 
-enum IslandControlRole { case prominent, selected, standard, subtle }
+enum IslandControlRole { case prominent, selected, standard }
 extension View {
     func islandControlSurface<S: Shape>(_ shape: S, role: IslandControlRole) -> some View {
         self.background {
             if role != .prominent { shape.fill(.black.opacity(0.48)) }
         }
-        .islandControlGlass(shape, fill: role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : role == .subtle ? .white.opacity(0.06) : .white.opacity(0.12))
+        .islandControlGlass(shape, fill: role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : .white.opacity(0.12))
         .overlay(shape.stroke(.white.opacity(role == .selected ? 0.38 : 0), lineWidth: 0.75))
     }
 }
 
 enum IslandTextStyle: ShapeStyle {
     case secondary, tertiary
+    func color(_ contrast: ColorSchemeContrast) -> Color {
+        .white.opacity(contrast == .increased ? (self == .secondary ? 0.88 : 0.80) : (self == .secondary ? 0.78 : 0.66))
+    }
     func resolve(in environment: EnvironmentValues) -> Color {
-        .white.opacity((environment.islandAuditAccessibility.increasedContrast ?? (environment.colorSchemeContrast == .increased)) ? (self == .secondary ? 0.88 : 0.80) : (self == .secondary ? 0.78 : 0.66))
+        color(environment.islandContrast)
     }
 }
 
@@ -292,9 +290,8 @@ nonisolated struct IslandAuditAccessibility: Sendable {
 }
 nonisolated private struct IslandAuditAccessibilityKey: EnvironmentKey {
     static let defaultValue: IslandAuditAccessibility = {
-        let args = CommandLine.arguments
-        guard args.contains("--qa-scene"), let index = args.firstIndex(of: "--accessibility"), args.indices.contains(index + 1) else { return IslandAuditAccessibility() }
-        return IslandAuditAccessibility(reduceTransparency: args[index + 1] == "opaque", increasedContrast: args[index + 1] == "contrast")
+        guard let options = QASceneOptions.parse(CommandLine.arguments), options.accessibility != nil else { return IslandAuditAccessibility() }
+        return IslandAuditAccessibility(reduceTransparency: options.accessibility == "opaque", increasedContrast: options.accessibility == "contrast")
     }()
 }
 extension EnvironmentValues {

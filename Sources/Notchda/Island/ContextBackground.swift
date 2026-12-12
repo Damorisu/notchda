@@ -39,18 +39,6 @@ private extension Color {
     }
 }
 
-/// Only the weather snapshot and hourly clock invalidate this boundary.
-struct HomeContextBackground: View {
-    let weather: WeatherService
-    let headerHeight: CGFloat
-    let reduceMotion: Bool
-    var override: HomePalette?
-    var rainOverride: Bool?
-    @State private var hour = Calendar.current.component(.hour, from: Date())
-
-    var body: some View { Color.clear.allowsHitTesting(false) }
-}
-
 struct ShelfContextBackground: View {
     let clipboard: Bool
     let targeted: Bool

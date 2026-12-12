@@ -8,7 +8,7 @@ Notchda should read as part of the hardware: a pure black shape that grows out o
 - **Use the ears.** The strips left and right of the camera are the header. Nothing is stacked under the notch to hold tabs.
 - **Context first.** The island opens on what is happening: a dragged file opens the shelf, playback opens media, otherwise home.
 - **Black notch, fading glass body.** The single native glass shell uses an always-active Dark Aqua popover material. An elliptical scrim centered below the camera uses distance stops 0/0.22/0.48/0.75/1 and alpha 1/0.50/0.22/0.08/0.00, with an 18 pt header feather. Increased contrast uses 1/0.78/0.62/0.50/0.44. There is no procedural shell grain. Text cards use local black wells at 0.36–0.56; reduced transparency replaces the body and cards with opaque #0B0C0F and #181A1F. A 18 pt side and 26 pt bottom window margin preserves contact and floating shadows.
-- **Desktop light.** Home and shelf margins reveal desktop color through the distance scrim. No fixed home mesh or clipboard slate is applied. Drop targeting adds only a restrained blue outline. Album colors and waveform geometry remain unchanged; a local metadata well protects media text.
+- **Desktop light.** Home and shelf margins reveal desktop color through the distance scrim. No fixed home mesh or clipboard slate is applied. Drop targeting adds only a restrained blue outline. Album colors and waveform geometry remain unchanged; a black text shadow protects media text.
 - **Color means state.** The track accent appears only on the scrubber and the waveform. Controls and text otherwise use white at fixed opacities, except calendar event/date colors, timer state colors and hardware error indicators. Artwork, source icons and collapsed artwork presentation retain their colors.
 
 ## Tokens
@@ -21,7 +21,7 @@ Notchda should read as part of the hardware: a pure black shape that grows out o
 | Controls | Capsule |
 | Hairline | 0.5 pt, white 9% |
 | Text | white 96% / 78% / 66% (primary / secondary / tertiary) |
-| Fill | black 52% (card), white 11% (control), white 22% (selected), white 92% (prominent) |
+| Fill | black 32% (card), white 11% (control), white 22% (selected), white 92% (prominent) |
 | Type | SF Pro. Title 16 semibold, body 12, label 11, caption 10. Numbers use `monospacedDigit` |
 | Motion | spring response 0.22, damping 0.90; content crossfade with a 4 pt rise |
 

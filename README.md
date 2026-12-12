@@ -130,7 +130,7 @@ flowchart TD
     AS --> UI["SwiftUI island (Collapsed · Home · Media · Shelf)"]
     PC --> UI
     UI --> GRAPH
-    WX --> BG["Notch falloff · vibrancy backdrop"]
+    BG["Notch falloff · vibrancy backdrop"]
     BG --> UI
 ```
 

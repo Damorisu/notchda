@@ -7,9 +7,13 @@ nonisolated struct QASceneOptions: Equatable {
     let scene: String
     var backdrop = "none"
     var duration: TimeInterval = 60
+    var accessibility: String?
 
     static func parse(_ arguments: [String]) -> Self? {
-        var result: Self?
+        var scene: String?
+        var backdrop = "none"
+        var duration: TimeInterval = 60
+        var accessibility: String?
         var seen = Set<String>()
         var index = 1
         while index < arguments.count {
@@ -19,19 +23,22 @@ nonisolated struct QASceneOptions: Equatable {
             switch key {
             case "--qa-scene":
                 guard scenes.contains(value) else { return nil }
-                if result == nil { result = Self(scene: value) }
-            case "--backdrop": guard backdrops.contains(value) else { return nil }
-            case "--accessibility": guard ["normal", "contrast", "opaque", "keyboard"].contains(value) else { return nil }
+                scene = value
+            case "--backdrop":
+                guard backdrops.contains(value) else { return nil }
+                backdrop = value
+            case "--accessibility":
+                guard ["normal", "contrast", "opaque", "keyboard"].contains(value) else { return nil }
+                accessibility = value
             case "--duration":
                 guard let seconds = Double(value), seconds.isFinite, seconds > 0 else { return nil }
+                duration = seconds
             default: return nil
             }
             index += 2
         }
-        guard var options = result else { return nil }
-        if let i = arguments.firstIndex(of: "--backdrop") { options.backdrop = arguments[i + 1] }
-        if let i = arguments.firstIndex(of: "--duration") { options.duration = Double(arguments[i + 1])! }
-        return options
+        guard let scene else { return nil }
+        return Self(scene: scene, backdrop: backdrop, duration: duration, accessibility: accessibility)
     }
 }
 
@@ -41,8 +48,6 @@ enum QAScene {
         model.isQAScene = true
         model.acceptsPointerHover = true
         model.activeTab = options.scene == "home" ? .home : options.scene.hasPrefix("shelf") ? .shelf : .media
-        model.auditHomePalette = .dusk
-        model.auditHomeRain = false
         model.shelf.setPreviewItems()
         for index in 4...24 { model.clipboard.ingestClipboardCandidate(rawText: "테스트 클립 \(index)") }
         if options.scene == "shelf-clips" {
@@ -58,7 +63,7 @@ enum QAScene {
         runAfter(1) {
             NSApp.windows.forEach { $0.contentView?.layoutSubtreeIfNeeded(); $0.displayIfNeeded() }
             NSApp.updateWindows()
-            if let index = CommandLine.arguments.firstIndex(of: "--accessibility"), CommandLine.arguments[index + 1] == "keyboard" {
+            if options.accessibility == "keyboard" {
                 NSApp.activate(ignoringOtherApps: true)
                 NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible })?.makeKey()
             }

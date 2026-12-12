@@ -48,7 +48,7 @@ struct CalendarSpotlightView: View {
                 Text("오늘")
                     .font(.system(size: IslandDesignTokens.captionSize, weight: .semibold))
                     .foregroundStyle(
-                        calendar.isCurrentWeekDisplayed ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.black
+                        calendar.isCurrentWeekDisplayed ? IslandTextStyle.secondary.color(contrast) : Color.black
                     )
                     .padding(.horizontal, 7)
                     .frame(height: 28)
@@ -88,7 +88,7 @@ struct CalendarSpotlightView: View {
                         Text(day.weekdaySymbol)
                             .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
                             .foregroundStyle(
-                                day.isSelected ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.white.opacity(contrast == .increased ? 0.80 : 0.66)
+                                day.isSelected ? IslandTextStyle.secondary.color(contrast) : IslandTextStyle.tertiary.color(contrast)
                             )
 
                         Text("\(day.dayNumber)")
@@ -190,19 +190,18 @@ struct CalendarSpotlightView: View {
 
     private func dayNumberColor(for day: CalendarWeekDay) -> Color {
         if day.isToday { return IslandDesignTokens.primaryText }
-        return day.isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.88 : 0.78)
+        return day.isSelected ? IslandDesignTokens.primaryText : IslandTextStyle.secondary.color(contrast)
     }
 
     private func eventDotColor(for day: CalendarWeekDay) -> Color {
         if let firstColor = day.eventColors.first {
             return Color(nsColor: firstColor)
         }
-        return Color.white.opacity(contrast == .increased ? 0.88 : 0.78)
+        return IslandTextStyle.secondary.color(contrast)
     }
 }
 
 struct HomeTabCardView: View {
-    @Environment(\.islandContrast) private var contrast
     let model: AppState
 
     private static let timerRowHeight: CGFloat = 80
@@ -270,7 +269,6 @@ struct HomeTimerBarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .islandControlGroup()
         }
         .animation(systemReduceMotion || reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.84), value: timer.phase)
         .padding(6)
@@ -306,7 +304,7 @@ struct HomeTimerBarView: View {
         }
         Text(timer.timeInputError ?? "mm:ss 입력")
             .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
-            .foregroundStyle(timer.timeInputError == nil ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.orange)
+            .foregroundStyle(timer.timeInputError == nil ? IslandTextStyle.secondary.color(contrast) : Color.orange)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
             .frame(height: Self.buttonHeight)
@@ -377,7 +375,7 @@ struct HomeTimerBarView: View {
             Text(preset.title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: isCurrent ? .semibold : .medium))
                 .monospacedDigit()
-                .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.88 : 0.78))
+                .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : IslandTextStyle.secondary.color(contrast))
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.buttonHeight)
                 .islandControlSurface(RoundedRectangle(cornerRadius: 8, style: .continuous), role: isCurrent ? .selected : .standard)
@@ -416,7 +414,6 @@ struct HomeTimerBarView: View {
 struct CircularTimerDialView: View {
     @State private var isHovered = false
     @Environment(\.islandReduceMotion) private var reduceMotion
-    @Environment(\.islandContrast) private var contrast
     @Environment(\.auditImageRendering) private var auditImageRendering
     @Bindable var timer: TimerService
     let tint: Color
@@ -576,7 +573,6 @@ struct CircularTimerDialView: View {
 }
 
 struct HomeQuickSettingsView: View {
-    @Environment(\.islandContrast) private var contrast
     let hardware: HardwareControlService
     let settings: AppSettings
     let onInteractionChanged: (Bool) -> Void
