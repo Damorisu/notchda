@@ -517,7 +517,7 @@ struct CircularTimerDialView: View {
                             timer.beginDialInteraction(atAngleRadians: angle)
                         } else {
                             let previous = Int(timer.effectiveDialSeconds / 300)
-                            timer.updateDialInteraction(toAngleRadians: angle, stepMode: .fastOneMinute)
+                            timer.updateDialInteraction(toAngleRadians: angle, stepMode: NSEvent.modifierFlags.contains(.shift) ? .fineFiveSeconds : .fastOneMinute)
                             if previous != Int(timer.effectiveDialSeconds / 300), !DiagnosticIsolation.isActive {
                                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                             }

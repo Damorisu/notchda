@@ -34,12 +34,15 @@ final class TimerService {
     }
 
     enum DialStepMode: Equatable {
+        case fineFiveSeconds
         case fineOneSecond
         case standardFifteenSeconds
         case fastOneMinute
 
         var stepSeconds: TimeInterval {
             switch self {
+            case .fineFiveSeconds:
+                return 5
             case .fineOneSecond:
                 return 1
             case .standardFifteenSeconds:

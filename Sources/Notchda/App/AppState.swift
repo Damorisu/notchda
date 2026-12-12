@@ -55,6 +55,7 @@ final class AppState {
 
     @ObservationIgnored private var observations: [ObservationLoop] = []
     @ObservationIgnored private var notificationTasks: [Task<Void, Never>] = []
+    @ObservationIgnored private var hoverEntryTask: Task<Void, Never>?
     @ObservationIgnored private var collapseTask: Task<Void, Never>?
     @ObservationIgnored private var desktopRefreshTask: Task<Void, Never>?
     private let desktopContextProvider: (CGRect) -> Bool?
@@ -212,8 +213,27 @@ final class AppState {
 
     func hoverChanged(_ hovering: Bool) {
         guard acceptsPointerHover else { return }
+        hoverEntryTask?.cancel()
         guard hovering != isHovering else { return }
-        applyHoverChange(hovering)
+        if hovering, presentation == .collapsed {
+            hoverEntryTask = runAfter(0.15) { [weak self] in self?.applyHoverChange(true) }
+        } else {
+            applyHoverChange(hovering)
+        }
+    }
+
+    func resetTransientInteractions() {
+        hoverEntryTask?.cancel()
+        collapseTask?.cancel()
+        isHovering = false
+        isButtonInteractionActive = false
+        isMenuInteractionActive = false
+        isMediaInteractionActive = false
+        isHardwareInteractionActive = false
+        timer.endDialInteraction(commit: false)
+        timer.cancelTimeTextEditing()
+        hardware.showsAudioDevices = false
+        animatePresentation(.collapsed)
     }
 
     private func applyHoverChange(_ hovering: Bool) {

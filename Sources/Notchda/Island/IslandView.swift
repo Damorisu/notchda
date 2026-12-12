@@ -465,6 +465,9 @@ struct PointingHandCursorModifier: ViewModifier {
     @State private var isPushed = false
 
     func body(content: Content) -> some View {
+        if #available(macOS 15, *), cursor == .pointingHand {
+            content.pointerStyle(.link)
+        } else {
         content
             .onHover { hovering in
                 if hovering, !isPushed {
@@ -475,6 +478,7 @@ struct PointingHandCursorModifier: ViewModifier {
                 }
             }
             .onDisappear(perform: popIfNeeded)
+        }
     }
 
     private func popIfNeeded() {

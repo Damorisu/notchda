@@ -387,10 +387,17 @@ final class NotchPanelController: NSObject {
             guard let self else { return }
             // The destination Space should inherit hardware geometry, not a stale
             // expanded panel or a half-finished frame spring from the previous one.
-            self.model.hoverChanged(false)
-            self.model.collapse()
+            self.model.resetTransientInteractions()
+            self.volumeScroll.reset()
+            self.panel.makeFirstResponder(nil)
             self.refreshTargetScreen(animated: false)
             self.stationarySpace.attach(windowNumber: self.panel.windowNumber)
+        })
+
+        observers.append(observeNotifications(Notification.Name("com.apple.screenIsLocked"), on: DistributedNotificationCenter.default()) { [weak self] in
+            self?.model.resetTransientInteractions()
+            self?.volumeScroll.reset()
+            self?.panel.makeFirstResponder(nil)
         })
 
         observers.append(observeNotifications(NSWorkspace.screensDidSleepNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
