@@ -282,6 +282,15 @@ enum VisualAudit {
         model.activeTab = .home
         timer.cancel()
         renderCurrentState(fileName: "01_home.png", settleSeconds: 0.20)
+        model.interactionPreview = 1
+        renderCurrentState(fileName: "01c_home_hover.png", settleSeconds: 0.15)
+        model.interactionPreview = 2
+        renderCurrentState(fileName: "01d_home_pressed.png", settleSeconds: 0.15)
+        model.interactionPreview = 0
+        timer.beginDialInteraction(initialAngleRadians: 0)
+        timer.updateDialInteraction(currentAngleRadians: .pi / 3, stepMode: .fastOneMinute)
+        renderCurrentState(fileName: "01e_home_dial_drag.png", settleSeconds: 0.15)
+        timer.endDialInteraction(commit: false)
         hardwareBackend.audio.volume = 0.5
         hardwareBackend.display.brightness = 0.5
         hardware.refreshFromSystem()

@@ -15,6 +15,22 @@ struct ReadmeDemoTests {
         #expect(!ReadmeDemo.validArguments(["Notchda", "--readme-demo", "media", "--glass-backdrop", "unknown"]))
     }
 
+    @Test func interactionSceneExercisesFeedbackAndDial() {
+        let model = ReadmeDemo.makeModel(scene: .interaction)
+        let events = ReadmeDemo.timeline(scene: .interaction)
+        for event in events {
+            event.apply(model)
+            if event.time == 0.5 { #expect(model.interactionPreview == 1) }
+            if event.time == 1.5 { #expect(model.interactionPreview == 2) }
+            if event.time == 5.5 {
+                #expect(model.timer.isDraggingDial)
+                #expect(model.timer.effectiveDialSeconds.truncatingRemainder(dividingBy: 60) == 0)
+            }
+        }
+        #expect(!model.timer.isDraggingDial)
+        #expect(model.timer.phase == .paused)
+    }
+
     @Test func testInMemoryDefaultsRemainIsolated() {
         let first = ReadmeDemoDefaults()
         let second = ReadmeDemoDefaults()
@@ -63,7 +79,7 @@ struct ReadmeDemoTests {
 
 
     @Test func testScenesFitRecordingDurations() {
-        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7, .calendar: 7, .devices: 7, .viz: 12]
+        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7, .calendar: 7, .devices: 7, .viz: 12, .interaction: 9]
         for scene in ReadmeDemoScene.allCases {
             let events = ReadmeDemo.timeline(scene: scene)
             #expect(scene.duration == durations[scene])

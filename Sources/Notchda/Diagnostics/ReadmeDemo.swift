@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 nonisolated enum ReadmeDemoScene: String, CaseIterable {
-    case media, volume, tabs, controls, shelf, calendar, devices, viz
+    case media, volume, tabs, controls, shelf, calendar, devices, viz, interaction
 
     var duration: TimeInterval {
         switch self {
@@ -10,7 +10,7 @@ nonisolated enum ReadmeDemoScene: String, CaseIterable {
         case .media: 10
         case .volume: 8
         case .tabs: 7
-        case .controls: 9
+        case .controls, .interaction: 9
         case .shelf, .calendar, .devices: 7
         }
     }
@@ -122,13 +122,29 @@ enum ReadmeDemo {
 
     static func timeline(scene: ReadmeDemoScene) -> [Event] {
         var events: [Event] = [Event(time: 0, label: [.media, .viz].contains(scene) ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
-            model.activeTab = [.tabs, .controls, .shelf, .calendar].contains(scene) ? .home : .media
+            model.activeTab = [.tabs, .controls, .shelf, .calendar, .interaction].contains(scene) ? .home : .media
             model.setAnimationPreviewExpanded(scene != .media && scene != .viz)
         }]
         func add(_ time: TimeInterval, _ label: String, _ apply: @escaping (AppState) -> Void) {
             events.append(Event(time: time, label: label, apply: apply))
         }
         switch scene {
+        case .interaction:
+            add(0.5, "mock pointer entered controls") { $0.interactionPreview = 1 }
+            add(1.5, "mock mouse down") { $0.interactionPreview = 2 }
+            add(1.8, "mock mouse up") { $0.interactionPreview = 1 }
+            add(2.5, "mock dial drag began") {
+                $0.interactionPreview = 0
+                $0.timer.beginDialInteraction(initialAngleRadians: 0)
+            }
+            for frame in 1...30 {
+                add(2.5 + Double(frame) / 10, "mock dial drag sample \(frame)") {
+                    $0.timer.updateDialInteraction(currentAngleRadians: Double(frame) * .pi / 60, stepMode: .fastOneMinute)
+                }
+            }
+            add(5.6, "mock dial drag ended") { $0.timer.endDialInteraction() }
+            add(6.5, "start timer") { $0.timer.start() }
+            add(7.5, "pause timer") { $0.timer.pause() }
         case .viz:
             for (index, style) in AudioVisualizationStyle.allCases.enumerated() {
                 for expanded in [false, true] {

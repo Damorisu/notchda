@@ -46,7 +46,7 @@ Heights are the body below the ears.
   - Previous, play/pause, and next.
 - Bottom: a full-width scrubber, 3 pt and 5 pt on hover, with elapsed and remaining time in monospaced digits.
 
-**Home, 238 pt.**
+**Home, 264 pt.**
 - Left column:
   - The week strip and the next two events.
   - A compact timer row: a 64 pt dial, start, and three presets.
@@ -96,3 +96,23 @@ Rendering updates CALayer paths at 30 Hz using the view's display link. Hidden, 
 Local release audit (2026-12-12, synthetic fixture, eight-second samples): mirror peak 0.93% collapsed / 3.80% expanded; dot matrix 0.89% / 3.79%; jelly wave 0.98% / 3.89%. All six samples were valid at 30.0–30.1 FPS. These are local measurements, not a guarantee on other hardware. Inactive LED geometry is cached; moving expanded LEDs use simple rectangular paths, and the bass glow follows the current graph path with a five-point shadow, while the album halo uses a radial gradient layer.
 
 Live sound response is opt-in and requires macOS 14.2 and audio capture permission. The usage text is “재생 중인 소리에 음향 그래프를 반응시킵니다. 오디오는 저장하거나 전송하지 않습니다.” Core Audio process objects are matched by source bundle ID, including helper suffixes, with a global tap excluding our PID as fallback. A private aggregate and dedicated serial IOProc queue feed a 1024-point Hann/vDSP FFT, six logarithmic bands and EMA. Only band snapshots reach the main thread at 30 Hz. No audio is saved or transmitted. Capture is destroyed on pause, collapse, hiding, occlusion, setting disable, reduced motion or power policy. Two seconds of silence or a start failure releases capture and falls back to synthesis for the current visible session, until the track or opt-in changes. Collapsed ears always synthesize. Diagnostic and test entry points block tap creation and clipboard keychain access and default to mock hardware.
+
+
+### Interaction surfaces
+
+Buttons and clickable rows reserve at least 28 × 28 pt. Hover adds a 7% white
+highlight over 120 ms; pressing scales the surface to 0.96 and brightens it.
+Native control glass remains noninteractive so it does not duplicate feedback.
+The inactive panel accepts the first click. Timer ring dragging uses minute
+snaps and five-minute alignment haptics; wheel and arrow keys adjust minutes.
+The ring uses an open-hand cursor and supports accessibility adjustment.
+
+Nested scroll views and slider wheel catchers own both scroll axes for the
+entire gesture, including momentum and document edges. The output device
+surface additionally blocks panel volume writes and the volume HUD. Active
+presses, timer edits/drags, menus and sheets prevent automatic collapse, with
+at least 450 ms of pointer-exit grace.
+
+The isolated `interaction` scene shows mock hover, press, dial dragging, start
+and pause. Visual audit images `01c_home_hover.png`, `01d_home_pressed.png` and
+`01e_home_dial_drag.png` cover the corresponding states.

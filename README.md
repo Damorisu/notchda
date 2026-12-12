@@ -173,6 +173,7 @@ media, hardware, clipboard history or user files are changed.
 
 | Scene | Seconds | Sequence |
 | --- | ---: | --- |
+| `interaction` | 9 | Mock hover, press, minute-snapped dial drag, start and pause |
 | `viz` | 12 | Mirror Peak → Dot Matrix → Jelly Wave, in the ears and expanded media |
 | `media` | 10 | Collapsed → expanded → ambient playback → two track changes |
 | `volume` | 8 | Media with rising/falling volume and the right-ear HUD |
