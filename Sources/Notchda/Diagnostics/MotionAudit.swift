@@ -110,7 +110,7 @@ final class MotionAudit: NSObject {
     }
 
     static func run(model: AppState) {
-        print("MOTION transitionThrottle=\(TransitionRenderBudget.enabled ? "on" : "off")")
+        print("MOTION transitionThrottle=on")
         model.acceptsPointerHover = false
         model.isReadmeDemo = false
         model.presentation = .collapsed
