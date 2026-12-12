@@ -257,7 +257,7 @@ final class NotchPanelController: NSObject {
     private var localScrollMonitor: Any?
     private var tabSwipe = TabSwipeTracker()
     private var volumeScroll = ControlScrollAccumulator()
-    private var scrollOwnedByControl = false
+    private var scrollOwnership = PanelScrollOwnership()
     private var dragChangeCountAtMouseDown = NSPasteboard(name: .drag).changeCount
     private var activeDragSessionHasFiles = false
     private var isExpandedForDrag = false
@@ -497,11 +497,13 @@ final class NotchPanelController: NSObject {
         let momentumPhase = event.momentumPhase
         let startsGesture = phase.contains(.began) || phase.contains(.mayBegin)
         let isWheel = phase.isEmpty && momentumPhase.isEmpty
-        if startsGesture || isWheel {
-            scrollOwnedByControl = pointerOwnsScrolling(event)
-        }
+        let yieldsToContent = scrollOwnership.yieldsToContent(
+            phase: phase, momentumPhase: momentumPhase,
+            pointerInScrollableContent: pointerOwnsScrolling(event),
+            modalContentOpen: model.blocksGlobalScroll || panel.attachedSheet != nil
+        )
         if startsGesture { volumeScroll.reset() }
-        guard !scrollOwnedByControl, !model.hardware.showsAudioDevices, !model.timer.isUserInteracting else {
+        guard !yieldsToContent else {
             volumeScroll.reset()
             return
         }
@@ -531,16 +533,11 @@ final class NotchPanelController: NSObject {
         }
     }
 
-    /// True when the view under the pointer is a slider's scroll catcher.
+    /// Scrollable descendants own both axes, even at their document edges.
     private func pointerOwnsScrolling(_ event: NSEvent) -> Bool {
         guard let contentView = panel.contentView else { return false }
         let point = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-        var view = contentView.hitTest(point)
-        while let current = view {
-            if current is ScrollWheelStepView.ScrollWheelCatcherView || current is NSScrollView { return true }
-            view = current.superview
-        }
-        return false
+        return PanelScrollOwnership.ownsScrolling(contentView.hitTest(point))
     }
 
     private func updateGlobalClickMonitor(presentation: IslandPresentation? = nil) {

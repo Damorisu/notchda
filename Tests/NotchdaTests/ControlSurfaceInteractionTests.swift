@@ -1,9 +1,49 @@
 import AppKit
 import Foundation
 import Testing
+import SwiftUI
 @testable import Notchda
 
 @Suite struct ControlSurfaceInteractionTests {
+    @Test func internalScrollOwnershipSurvivesEdgesAndMomentum() {
+        var route = PanelScrollOwnership()
+        let result1 = route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: true, modalContentOpen: false)
+        #expect(result1)
+        let result2 = route.yieldsToContent(phase: .changed, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false)
+        #expect(result2)
+        let result3 = route.yieldsToContent(phase: [], momentumPhase: .changed, pointerInScrollableContent: false, modalContentOpen: false)
+        #expect(result3)
+        let result4 = !route.yieldsToContent(phase: .began, momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: false)
+        #expect(result4)
+        let result5 = route.yieldsToContent(phase: [], momentumPhase: [], pointerInScrollableContent: false, modalContentOpen: true)
+        #expect(result5)
+        let scroll = NSScrollView()
+        let document = NSView()
+        let row = NSView()
+        scroll.documentView = document
+        document.addSubview(row)
+        #expect(PanelScrollOwnership.ownsScrolling(row))
+        #expect(!PanelScrollOwnership.ownsScrolling(NSView()))
+    }
+
+    @Test func deviceSheetSuppressesVolumeAndHUD() {
+        let model = ReadmeDemo.makeModel(scene: .devices)
+        let before = model.hardware.audioOutput.level
+        model.hardware.showsAudioDevices = true
+        model.stepVolumeFromScroll(by: 1)
+        #expect(model.hardware.audioOutput.level == before)
+        #expect(!model.isVolumeHUDVisible)
+        model.hardware.showsAudioDevices = false
+        model.stepVolumeFromScroll(by: 1)
+        #expect(model.hardware.audioOutput.level > before)
+        #expect(model.isVolumeHUDVisible)
+    }
+
+    @Test func hostingViewAcceptsInactiveFirstClick() {
+        let view = FirstMouseHostingView(rootView: SwiftUI.Text("Test"))
+        #expect(view.acceptsFirstMouse(for: nil))
+    }
+
     @Test func testDesktopAndFinderFileWindowHaveDifferentCompactMediaContexts() {
         let frame = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let folder = DesktopWindowSnapshot(ownerPID: 10, layer: 0, bounds: CGRect(x: 100, y: 100, width: 800, height: 600))
