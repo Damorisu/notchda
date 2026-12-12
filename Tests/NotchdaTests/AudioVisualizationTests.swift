@@ -30,6 +30,20 @@ import Testing
         for _ in 0..<120 { dynamics.advance([0]) }
         #expect(dynamics.peaks[0] < 0.001)
     }
+    @Test func perceptualLevelsKeepRestLowAndKicksFull() {
+        #expect(VisualizationLevel.mapped(0.17) == 0.2)
+        #expect(VisualizationLevel.mapped(1) == 1)
+        #expect(VisualizationLevel.mapped(0.9) > 0.93)
+        #expect(VisualizationLevel.mapped(0.5) > 0.6)
+        var dynamics = VisualizationDynamics()
+        let seed = SyntheticBands.seed("test track")
+        var litRows = 0.0
+        for frame in 0..<300 {
+            dynamics.advance(SyntheticBands.values(time: Double(frame) / 30, seed: seed))
+            litRows += dynamics.levels.map { ceil(VisualizationLevel.mapped($0) * 8) }.reduce(0, +) / 6
+        }
+        #expect(litRows / 300 >= 3 && litRows / 300 <= 6)
+    }
     @Test func stylesCycleAndPersistWithoutUserPreferences() {
         let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)
@@ -111,7 +125,7 @@ import Testing
     }
     @Test func expandedGraphsFitAndStayStoppedUnderReduceMotion() {
         for style in AudioVisualizationStyle.allCases {
-            let view = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 56))
+            let view = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 40))
             view.configure(playing: true, visible: true, count: 14, color: .cyan, glow: 2,
                            reduceMotion: true, style: style, seed: 17)
             view.layoutSubtreeIfNeeded()

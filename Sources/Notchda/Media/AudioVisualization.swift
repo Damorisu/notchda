@@ -14,6 +14,14 @@ nonisolated enum AudioVisualizationStyle: String, CaseIterable, Identifiable {
     var next: Self { Self.allCases[(Self.allCases.firstIndex(of: self)! + 1) % Self.allCases.count] }
 }
 
+/// Shared perceptual scale for expanded graphs and compact notch wings.
+nonisolated enum VisualizationLevel {
+    static func mapped(_ value: Double) -> Double {
+        // Preserve a 20% resting body while opening up the rhythmic range.
+        0.2 + 0.8 * pow(min(1, max(0, (value - 0.2) / 0.8)), 0.6)
+    }
+}
+
 nonisolated struct VisualizationDynamics {
     private(set) var levels = [Double](repeating: 0, count: 6)
     private(set) var peaks = [Double](repeating: 0, count: 6)

@@ -429,7 +429,7 @@ enum VisualAudit {
         // Render the actual README event states with isolated demo fixtures.
         canvasContainer.showsMenuBar = false
         hostWindow.setContentSize(NSSize(width: 800, height: 360))
-        for scene in [ReadmeDemoScene.volume, .tabs, .shelf, .viz] {
+        for scene in [ReadmeDemoScene.volume, .tabs, .shelf, .viz, .devices] {
             model = ReadmeDemo.makeModel(scene: scene)
             model.geometry = geometry
             for (index, event) in ReadmeDemo.timeline(scene: scene).enumerated() {
@@ -445,11 +445,11 @@ enum VisualAudit {
         // Render native graph layers directly: ImageRenderer cannot evaluate
         // asynchronous NSViewRepresentable snapshots in a fresh display list.
         for style in AudioVisualizationStyle.allCases {
-            let graph = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 56))
+            let graph = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 40))
             graph.configure(playing: true, visible: true, count: 14, color: .cyan, glow: 5,
                             reduceMotion: true, style: style, seed: 17, palette: .fallback)
             graph.layoutSubtreeIfNeeded()
-            if let context = CGContext(data: nil, width: 640, height: 224, bitsPerComponent: 8,
+            if let context = CGContext(data: nil, width: 640, height: 160, bitsPerComponent: 8,
                                        bytesPerRow: 2560, space: CGColorSpaceCreateDeviceRGB(),
                                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
                 context.scaleBy(x: 4, y: 4)

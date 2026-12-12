@@ -209,7 +209,7 @@ final class WaveformLayerView: NSView {
     private func render() {
         guard bounds.width > 0, bounds.height > 0 else { return }
         let path = CGMutablePath(), peakPath = CGMutablePath()
-        let offPath = CGMutablePath(), reflected = CGMutablePath()
+        let offPath = CGMutablePath()
         let rebuildGrid = unlit.path == nil || gridSize != bounds.size
         let large = columns == 14
         let width = bounds.width / CGFloat(columns)
@@ -221,16 +221,18 @@ final class WaveformLayerView: NSView {
         }
         switch style {
         case .mirrorPeak:
-            let baseline = large ? bounds.height * 0.40 : bounds.midY
+            let baseline = bounds.midY
+            let capGap: CGFloat = large ? 2.5 : 1
+            let halfHeight = max(1, bounds.height / 2 - capGap - 1)
             for i in 0..<columns {
-                let amplitude = max(0.12, level(dynamics.levels, i)) * height * (large ? 0.43 : 0.5)
+                let amplitude = VisualizationLevel.mapped(level(dynamics.levels, i)) * halfHeight
                 let x = CGFloat(i) * width + 0.6
                 let barWidth = max(1, width - (large ? 3 : 1.2))
-                path.addRoundedRect(in: CGRect(x: x, y: large ? baseline : baseline - amplitude, width: barWidth, height: large ? amplitude : amplitude * 2), cornerWidth: barWidth / 2, cornerHeight: barWidth / 2)
-                if large { reflected.addRoundedRect(in: CGRect(x: x, y: baseline - amplitude, width: barWidth, height: amplitude), cornerWidth: barWidth / 2, cornerHeight: barWidth / 2) }
-                let peak = max(0.12, level(dynamics.peaks, i)) * height * (large ? 0.43 : 0.5)
-                peakPath.addRect(CGRect(x: x, y: min(bounds.height - 1, baseline + peak), width: barWidth, height: 0.8))
-                if !large { peakPath.addRect(CGRect(x: x, y: baseline - peak, width: barWidth, height: 0.8)) }
+                path.addRoundedRect(in: CGRect(x: x, y: baseline - amplitude,
+                    width: barWidth, height: amplitude * 2),
+                    cornerWidth: barWidth / 2, cornerHeight: barWidth / 2)
+                let peak = VisualizationLevel.mapped(level(dynamics.peaks, i)) * halfHeight
+                peakPath.addRect(CGRect(x: x, y: baseline + peak + capGap, width: barWidth, height: 0.8))
             }
         case .dotMatrix:
             let rows = large ? 8 : 6
@@ -238,8 +240,8 @@ final class WaveformLayerView: NSView {
             let cellWidth = bounds.width / CGFloat(dotColumns)
             let cellHeight = bounds.height / CGFloat(rows)
             for x in 0..<dotColumns {
-                let lit = max(1, Int(ceil(level(dynamics.levels, x) * Double(rows))))
-                let peak = min(rows - 1, max(0, Int(level(dynamics.peaks, x) * Double(rows))))
+                let lit = max(1, Int(ceil(VisualizationLevel.mapped(level(dynamics.levels, x)) * Double(rows))))
+                let peak = min(rows - 1, max(0, Int(VisualizationLevel.mapped(level(dynamics.peaks, x)) * Double(rows))))
                 for y in 0..<rows {
                     let rect = CGRect(x: CGFloat(x) * cellWidth + 0.5, y: CGFloat(y) * cellHeight + 0.4, width: cellWidth - 1, height: cellHeight - 0.8)
                     if rebuildGrid { offPath.addRoundedRect(in: rect, cornerWidth: 0.6, cornerHeight: 0.6) }
@@ -283,7 +285,7 @@ final class WaveformLayerView: NSView {
         if style == .dotMatrix && rebuildGrid { unlit.path = offPath; gridSize = bounds.size }
         unlit.isHidden = style != .dotMatrix
         unlit.fillColor = NSColor.white.withAlphaComponent(0.06).cgColor
-        reflection.frame = bounds; reflection.path = reflected
+        reflection.frame = bounds; reflection.path = nil
         reflection.fillColor = albumColors[0].withAlphaComponent(0.36).cgColor
         for (index, layer) in ribbons.enumerated() {
             layer.frame = bounds

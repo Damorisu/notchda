@@ -361,15 +361,24 @@ struct MediaView: View {
             && model.presentation == .expanded
             && contentRevealProgress > 0.985
 
-        Group {
-            if model.hardware.showsAudioDevices {
-                AudioOutputDeviceList(hardware: model.hardware, allowsRoutePicker: !model.isReadmeDemo)
-            } else if let track = trackTransition.displayedTrack ?? media.track {
-                player(track)
-            } else {
-                emptyState
+        GeometryReader { proxy in
+            ZStack(alignment: .topTrailing) {
+                if model.hardware.showsAudioDevices {
+                    AudioOutputDeviceList(hardware: model.hardware, allowsRoutePicker: !model.isReadmeDemo)
+                        .frame(maxWidth: 280)
+                        .transition(.scale(scale: 0.88, anchor: UnitPoint(
+                            x: 1 - 15 / max(1, proxy.size.width),
+                            y: (Self.artworkSize - 15) / max(1, proxy.size.height)
+                        )).combined(with: .opacity))
+                } else if let track = trackTransition.displayedTrack ?? media.track {
+                    player(track)
+                } else {
+                    emptyState
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
+        .animation(settings.reduceMotion || systemReduceMotion ? nil : .easeOut(duration: 0.18), value: model.hardware.showsAudioDevices)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
@@ -411,11 +420,6 @@ struct MediaView: View {
     private func player(_ track: NowPlayingTrack) -> some View {
         let controlAccent = interpolatedArtworkAccent(fallback: track)
         let controlsMatchCurrentTrack = media.controlsMatch(track)
-        let canSkipSeconds = controlsMatchCurrentTrack && track.duration > 0
-        // Music keeps the three essential transport controls; long-form
-        // audio and video add 15-second skips.
-        let showsSecondSkips = track.contentKind != .music
-
         return VStack(spacing: 0) {
             HStack(alignment: .top, spacing: IslandDesignTokens.contentInset) {
                 Button {
@@ -459,20 +463,6 @@ struct MediaView: View {
                     Spacer(minLength: 0)
 
                     HStack(spacing: 12) {
-                        MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
-                            label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
-                            model.hardware.showsAudioDevices = true
-                        }
-
-                        if showsSecondSkips {
-                            MediaControlButton(
-                                symbol: "gobackward.15",
-                                label: "15초 뒤로",
-                                size: 30,
-                                isEnabled: canSkipSeconds,
-                                action: { media.skipBackward(15) }
-                            )
-                        }
                         MediaControlButton(
                             symbol: "backward.fill",
                             label: "이전 항목",
@@ -495,22 +485,20 @@ struct MediaView: View {
                             isEnabled: controlsMatchCurrentTrack,
                             action: media.nextTrack
                         )
-                        if showsSecondSkips {
-                            MediaControlButton(
-                                symbol: "goforward.15",
-                                label: "15초 앞으로",
-                                size: 30,
-                                isEnabled: canSkipSeconds,
-                                action: { media.skipForward(15) }
-                            )
-                        }
                     }
                     .islandControlGroup()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: Self.artworkSize)
                 .overlay(alignment: .topTrailing) {
                     visualization(track, accent: controlAccent.color)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
+                        label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
+                        model.hardware.showsAudioDevices = true
+                    }
                 }
             }
 
@@ -592,7 +580,7 @@ struct MediaView: View {
                     accent: track.accent, artwork: track.artwork
                 )
             )
-            .frame(width: 160, height: 56)
+            .frame(width: 160, height: 40)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
                 if showsStyleLabel {
