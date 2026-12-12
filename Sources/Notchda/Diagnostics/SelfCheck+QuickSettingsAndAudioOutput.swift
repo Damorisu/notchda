@@ -57,6 +57,19 @@ extension SelfCheck {
             }
         }
 
+        let devicesBackend = VisualAuditHardwareBackend()
+        let devicesService = HardwareControlService(backend: devicesBackend, observeSystemNotifications: false)
+        devicesService.start()
+        devicesService.selectAudioDevice(2)
+        expect(devicesService.audioState.deviceID == 2, "mock output selection updates current device", failures: &failures)
+        devicesBackend.rejectsDeviceSelection = true
+        devicesService.selectAudioDevice(3)
+        expect(devicesService.audioState.deviceID == 2 && devicesService.deviceSelectionError != nil,
+               "rejected output selection preserves current device", failures: &failures)
+        devicesBackend.devices.removeLast()
+        devicesBackend.onExternalChange?()
+        expect(devicesService.audioDevices.count == 2, "external device removal refreshes list", failures: &failures)
+
         let mockHW = MockHardwareBackend()
         let hwService = HardwareControlService(backend: mockHW, observeSystemNotifications: false)
         hwService.start()

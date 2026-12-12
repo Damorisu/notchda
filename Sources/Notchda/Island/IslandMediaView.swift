@@ -360,7 +360,9 @@ struct MediaView: View {
             && contentRevealProgress > 0.985
 
         Group {
-            if let track = trackTransition.displayedTrack ?? media.track {
+            if model.hardware.showsAudioDevices {
+                AudioOutputDeviceList(hardware: model.hardware, allowsRoutePicker: !model.isReadmeDemo)
+            } else if let track = trackTransition.displayedTrack ?? media.track {
                 player(track)
             } else {
                 emptyState
@@ -450,6 +452,11 @@ struct MediaView: View {
                     Spacer(minLength: 0)
 
                     HStack(spacing: 12) {
+                        MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
+                            label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
+                            model.hardware.showsAudioDevices = true
+                        }
+
                         if showsSecondSkips {
                             MediaControlButton(
                                 symbol: "gobackward.15",

@@ -40,6 +40,21 @@ final class VisualAuditHardwareBackend: HardwareControlBackend {
         keyboard.brightness = value
         return true
     }
+    var devices = [
+        AudioOutputDevice(id: 1, name: "Test Speakers", kind: .builtIn),
+        AudioOutputDevice(id: 2, name: "Test Headphones", kind: .headphones),
+        AudioOutputDevice(id: 3, name: "Test Bluetooth", kind: .bluetooth)
+    ]
+    var rejectsDeviceSelection = false
+    func readAudioDevices() -> [AudioOutputDevice] { devices }
+    func selectAudioDevice(_ id: UInt32) -> Bool {
+        guard !rejectsDeviceSelection, let device = devices.first(where: { $0.id == id }) else { return false }
+        audio.deviceID = id
+        audio.deviceName = device.name
+        audio.transportKind = device.kind
+        onExternalChange?()
+        return true
+    }
     func readAudioState() -> AudioOutputState { audio }
     func setAudioVolume(_ value: Float) -> Bool {
         audio.volume = value
