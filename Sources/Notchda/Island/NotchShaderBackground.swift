@@ -880,7 +880,9 @@ final class NotchShaderHostNSView: NSView {
                 guard let self else { return }
                 let animatePhase = self.shouldAnimatePhase && !self.rendersSnapshot
                     && self.window?.occlusionState.contains(.visible) == true
-                self.renderSingleFrame(isAnimatingPhase: animatePhase)
+                if TransitionRenderBudget.shouldRender(last: &self.lastBudgetFrame) {
+                    self.renderSingleFrame(isAnimatingPhase: animatePhase)
+                }
                 if !self.needsActiveTickLoop {
                     self.stopRenderLoop()
                 }
@@ -897,6 +899,7 @@ final class NotchShaderHostNSView: NSView {
         interpolator.pauseTrackingClock()
     }
 
+    private var lastBudgetFrame = 0.0
     private func renderSingleFrame(isAnimatingPhase: Bool) {
         guard isVisible, !isSystemSleeping,
               rendersSnapshot || (window?.isVisible == true && !isHiddenOrHasHiddenAncestor) else { return }

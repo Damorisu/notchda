@@ -203,6 +203,8 @@ struct IslandRootView: View {
         .environment(\.interactionPreview, model.interactionPreview)
         .environment(\.keyboardNavigation, model.keyboardNavigation)
         .environment(\.islandReduceMotion, reducedMotion)
+        .onChange(of: model.presentation) { _, _ in TransitionRenderBudget.begin() }
+        .onChange(of: model.activeTab) { _, _ in TransitionRenderBudget.begin() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
@@ -453,7 +455,8 @@ struct ExpandedIslandView: View, Equatable {
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
             ZStack(alignment: .top) {
-                tabContent(model.activeTab)
+                StableTabContent(model: model, tab: model.activeTab)
+                    .equatable()
                     .frame(height: NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
                     .id(model.activeTab)
                     .transition(reduceMotion ? .opacity : IslandDesignTokens.contentTransition)
@@ -469,7 +472,20 @@ struct ExpandedIslandView: View, Equatable {
         if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }
     }
 
-    @ViewBuilder private func tabContent(_ tab: IslandExpandedTab) -> some View {
+}
+
+private struct StableTabContent: View, Equatable {
+    let model: AppState
+    let tab: IslandExpandedTab
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model && lhs.tab == rhs.tab }
+    var body: some View {
+        let _ = reportChanges()
+        content
+    }
+    private func reportChanges() {
+        if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }
+    }
+    @ViewBuilder private var content: some View {
         switch tab {
         case .home: HomeTabCardView(model: model)
         case .media: MediaView(model: model)

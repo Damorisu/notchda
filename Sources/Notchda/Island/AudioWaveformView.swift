@@ -211,11 +211,15 @@ final class WaveformLayerView: NSView {
             }
         }
     }
+    private var lastBudgetFrame = 0.0
     @objc private func tick() {
+        let previousFrame = lastBudgetFrame
+        guard TransitionRenderBudget.shouldRender(last: &lastBudgetFrame) else { return }
+        let dt = previousFrame > 0 ? min(0.1, lastBudgetFrame - previousFrame) : 1.0 / 30
         var bands = SyntheticBands.values(time: CACurrentMediaTime(), seed: seed)
         if #available(macOS 14.2, *), let tap = capture as? ProcessAudioCapture {
             let live = tap.bands.snapshot()
-            if silence.update(bands: live, dt: 1 / 30) { stopCapture(); captureFailed = true }
+            if silence.update(bands: live, dt: dt) { stopCapture(); captureFailed = true }
             else if (live.max() ?? 0) >= 0.008 { bands = live }
         }
         if style == .waveLine {
@@ -226,12 +230,12 @@ final class WaveformLayerView: NSView {
             }
             if let live { lastLiveMood = live }
             let target = live != nil && (live?.loudness ?? 0) > 0.008 ? 1.0 : 0.0
-            liveMix += (target - liveMix) * (1 - exp(-(1.0 / 30) / 0.45))
+            liveMix += (target - liveMix) * (1 - exp(-dt / 0.45))
             smoothedMood = synthetic.mixed(with: lastLiveMood, amount: liveMix)
-            presence.advance(playing: playing, dt: 1 / 30)
-            wavePhase = (wavePhase + smoothedMood.flowSpeed / 30 * (0.20 + 0.80 * presence.value)).truncatingRemainder(dividingBy: 2 * .pi * 1024)
+            presence.advance(playing: playing, dt: dt)
+            wavePhase = (wavePhase + smoothedMood.flowSpeed * dt * (0.20 + 0.80 * presence.value)).truncatingRemainder(dividingBy: 2 * .pi * 1024)
         }
-        phase += 1 / 30
+        phase += dt
         renderedFrameCount += 1
         Self.totalRenderedFrameCount += 1
         dynamics.advance(bands)
