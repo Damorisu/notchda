@@ -30,7 +30,7 @@ struct AudioOutputDeviceList: View {
                         .buttonStyle(.plain)
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
-                    if allowsRoutePicker {
+                    if allowsRoutePicker && !DiagnosticIsolation.isActive {
                         HStack {
                             Text("AirPlay").font(.caption)
                             Spacer()

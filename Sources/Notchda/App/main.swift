@@ -3,7 +3,7 @@ import Darwin
 
 if CommandLine.arguments.contains("--readme-demo"),
    !ReadmeDemo.validArguments(CommandLine.arguments) {
-    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices> [--glass-backdrop <glass|visual>] [--dry-timeline]\n", stderr)
+    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices> [--glass-backdrop <glass|visual>] [--dry-timeline] [--no-backdrop]\n", stderr)
     Darwin.exit(2)
 }
 

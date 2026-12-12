@@ -92,6 +92,7 @@ struct ClipboardEncryptedStore {
         service: String = "com.notchda.clipboard.key.v1",
         account: String = "aes256-gcm"
     ) throws -> SymmetricKey {
+        guard !DiagnosticIsolation.isActive else { throw NSError(domain: "Notchda.Clipboard", code: 1) }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

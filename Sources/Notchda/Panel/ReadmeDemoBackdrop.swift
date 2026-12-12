@@ -15,12 +15,16 @@ final class ReadmeDemoBackdrop: NSWindow {
         ignoresMouseEvents = true
         hasShadow = false
         isOpaque = true
-        contentView = ReadmeDemoBackdropView()
+        let backdrop = ReadmeDemoBackdropView()
+        backdrop.notchSize = geometry.hasPhysicalNotch ? NSSize(width: geometry.physicalNotchWidth, height: geometry.physicalNotchHeight) : .zero
+        contentView = backdrop
         orderFrontRegardless()
     }
 }
 
 private final class ReadmeDemoBackdropView: NSView {
+    var notchSize = NSSize.zero
+
     override func draw(_ dirtyRect: NSRect) {
         NSColor(calibratedRed: 0.025, green: 0.03, blue: 0.045, alpha: 1).setFill()
         bounds.fill()
@@ -41,6 +45,13 @@ private final class ReadmeDemoBackdropView: NSView {
                 (color.withAlphaComponent(0), 1))?
                 .draw(fromCenter: center, radius: 0, toCenter: center,
                       radius: bounds.width * radius, options: [])
+        }
+        if notchSize.width > 0 {
+            let rect = NSRect(x: bounds.midX - notchSize.width / 2,
+                              y: bounds.maxY - notchSize.height, width: notchSize.width,
+                              height: notchSize.height + 12)
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 12, yRadius: 12).fill()
         }
     }
 }

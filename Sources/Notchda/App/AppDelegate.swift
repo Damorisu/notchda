@@ -52,7 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
-            readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
+            if !CommandLine.arguments.contains("--no-backdrop") {
+                readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
+            }
             // Allow initial panel layout and the backdrop to reach the window server.
             runAfter(0.5) { [model] in
                 for window in NSApp.windows where window.isVisible {

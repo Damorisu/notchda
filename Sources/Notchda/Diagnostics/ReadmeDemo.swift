@@ -55,7 +55,7 @@ enum ReadmeDemo {
             let option = arguments[index]
             guard seen.insert(option).inserted else { return false }
             switch option {
-            case "--dry-timeline": index += 1
+            case "--dry-timeline", "--no-backdrop": index += 1
             case "--readme-demo", "--glass-backdrop":
                 guard index + 1 < arguments.count else { return false }
                 let value = arguments[index + 1]
