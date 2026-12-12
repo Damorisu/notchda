@@ -241,7 +241,7 @@ final class NotchPanel: NSPanel {
         inputFocus = .none
         model?.keyboardNavigation = false
         keyInputAllowed = false
-        makeFirstResponder(nil)
+        _ = makeFirstResponder(nil)
         if isKeyWindow { resignKey() }
     }
     weak var model: AppState?
@@ -255,7 +255,7 @@ final class NotchPanel: NSPanel {
             keyInputAllowed = textInput || inputFocus != .none
             if keyInputAllowed { makeKey() }
             else {
-                makeFirstResponder(nil)
+                _ = makeFirstResponder(nil)
                 model?.timer.cancelTimeTextEditing()
                 if isKeyWindow { resignKey() }
             }
@@ -434,7 +434,7 @@ final class NotchPanelController: NSObject {
             self.lastInputTab = input.activeTab
             self.panel.keyInputAllowed = self.panel.keyInputAllowed || self.panel.inputFocus != .none
             if presentation == .collapsed, self.panel.isKeyWindow {
-                self.panel.makeFirstResponder(nil)
+                _ = self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
             }
             self.updateGlobalClickMonitor(presentation: presentation)
@@ -463,7 +463,7 @@ final class NotchPanelController: NSObject {
             // expanded panel or a half-finished frame spring from the previous one.
             self.model.resetTransientInteractions()
             self.volumeScroll.reset()
-            self.panel.makeFirstResponder(nil)
+            _ = self.panel.makeFirstResponder(nil)
             self.refreshTargetScreen(animated: false)
             self.stationarySpace.attach(windowNumber: self.panel.windowNumber)
         })
@@ -471,7 +471,7 @@ final class NotchPanelController: NSObject {
         observers.append(observeNotifications(Notification.Name("com.apple.screenIsLocked"), on: DistributedNotificationCenter.default()) { [weak self] in
             self?.model.resetTransientInteractions()
             self?.volumeScroll.reset()
-            self?.panel.makeFirstResponder(nil)
+            _ = self?.panel.makeFirstResponder(nil)
         })
 
         observers.append(observeNotifications(NSWorkspace.screensDidSleepNotification, on: NSWorkspace.shared.notificationCenter) { [weak self] in
@@ -504,7 +504,7 @@ final class NotchPanelController: NSObject {
             self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.inputFocus != .none, timerEditing: editing, keyboardNavigation: self.model.keyboardNavigation)
             if editing { self.panel.makeKey() }
             else if !self.panel.keyInputAllowed {
-                self.panel.makeFirstResponder(nil)
+                _ = self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
             }
         })
@@ -688,11 +688,11 @@ final class NotchPanelController: NSObject {
         model.keyboardNavigation = false
         panel.inputFocus = .none
         panel.keyInputAllowed = false
-        panel.makeFirstResponder(nil)
+        _ = panel.makeFirstResponder(nil)
         if panel.isKeyWindow { panel.resignKey() }
         if model.timer.isEditingTimeText {
             model.timer.cancelTimeTextEditing()
-            panel.makeFirstResponder(nil)
+            _ = panel.makeFirstResponder(nil)
         }
         model.collapse()
     }
