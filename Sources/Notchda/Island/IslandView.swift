@@ -56,6 +56,8 @@ nonisolated enum IslandDesignTokens {
     static let tabHeightSpring = Animation.spring(response: 0.30, dampingFraction: 0.88, blendDuration: 0.06)
     static let wingSpring = Animation.spring(response: 0.30, dampingFraction: 0.86, blendDuration: 0.06)
     static let tabCapsuleSpring = Animation.spring(response: 0.30, dampingFraction: 0.78, blendDuration: 0.05)
+    static let tabCapsuleLeadingEdgeSpring = Animation.spring(response: 0.22, dampingFraction: 0.80)
+    static let tabCapsuleTrailingEdgeSpring = Animation.spring(response: 0.34, dampingFraction: 0.86)
     static let controlPressSpring = Animation.spring(response: 0.20, dampingFraction: 0.72)
     static let reduceMotionAnimation = Animation.easeOut(duration: 0.14)
     static let contentRise: CGFloat = 4

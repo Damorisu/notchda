@@ -86,7 +86,6 @@ private struct EarCapsuleBackground: ViewModifier {
 
 struct IslandTabCapsule: View {
     let model: AppState
-    @Namespace private var selection
     @Environment(\.islandReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -108,13 +107,16 @@ struct IslandTabCapsule: View {
                         )
                         .contentShape(Capsule())
                 }
-                .modifier(TabSelectionGlass(selected: isSelected, namespace: selection))
                 .buttonStyle(IslandInteractionButtonStyle())
                 .qaControl("tab-" + (tab == .home ? "home" : tab == .media ? "media" : "shelf"))
                 .help(tab.rawValue)
                 .accessibilityLabel(tab.rawValue)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+        }
+        .background {
+            TabSelectionIndicator(tab: model.presentedTab)
+                .allowsHitTesting(false)
         }
         .islandControlGroup(spacing: 0)
         .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring, value: model.presentedTab)
@@ -264,26 +266,39 @@ private struct ShelfModeEarToggle: View {
     }
 }
 
-private struct TabSelectionGlass: ViewModifier {
-    let selected: Bool
-    let namespace: Namespace.ID
+/// One persistent surface; each edge owns its animation so the leading edge
+/// departs first and the trailing edge catches up at the destination.
+private struct TabSelectionIndicator: View {
+    let tab: IslandExpandedTab
+    @Environment(\.islandReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @State private var index: CGFloat
+    @State private var movingRight = true
 
-    func body(content: Content) -> some View {
-        if selected {
+    init(tab: IslandExpandedTab) {
+        self.tab = tab
+        _index = State(initialValue: CGFloat(IslandExpandedTab.allCases.firstIndex(of: tab) ?? 0))
+    }
+
+    var body: some View {
+        Group {
             if #available(macOS 26, *), !reduceTransparency {
-                content
-                    .glassEffect(.regular, in: .capsule)
-                    .glassEffectID("tab-selection", in: namespace)
-                    .glassEffectTransition(.matchedGeometry)
+                Capsule().fill(.clear).glassEffect(.regular, in: .capsule)
             } else {
-                content.background {
-                    Capsule().fill(IslandDesignTokens.selectedFill)
-                        .matchedGeometryEffect(id: "tab-selection", in: namespace)
-                }
+                Capsule().fill(IslandDesignTokens.selectedFill)
             }
-        } else {
-            content
+        }
+        .padding(.leading, index * EarMetrics.segmentWidth)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation :
+            movingRight ? IslandDesignTokens.tabCapsuleTrailingEdgeSpring : IslandDesignTokens.tabCapsuleLeadingEdgeSpring, value: index)
+        .padding(.trailing, CGFloat(IslandExpandedTab.allCases.count - 1) * EarMetrics.segmentWidth - index * EarMetrics.segmentWidth)
+        .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation :
+            movingRight ? IslandDesignTokens.tabCapsuleLeadingEdgeSpring : IslandDesignTokens.tabCapsuleTrailingEdgeSpring, value: index)
+        .frame(height: IslandDesignTokens.earControlHeight - EarMetrics.padding * 2)
+        .onChange(of: tab) { _, next in
+            let nextIndex = CGFloat(IslandExpandedTab.allCases.firstIndex(of: next) ?? 0)
+            movingRight = nextIndex > index
+            index = nextIndex
         }
     }
 }
