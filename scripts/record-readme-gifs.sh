@@ -9,6 +9,11 @@ CONVERTER="${PROJECT_DIR}/scripts/make-gif.swift"
 RECORDINGS=""
 DRY_RUN=0
 SCREEN_WIDTH=1512
+# One canvas for every scene: 238 pt home body + notch header + shadow room.
+CAPTURE_WIDTH=800
+CAPTURE_HEIGHT=360
+GIF_WIDTH=720
+GIF_HEIGHT=324
 SCENES=()
 usage() {
     echo "usage: $SCRIPT_NAME [--app EXECUTABLE] [--output DIR] [--recordings DIR] [--dry-run] [--screen-width POINTS] [media volume tabs controls shelf calendar devices]"
@@ -48,8 +53,8 @@ if (( ! DRY_RUN )) && [[ -z "$RECORDINGS" ]]; then
     ORIGIN_Y="$(echo "$LINE" | /usr/bin/sed -nE 's/.*captureY=(-?[0-9]+).*/\1/p')"
     [[ "$SCREEN_WIDTH" == <-> && -n "$ORIGIN_X" && -n "$ORIGIN_Y" ]] || { echo 'Could not parse --screen-info' >&2; exit 1; }
 fi
-X=$(( ORIGIN_X + (SCREEN_WIDTH - 800) / 2 ))
-RECT="${X},${ORIGIN_Y},800,360"
+X=$(( ORIGIN_X + (SCREEN_WIDTH - CAPTURE_WIDTH) / 2 ))
+RECT="${X},${ORIGIN_Y},${CAPTURE_WIDTH},${CAPTURE_HEIGHT}"
 APP_PID=''
 WORK=''
 cleanup() {
@@ -93,7 +98,14 @@ for SCENE in "${SCENES[@]}"; do
         APP_PID=''
         INPUT="${WORK}/${SCENE}.mov"
     fi
-    "${WORK}/make-gif" "$INPUT" "${OUTPUT}/${SCENE}.gif" 720 15
+    "${WORK}/make-gif" "$INPUT" "${OUTPUT}/${SCENE}.gif" "$GIF_WIDTH" 15
+    DIMENSIONS="$(/usr/bin/sips -g pixelWidth -g pixelHeight "${OUTPUT}/${SCENE}.gif")"
+    ACTUAL_WIDTH="$(echo "$DIMENSIONS" | /usr/bin/awk '/pixelWidth:/ {print $2}')"
+    ACTUAL_HEIGHT="$(echo "$DIMENSIONS" | /usr/bin/awk '/pixelHeight:/ {print $2}')"
+    if [[ "$ACTUAL_WIDTH" != "$GIF_WIDTH" || "$ACTUAL_HEIGHT" != "$GIF_HEIGHT" ]]; then
+        echo "${SCENE}: expected ${GIF_WIDTH}x${GIF_HEIGHT}px, got ${ACTUAL_WIDTH}x${ACTUAL_HEIGHT}px; use the shared capture canvas" >&2
+        exit 1
+    fi
     BYTES="$(/usr/bin/stat -f %z "${OUTPUT}/${SCENE}.gif")"
     if (( BYTES > 5 * 1024 * 1024 )); then
         echo "${SCENE}.gif exceeds the 5 MB target (${BYTES} bytes)" >&2

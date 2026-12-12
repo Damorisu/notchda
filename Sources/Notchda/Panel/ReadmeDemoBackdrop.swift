@@ -4,7 +4,10 @@ import AppKit
 final class ReadmeDemoBackdrop: NSWindow {
     init(geometry: NotchGeometry) {
         let screen = geometry.screenFrame
-        super.init(contentRect: NSRect(x: screen.midX - 400, y: screen.maxY - 360, width: 800, height: 360),
+        // Shared by every scene and scripts/record-readme-gifs.sh. The tallest
+        // body is Home (238 pt); reserve the header and shadow below it.
+        let canvas = NSSize(width: 800, height: 360)
+        super.init(contentRect: NSRect(x: screen.midX - canvas.width / 2, y: screen.maxY - canvas.height, width: canvas.width, height: canvas.height),
                    styleMask: .borderless, backing: .buffered, defer: false)
         isReleasedWhenClosed = false
         level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue)

@@ -166,7 +166,11 @@ From a graphical login session, build the app and run:
 
 The recorder requires Screen Recording permission and the Xcode command line tools.
 It calculates the notch crop from `--screen-info`, captures MOV with `screencapture`,
-and uses AVFoundation and ImageIO to export 720px, 15fps looping GIFs. The opening
+and uses AVFoundation and ImageIO to export 720×324px, 15fps looping GIFs.
+Every scene uses the same centered 800×360pt capture canvas, sized for the tallest
+expanded Home body (238pt), the notch header and shadow clearance. Keep the same
+display and scale for the entire recording session; never crop individual scenes.
+The recorder rejects converted GIFs with a different pixel size, including imports. The opening
 one-second hold is preserved. Files above the 5 MB target are reported.
 
 To convert existing recordings without capturing the screen:
