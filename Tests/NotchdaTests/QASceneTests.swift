@@ -32,7 +32,7 @@ struct QASceneTests {
             #expect(GlassBackdropOptions.parse(args, diagnostic: true).material == GlassBackdropOptions.materials[name])
             #expect(GlassBackdropOptions.parse(args, diagnostic: true).tint == 0.25)
             #expect(GlassBackdropOptions.parse(args, diagnostic: false).tint == 0)
-            #expect(GlassBackdropOptions.parse(args, diagnostic: false).material == .hudWindow)
+            #expect(GlassBackdropOptions.parse(args, diagnostic: false).material == .menu)
         }
         for (key, value) in [("--glass-backdrop", "bad"), ("--glass-material", "bad"), ("--glass-tint", "nan"), ("--glass-tint", "-0.1"), ("--glass-tint", "1.1")] {
             #expect(QASceneOptions.parse(["app", "--qa-scene", "home", key, value]) == nil)

@@ -228,7 +228,8 @@ struct TabSwipeTracker {
 }
 
 final class NotchPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var keyInputAllowed = false
+    override var canBecomeKey: Bool { keyInputAllowed }
     override var canBecomeMain: Bool { false }
 }
 
@@ -248,6 +249,7 @@ final class NotchPanelController: NSObject {
     private var localClickMonitor: Any?
     private var globalClickMonitor: Any?
     private var localKeyMonitor: Any?
+    private var globalKeyMonitor: Any?
     private var globalMouseDownMonitor: Any?
     private var localMouseDownMonitor: Any?
     private var globalDragMonitor: Any?
@@ -302,6 +304,7 @@ final class NotchPanelController: NSObject {
         if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
         if let globalClickMonitor { NSEvent.removeMonitor(globalClickMonitor) }
         if let localKeyMonitor { NSEvent.removeMonitor(localKeyMonitor) }
+        if let globalKeyMonitor { NSEvent.removeMonitor(globalKeyMonitor) }
         if let globalMouseDownMonitor { NSEvent.removeMonitor(globalMouseDownMonitor) }
         if let localMouseDownMonitor { NSEvent.removeMonitor(localMouseDownMonitor) }
         if let globalDragMonitor { NSEvent.removeMonitor(globalDragMonitor) }
@@ -354,6 +357,7 @@ final class NotchPanelController: NSObject {
         }) { [weak self] input in
             guard let self else { return }
             let presentation = input.presentation
+            self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: self.panel.firstResponder is NSTextView, timerEditing: self.model.timer.isEditingTimeText, keyboardNavigation: self.model.keyboardNavigation)
             if presentation == .collapsed, self.panel.isKeyWindow {
                 self.panel.makeFirstResponder(nil)
                 self.panel.resignKey()
@@ -411,6 +415,17 @@ final class NotchPanelController: NSObject {
 
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
+            if let self, event.window === self.panel {
+                let point = self.panel.contentView?.convert(event.locationInWindow, from: nil) ?? .zero
+                var hit = self.panel.contentView?.hitTest(point)
+                var textInput = false
+                while let view = hit {
+                    if view is NSTextField || view is NSTextView { textInput = true; break }
+                    hit = view.superview
+                }
+                self.panel.keyInputAllowed = PanelKeyPolicy.allows(textInput: textInput, timerEditing: self.model.timer.isEditingTimeText, keyboardNavigation: false)
+                if textInput { self.panel.makeKey() }
+            }
             self?.model.keyboardNavigation = false
             self?.handleGlobalClick(at: NSEvent.mouseLocation)
             return event
@@ -418,9 +433,23 @@ final class NotchPanelController: NSObject {
 
         updateGlobalClickMonitor()
 
+        panelObservations.append(Notchda.observe({ [model] in model.timer.isEditingTimeText }) { [weak self] editing in
+            guard let self, editing else { return }
+            self.panel.keyInputAllowed = true
+            self.panel.makeKey()
+        })
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.model.presentation == .expanded,
+                  [48, 125, 126, 36, 76].contains(event.keyCode) else { return }
+            self.model.keyboardNavigation = true
+            self.panel.keyInputAllowed = true
+            self.panel.makeKey()
+            NSApp.postEvent(event, atStart: false)
+        }
+
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.model.presentation == .expanded else { return event }
-            if event.keyCode == 48 { self.model.keyboardNavigation = true }
+            if event.keyCode == 48 { self.model.keyboardNavigation = true; self.panel.keyInputAllowed = true; self.panel.makeKey() }
             if event.keyCode == 53 {
                 if self.model.timer.isEditingTimeText {
                     self.model.timer.cancelTimeTextEditing()
@@ -806,4 +835,10 @@ final class NotchPanelController: NSObject {
 
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+nonisolated enum PanelKeyPolicy {
+    static func allows(textInput: Bool, timerEditing: Bool, keyboardNavigation: Bool) -> Bool {
+        textInput || timerEditing || keyboardNavigation
+    }
 }

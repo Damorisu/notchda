@@ -319,7 +319,7 @@ nonisolated struct GlassBackdropOptions {
         "contentBackground": .contentBackground, "sheet": .sheet, "titlebar": .titlebar
     ]
     var glass = false
-    var material: NSVisualEffectView.Material = .hudWindow
+    var material: NSVisualEffectView.Material = .menu
     var tint: Double = 0
     static func parse(_ arguments: [String], diagnostic: Bool) -> Self {
         guard diagnostic else { return Self() }
