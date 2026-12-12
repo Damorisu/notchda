@@ -334,7 +334,6 @@ struct MediaView: View {
     let model: AppState
     private let media: NowPlayingService
     private let settings: AppSettings
-    let contentRevealProgress: CGFloat
     @State private var trackTransition = TrackVisualTransitionState()
     @State private var artworkTransition = TrackVisualTransitionState(mode: .artwork)
     @State private var metadataTrack: NowPlayingTrack?
@@ -348,9 +347,8 @@ struct MediaView: View {
     @State private var transportResponse: CGFloat = 0
     @State private var transportResponseGeneration = 0
 
-    init(model: AppState, contentRevealProgress: CGFloat) {
+    init(model: AppState) {
         self.model = model
-        self.contentRevealProgress = contentRevealProgress
         media = model.nowPlaying
         settings = model.settings
     }
@@ -359,7 +357,6 @@ struct MediaView: View {
         let transitionAllowed = !settings.reduceMotion
             && !systemReduceMotion
             && model.presentation == .expanded
-            && contentRevealProgress > 0.985
 
         GeometryReader { proxy in
             ZStack(alignment: .topTrailing) {
@@ -572,7 +569,7 @@ struct MediaView: View {
         } label: {
             AudioWaveformView(
                 isPlaying: track.isPlaying && media.isPlaying,
-                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && contentRevealProgress > 0.05,
+                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media,
                 barCount: 14, tint: accent, glowRadius: 2,
                 reduceMotion: settings.reduceMotion, style: settings.visualizationStyle,
                 trackSeed: SyntheticBands.seed(track.transitionIdentifier),

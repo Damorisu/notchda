@@ -154,11 +154,9 @@ struct IslandRootView: View {
                     .allowsHitTesting(false)
                 }
 
-                if !model.auditBackgroundOnly && contentProgress > 0 {
-                    ExpandedIslandView(
-                        model: model,
-                        contentRevealProgress: contentProgress
-                    )
+                if !model.auditBackgroundOnly {
+                    ExpandedIslandView(model: model)
+                    .equatable()
                     .frame(width: NotchGeometry.expandedWidth, height: model.geometry.headerHeight + NotchGeometry.contentHeight(for: model.activeTab), alignment: .top)
                     .scaleEffect(x: reducedMotion ? 1 : 0.92 + 0.08 * contentProgress,
                                  y: reducedMotion ? 1 : 0.88 + 0.12 * contentProgress, anchor: .top)
@@ -193,10 +191,7 @@ struct IslandRootView: View {
             }
             // The camera cutout belongs to the display, not to a Space's window snapshot.
             // Keep that footprint transparent, including shadows, and paint nothing at idle.
-            .mask {
-                HardwareNotchExclusionMask(geometry: model.geometry)
-                    .fill(style: FillStyle(eoFill: true))
-            }
+            .clipShape(HardwareNotchExclusionMask(geometry: model.geometry), style: FillStyle(eoFill: true))
             .opacity(isHardwareOnly ? 0 : 1)
         }
         .frame(width: shellSize.width, height: shellSize.height, alignment: .top)
@@ -448,12 +443,14 @@ nonisolated struct IslandShape: InsettableShape {
     }
 }
 
-struct ExpandedIslandView: View {
+struct ExpandedIslandView: View, Equatable {
     let model: AppState
-    let contentRevealProgress: CGFloat
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model }
 
     @Environment(\.islandReduceMotion) private var reduceMotion
     var body: some View {
+        let _ = reportBodyChanges()
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
             ZStack(alignment: .top) {
@@ -469,10 +466,14 @@ struct ExpandedIslandView: View {
         .frame(maxWidth: .infinity, alignment: .top)
         .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring, value: model.activeTab)
     }
+    private func reportBodyChanges() {
+        if CommandLine.arguments.contains("--motion-body-changes") { Self._printChanges() }
+    }
+
     @ViewBuilder private func tabContent(_ tab: IslandExpandedTab) -> some View {
         switch tab {
         case .home: HomeTabCardView(model: model)
-        case .media: MediaView(model: model, contentRevealProgress: contentRevealProgress)
+        case .media: MediaView(model: model)
         case .shelf: ShelfTabView(model: model, shelf: model.shelf, clipboard: model.clipboard,
             settings: model.settings, onDropURLs: model.handleDroppedURLs)
         }
