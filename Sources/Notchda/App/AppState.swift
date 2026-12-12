@@ -33,6 +33,7 @@ private struct TrackRevisions: Equatable {
 
 @Observable
 final class AppState {
+    var isKeyboardNavigationActive = false
     var auditHomePalette: HomePalette?
     var auditHomeRain: Bool?
     var auditBackgroundOnly = false

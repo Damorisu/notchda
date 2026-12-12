@@ -216,6 +216,8 @@ struct ClipboardShelfView: View {
                 } else {
                     HStack(alignment: .top, spacing: IslandDesignTokens.spacing) {
                         historyList(items)
+                            .padding(4)
+                            .islandCard(fill: .black.opacity(0.44))
                             .frame(width: Self.listWidth)
 
                         if let activeItem = clipboard.selectedItem ?? items.first {
@@ -454,7 +456,7 @@ private struct ClipboardRowView: View {
         .onTapGesture(count: 2, perform: onCopy)
         .onTapGesture(perform: onSelect)
         .modifier(IslandRowFeedback())
-        .focusable()
+        .modifier(IslandKeyboardFocus(shape: RoundedRectangle(cornerRadius: 10, style: .continuous)))
         .onKeyPress(.return) { onSelect(); return .handled }
         .accessibilityLabel(item.displayTitle)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -527,7 +529,7 @@ struct ShelfItemCardView: View {
         .contentShape(RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous))
         .onHover { isHovered = $0 }
         .modifier(IslandRowFeedback())
-        .focusable()
+        .modifier(IslandKeyboardFocus(shape: RoundedRectangle(cornerRadius: 14, style: .continuous)))
         .onKeyPress(.return) { onOpen(); return .handled }
         .accessibilityLabel(item.name)
         .accessibilityAction(named: "열기", onOpen)

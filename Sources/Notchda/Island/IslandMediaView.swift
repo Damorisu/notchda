@@ -809,6 +809,7 @@ struct MediaView: View {
 }
 
 struct MediaControlButton: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let symbol: String
     let label: String
     let size: CGFloat
@@ -822,7 +823,7 @@ struct MediaControlButton: View {
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
                 .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
-                .foregroundStyle(controlForeground(prominent: prominent))
+                .foregroundStyle(controlForeground(prominent: prominent, reduceTransparency: reduceTransparency))
                 .contentShape(Circle())
         }
         .buttonStyle(IslandInteractionButtonStyle())

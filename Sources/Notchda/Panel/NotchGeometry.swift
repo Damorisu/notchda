@@ -7,6 +7,8 @@ nonisolated struct NotchGeometry: Equatable {
     let physicalNotchWidth: CGFloat
     let physicalNotchHeight: CGFloat
 
+    static let shadowHorizontalBleed: CGFloat = 18
+    static let shadowBottomBleed: CGFloat = 26
     static let expandedWidth: CGFloat = 480
     /// Header band height on displays without a camera housing.
     static let notchlessHeaderHeight: CGFloat = 30
@@ -179,10 +181,10 @@ nonisolated struct NotchGeometry: Equatable {
         let size = size(for: presentation, activity: activity, activeTab: activeTab)
         let topPadding: CGFloat = hasPhysicalNotch ? 0 : 8
         return NSRect(
-            x: screenFrame.midX - size.width / 2,
-            y: screenFrame.maxY - size.height - topPadding,
-            width: size.width,
-            height: size.height
+            x: screenFrame.midX - size.width / 2 - Self.shadowHorizontalBleed,
+            y: screenFrame.maxY - size.height - topPadding - Self.shadowBottomBleed,
+            width: size.width + Self.shadowHorizontalBleed * 2,
+            height: size.height + Self.shadowBottomBleed
         )
     }
 }

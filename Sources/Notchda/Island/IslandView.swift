@@ -31,7 +31,7 @@ nonisolated enum IslandDesignTokens {
     static let tertiaryText = Color.white.opacity(0.55)
 
     // Fill
-    static let cardFill = Color.white.opacity(0.06)
+    static let cardFill = Color.black.opacity(0.44)
     static let controlFill = Color.white.opacity(0.10)
     static let selectedFill = Color.white.opacity(0.18)
 
@@ -68,15 +68,29 @@ extension View {
         fill: Color = IslandDesignTokens.cardFill,
         stroke: Color = IslandDesignTokens.hairline
     ) -> some View {
+        modifier(IslandCardSurface(radius: radius, fill: fill, stroke: stroke))
+    }
+}
+
+private struct IslandCardSurface: ViewModifier {
+    let radius: CGFloat
+    let fill: Color
+    let stroke: Color
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(shape.fill(fill))
-            .overlay(shape.strokeBorder(stroke, lineWidth: IslandDesignTokens.hairlineWidth))
+        content.background(shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : fill))
+            .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
+                                        lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
     }
 }
 
 struct IslandRootView: View {
     let model: AppState
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -96,7 +110,7 @@ struct IslandRootView: View {
                 // surface never adopts a future intrinsic width or height.
                 IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion)
 
-                if model.activeTab == .media && expansion > 0.001 {
+                if !reduceTransparency && model.activeTab == .media && expansion > 0.001 {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
@@ -113,7 +127,7 @@ struct IslandRootView: View {
                     .opacity(contentProgress)
                 }
 
-                if model.activeTab == .home && expansion > 0.001 {
+                if !reduceTransparency && model.activeTab == .home && expansion > 0.001 {
                     HomeContextBackground(weather: model.weather, headerHeight: model.geometry.headerHeight,
                                           reduceMotion: model.settings.reduceMotion, override: model.auditHomePalette, rainOverride: model.auditHomeRain)
                         .opacity(contentProgress)
@@ -148,8 +162,8 @@ struct IslandRootView: View {
                     expansion: expansion
                 )
                 .stroke(
-                    LinearGradient(colors: [.clear, .white.opacity((contrast == .increased ? 0.30 : 0.12) * expansion)], startPoint: .top, endPoint: .bottom),
-                    lineWidth: contrast == .increased ? 1 : 0.5
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white.opacity(0.24 * expansion), location: 0.25), .init(color: .white.opacity(0.14 * expansion), location: 0.72), .init(color: .white.opacity(0.28 * expansion), location: 1)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: contrast == .increased ? 1 : 0.75
                 )
                 .allowsHitTesting(false)
             }
@@ -158,23 +172,16 @@ struct IslandRootView: View {
                 hasPhysicalNotch: model.geometry.hasPhysicalNotch,
                 expansion: expansion
             ))
-            .shadow(
-                color: .black.opacity(shadowOpacity),
-                radius: 8 + 6 * expansion,
-                y: 3 + 4 * expansion
-            )
-            // The camera cutout belongs to the display, not to a Space's window snapshot.
-            // Keep that footprint transparent, including shadows, and paint nothing at idle.
-            .mask {
-                HardwareNotchExclusionMask(geometry: model.geometry)
-                    .fill(style: FillStyle(eoFill: true))
-            }
+            .mask { HardwareNotchExclusionMask(geometry: model.geometry).fill(style: FillStyle(eoFill: true)) }
+            .shadow(color: .black.opacity(0.22 * expansion), radius: 4, y: 2)
+            .shadow(color: .black.opacity(shadowOpacity), radius: 16, y: 8)
             .opacity(isHardwareOnly ? 0 : 1)
         }
-        .contentShape(Rectangle())
+        .contentShape(IslandShape(hasPhysicalNotch: model.geometry.hasPhysicalNotch, expansion: model.presentation.usesExpandedLayout ? 1 : 0))
         .allowsHitTesting(!model.isReadmeDemo || model.isQAScene)
         .onHover(perform: model.hoverChanged)
         .environment(\.interactionPreview, model.interactionPreview)
+        .environment(\.islandKeyboardNavigation, model.isKeyboardNavigationActive)
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
         .simultaneousGesture(DragGesture(minimumDistance: 0)
@@ -506,6 +513,7 @@ extension View {
 }
 
 struct IslandCapsuleButton: View {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let title: String
     let prominent: Bool
     let height: CGFloat
@@ -515,7 +523,7 @@ struct IslandCapsuleButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                .foregroundStyle(controlForeground(prominent: prominent))
+                .foregroundStyle(controlForeground(prominent: prominent, reduceTransparency: reduceTransparency))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)

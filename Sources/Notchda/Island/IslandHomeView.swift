@@ -21,7 +21,7 @@ struct CalendarSpotlightView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .islandCard(fill: Color(white: 0.06))
+        .islandCard(fill: Color.black.opacity(0.42))
     }
 
     private var header: some View {
@@ -540,7 +540,7 @@ struct CircularTimerDialView: View {
             .islandCursor(.grab)
         }
         .accessibilityElement(children: .combine)
-        .focusable()
+        .modifier(IslandKeyboardFocus(shape: Circle()))
         .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow]) { press in
             guard press.modifiers.isEmpty else { return .ignored }
             timer.stepDuration(by: press.key == .upArrow || press.key == .rightArrow ? 1 : -1)

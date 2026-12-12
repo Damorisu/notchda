@@ -317,9 +317,17 @@ final class NotchPanelController: NSObject {
         hostingView.frame = NSRect(origin: .zero, size: panel.contentLayoutRect.size)
         hostingView.autoresizingMask = [.width, .height]
         hostingView.wantsLayer = true
-        hostingView.layer?.masksToBounds = true
+        hostingView.layer?.masksToBounds = false
         hostingView.layer?.backgroundColor = NSColor.clear.cgColor
-        panel.contentView = hostingView
+        let container = ShadowBleedContainer(frame: panel.contentLayoutRect)
+        container.wantsLayer = true
+        container.layer?.masksToBounds = false
+        panel.contentView = container
+        hostingView.frame = NSRect(x: NotchGeometry.shadowHorizontalBleed, y: NotchGeometry.shadowBottomBleed,
+                                   width: max(1, container.bounds.width - NotchGeometry.shadowHorizontalBleed * 2),
+                                   height: max(1, container.bounds.height - NotchGeometry.shadowBottomBleed))
+        container.addSubview(hostingView)
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
@@ -411,7 +419,13 @@ final class NotchPanelController: NSObject {
 
         localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
             [weak self] event in
+            self?.model.isKeyboardNavigationActive = false
             self?.handleGlobalClick(at: NSEvent.mouseLocation)
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.model.timer.isEditingTimeText,
+                      !(self.panel.firstResponder is NSTextView) else { return }
+                self.panel.makeFirstResponder(nil)
+            }
             return event
         }
 
@@ -419,6 +433,7 @@ final class NotchPanelController: NSObject {
 
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.model.presentation == .expanded else { return event }
+            if [48, 123, 124, 125, 126].contains(event.keyCode) { self.model.isKeyboardNavigationActive = true }
             if event.keyCode == 53 {
                 if self.model.timer.isEditingTimeText {
                     self.model.timer.cancelTimeTextEditing()
@@ -799,4 +814,11 @@ final class NotchPanelController: NSObject {
 
 final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+private final class ShadowBleedContainer: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard subviews.contains(where: { $0.frame.contains(point) }) else { return nil }
+        return super.hitTest(point)
+    }
 }
