@@ -276,6 +276,38 @@ nonisolated final class SystemAudioOutputAdapter: @unchecked Sendable {
         )
     }
 
+    func outputDevices() -> [AudioOutputDevice] {
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        guard size > 0 else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        let status = ids.withUnsafeMutableBytes {
+            AudioObjectGetPropertyData(system, &address, 0, nil, &size, $0.baseAddress!)
+        }
+        guard status == noErr else { return [] }
+        return ids.compactMap { id in
+            var streams = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams,
+                mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+            var bytes: UInt32 = 0
+            guard AudioObjectGetPropertyDataSize(id, &streams, 0, nil, &bytes) == noErr,
+                  bytes > 0 else { return nil }
+            return AudioOutputDevice(id: id, name: readDeviceName(deviceID: id) ?? "시스템 오디오",
+                                     kind: readTransportKind(deviceID: id))
+        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    func selectOutputDevice(_ id: AudioDeviceID) -> Bool {
+        guard outputDevices().contains(where: { $0.id == id }) else { return false }
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = id
+        return AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil,
+            UInt32(MemoryLayout<AudioDeviceID>.size), &device) == noErr
+    }
+
     func setVolume(_ value: Float) -> Bool {
         guard let deviceID = defaultOutputDeviceID() else { return false }
         var clamped = min(1, max(0, value))
@@ -422,6 +454,12 @@ nonisolated final class SystemAudioOutputAdapter: @unchecked Sendable {
         }
         switch transport {
         case kAudioDeviceTransportTypeBuiltIn:
+            var source: UInt32 = 0
+            var sourceSize = UInt32(MemoryLayout<UInt32>.size)
+            var sourceAddress = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource,
+                mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+            if AudioObjectGetPropertyData(deviceID, &sourceAddress, 0, nil, &sourceSize, &source) == noErr,
+               source == 0x6864706e { return .headphones }
             return .builtIn
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
             return .bluetooth

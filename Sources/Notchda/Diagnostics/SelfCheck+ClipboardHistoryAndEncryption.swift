@@ -13,19 +13,7 @@ extension SelfCheck {
         let store = ClipboardEncryptedStore(fileURL: encFileURL, keyProvider: { symmetricKey })
         let pasteboard = NSPasteboard.withUniqueName()
 
-        let settings = AppSettings.shared
-        let prevEnabled = settings.clipboardHistoryEnabled
-        let prevPaused = settings.clipboardHistoryPaused
-        let prevMaxItems = settings.clipboardMaxItems
-        let prevRetention = settings.clipboardRetentionDays
-        let prevExcluded = settings.clipboardExcludedBundleIDs
-        defer {
-            settings.clipboardHistoryEnabled = prevEnabled
-            settings.clipboardHistoryPaused = prevPaused
-            settings.clipboardMaxItems = prevMaxItems
-            settings.clipboardRetentionDays = prevRetention
-            settings.clipboardExcludedBundleIDs = prevExcluded
-        }
+        let settings = AppSettings(defaults: ReadmeDemoDefaults())
 
         var simulatedNow = Date(timeIntervalSince1970: 1_700_000_000)
         settings.clipboardHistoryEnabled = false

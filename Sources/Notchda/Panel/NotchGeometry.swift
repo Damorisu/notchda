@@ -32,6 +32,14 @@ nonisolated struct NotchGeometry: Equatable {
         physicalNotchHeight: 0
     )
 
+    func compactGraphFrame(panelWidth: CGFloat, wingWidth: CGFloat, revealProgress: CGFloat) -> CGRect {
+        let width = min(26, max(0, wingWidth - 9))
+        let inward = 10 * (1 - min(1, max(0, revealProgress)))
+        let cutoutEdge = panelWidth / 2 + physicalNotchWidth / 2
+        let center = cutoutEdge + max(width / 2 + 1, (max(wingWidth, 35) - 8) / 2 - inward)
+        return CGRect(x: center - width / 2, y: (physicalNotchHeight - 16) / 2, width: width, height: 16)
+    }
+
     static func read(from screen: NSScreen) -> NotchGeometry {
         calculate(
             screenFrame: screen.frame,

@@ -108,6 +108,12 @@ private struct SettingsView: View {
                         Text("초").foregroundStyle(.secondary)
                     }
 
+                    Picker("음향 그래프", selection: $settings.visualizationStyle) {
+                        ForEach(AudioVisualizationStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("실제 소리에 반응", isOn: $settings.reactsToAudio)
+                    Text("오디오 캡처 권한을 사용합니다. 오디오는 저장하거나 전송하지 않습니다.")
+                        .font(.caption).foregroundStyle(.secondary)
                     Toggle("움직임 줄이기", isOn: $settings.reduceMotion)
                     Toggle("타이머 완료 알림음", isOn: $settings.timerSoundEnabled)
                 }

@@ -299,8 +299,8 @@ final class CalendarService {
         let previousWeekStart = currentWeekStart
         let bounds = Self.weekBounds(containing: normalized, calendar: cal)
         selectedDate = normalized
-        currentWeekStart = bounds.start
-        currentWeekEnd = bounds.end
+        if currentWeekStart != bounds.start { currentWeekStart = bounds.start }
+        if currentWeekEnd != bounds.end { currentWeekEnd = bounds.end }
 
         if bounds.start != previousWeekStart {
             rebuildWeekStrip(with: [])
@@ -317,8 +317,8 @@ final class CalendarService {
         let normalized = cal.startOfDay(for: shiftedDate)
         let bounds = Self.weekBounds(containing: normalized, calendar: cal)
         selectedDate = normalized
-        currentWeekStart = bounds.start
-        currentWeekEnd = bounds.end
+        if currentWeekStart != bounds.start { currentWeekStart = bounds.start }
+        if currentWeekEnd != bounds.end { currentWeekEnd = bounds.end }
         rebuildWeekStrip(with: [])
         refreshEvents()
     }
@@ -328,8 +328,8 @@ final class CalendarService {
         let today = cal.startOfDay(for: nowProvider())
         let bounds = Self.weekBounds(containing: today, calendar: cal)
         selectedDate = today
-        currentWeekStart = bounds.start
-        currentWeekEnd = bounds.end
+        if currentWeekStart != bounds.start { currentWeekStart = bounds.start }
+        if currentWeekEnd != bounds.end { currentWeekEnd = bounds.end }
         rebuildWeekStrip(with: weekEvents)
         refreshEvents()
     }
@@ -338,10 +338,10 @@ final class CalendarService {
         let cal = calendarProvider()
         let today = cal.startOfDay(for: nowProvider())
         let bounds = Self.weekBounds(containing: selectedDate, calendar: cal)
-        currentWeekStart = bounds.start
-        currentWeekEnd = bounds.end
-        weekEvents = events
-        weekDays = Self.buildWeekDays(
+        if currentWeekStart != bounds.start { currentWeekStart = bounds.start }
+        if currentWeekEnd != bounds.end { currentWeekEnd = bounds.end }
+        if weekEvents != events { weekEvents = events }
+        let days = Self.buildWeekDays(
             days: bounds.days,
             selectedDate: selectedDate,
             today: today,
@@ -349,7 +349,9 @@ final class CalendarService {
             calendar: cal
         )
         let dayMatches = events.filter { $0.occurs(on: selectedDate, calendar: cal) }
-        selectedDateEvents = Self.sortEventsForDay(dayMatches)
+        if weekDays != days { weekDays = days }
+        let selectedEvents = Self.sortEventsForDay(dayMatches)
+        if selectedDateEvents != selectedEvents { selectedDateEvents = selectedEvents }
     }
 
     // MARK: - Lifecycle & Authorization
@@ -373,17 +375,18 @@ final class CalendarService {
     }
 
     func checkAuthorization() {
-        // Keep the 7-day date grid visible regardless of Calendar setting or permission state
-        guard AppSettings.shared.calendarEnabled else {
-            rebuildWeekStrip(with: [])
-            return
-        }
         if customEventFetcher != nil {
             isAuthorized = true
             authorizationDenied = false
             refreshEvents()
             return
         }
+        // Keep the 7-day date grid visible regardless of Calendar setting or permission state
+        guard AppSettings.shared.calendarEnabled else {
+            rebuildWeekStrip(with: [])
+            return
+        }
+
 
         let status = EKEventStore.authorizationStatus(for: .event)
         switch status {
@@ -440,8 +443,8 @@ final class CalendarService {
     func refreshEvents() {
         let cal = calendarProvider()
         let bounds = Self.weekBounds(containing: selectedDate, calendar: cal)
-        currentWeekStart = bounds.start
-        currentWeekEnd = bounds.end
+        if currentWeekStart != bounds.start { currentWeekStart = bounds.start }
+        if currentWeekEnd != bounds.end { currentWeekEnd = bounds.end }
 
         guard AppSettings.shared.calendarEnabled, isAuthorized else {
             rebuildWeekStrip(with: [])

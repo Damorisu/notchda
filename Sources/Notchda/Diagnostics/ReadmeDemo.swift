@@ -2,15 +2,16 @@ import AppKit
 import SwiftUI
 
 nonisolated enum ReadmeDemoScene: String, CaseIterable {
-    case media, volume, tabs, controls, shelf
+    case media, volume, tabs, controls, shelf, calendar, devices, viz
 
     var duration: TimeInterval {
         switch self {
+        case .viz: 12
         case .media: 10
         case .volume: 8
         case .tabs: 7
         case .controls: 9
-        case .shelf: 7
+        case .shelf, .calendar, .devices: 7
         }
     }
 }
@@ -48,25 +49,51 @@ nonisolated final class ReadmeDemoDefaults: UserDefaults {
 }
 
 enum ReadmeDemo {
+    static func validArguments(_ arguments: [String]) -> Bool {
+        var index = 1
+        var seen = Set<String>()
+        while index < arguments.count {
+            let option = arguments[index]
+            guard seen.insert(option).inserted else { return false }
+            switch option {
+            case "--dry-timeline", "--no-backdrop": index += 1
+            case "--readme-demo", "--glass-backdrop":
+                guard index + 1 < arguments.count else { return false }
+                let value = arguments[index + 1]
+                guard option == "--readme-demo"
+                    ? ReadmeDemoScene(rawValue: value) != nil
+                    : ["glass", "visual"].contains(value) else { return false }
+                index += 2
+            default: return false
+            }
+        }
+        return seen.contains("--readme-demo")
+    }
+
     static func makeModel(scene: ReadmeDemoScene = .media) -> AppState {
         let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)
         settings.reduceMotion = false
         settings.clipboardHistoryEnabled = true
         settings.clipboardHistoryPaused = false
-        let hardware = HardwareControlService(backend: VisualAuditHardwareBackend(), observeSystemNotifications: false)
+        let hardwareBackend = VisualAuditHardwareBackend()
+        hardwareBackend.audio.deviceName = "Test Speakers"
+        hardwareBackend.audio.transportKind = .builtIn
+        let hardware = HardwareControlService(backend: hardwareBackend, observeSystemNotifications: false)
         let clipboard = ClipboardService(settings: settings, pasteboard: NSPasteboard(name: .init("notchda.readme-demo")), observeSystemEvents: false, inMemoryOnly: true)
         let model = AppState(
             settings: settings,
             nowPlaying: NowPlayingService(resources: nil, autoStart: false),
-            calendar: CalendarService(customEventFetcher: { _, _ in
-                let day = Calendar.current.startOfDay(for: Date())
-                return [CalendarEventItem(
-                    id: "readme-test-event", title: "테스트 일정 1",
-                    startDate: day.addingTimeInterval(14 * 3600),
-                    endDate: day.addingTimeInterval(15 * 3600), isAllDay: false,
-                    calendarColor: .white, calendarTitle: "테스트 일정"
-                )]
+            calendar: CalendarService(customEventFetcher: { weekStart, _ in
+                (0..<7).map { index in
+                    let day = Calendar.current.date(byAdding: .day, value: index, to: weekStart)!
+                    return CalendarEventItem(
+                        id: "readme-test-event-\(index)", title: "테스트 일정 \(index + 1)",
+                        startDate: day.addingTimeInterval(14 * 3600),
+                        endDate: day.addingTimeInterval(15 * 3600), isAllDay: false,
+                        calendarColor: .white, calendarTitle: "테스트 일정"
+                    )
+                }
             }),
             weather: WeatherService(),
             shelf: ShelfService(inMemoryOnly: true),
@@ -77,12 +104,13 @@ enum ReadmeDemo {
         )
         model.isReadmeDemo = true
         model.acceptsPointerHover = false
-        model.nowPlaying.setAnimationPreviewTrack(0, playing: scene == .media, immediately: true)
+        model.nowPlaying.setAnimationPreviewTrack(0, playing: scene == .media || scene == .viz, immediately: true)
         for index in 1...3 {
             clipboard.ingestClipboardCandidate(rawText: "테스트 클립 \(index)")
         }
         hardware.start()
-        model.setAnimationPreviewExpanded(scene != .media)
+        model.calendar.checkAuthorization()
+        model.setAnimationPreviewExpanded(scene != .media && scene != .viz)
         return model
     }
 
@@ -93,14 +121,24 @@ enum ReadmeDemo {
     }
 
     static func timeline(scene: ReadmeDemoScene) -> [Event] {
-        var events: [Event] = [Event(time: 0, label: scene == .media ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
-            model.activeTab = [.tabs, .controls, .shelf].contains(scene) ? .home : .media
-            model.setAnimationPreviewExpanded(scene != .media)
+        var events: [Event] = [Event(time: 0, label: [.media, .viz].contains(scene) ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
+            model.activeTab = [.tabs, .controls, .shelf, .calendar].contains(scene) ? .home : .media
+            model.setAnimationPreviewExpanded(scene != .media && scene != .viz)
         }]
         func add(_ time: TimeInterval, _ label: String, _ apply: @escaping (AppState) -> Void) {
             events.append(Event(time: time, label: label, apply: apply))
         }
         switch scene {
+        case .viz:
+            for (index, style) in AudioVisualizationStyle.allCases.enumerated() {
+                for expanded in [false, true] {
+                    add(Double(index) * 4 + (expanded ? 0.7 : 0), "\(style.title); \(expanded ? "media" : "ear")") {
+                        $0.settings.visualizationStyle = style
+                        $0.settings.reactsToAudio = false
+                        $0.setAnimationPreviewExpanded(expanded)
+                    }
+                }
+            }
         case .media:
             add(1.5, "expand, then pin; playing gradient") { $0.setAnimationPreviewExpanded(true) }
             add(4.5, "track 1") { $0.nowPlaying.setAnimationPreviewTrack(1) }
@@ -131,6 +169,18 @@ enum ReadmeDemo {
                     $0.hardware.setDisplayBrightness(level)
                 }
             }
+        case .calendar:
+            for (index, dayIndex) in [1, 3, 5].enumerated() {
+                add(Double(index + 1) * 1.5, "select weekday \(dayIndex + 1); 테스트 일정 \(dayIndex + 1)") { model in
+                    let day = model.calendar.weekDays[dayIndex].date
+                    withAnimation(IslandDesignTokens.spring) { model.calendar.selectDate(day) }
+                }
+            }
+        case .devices:
+            add(1, "open output device list") { $0.hardware.showsAudioDevices = true }
+            add(2.5, "select Test Headphones") { $0.hardware.selectAudioDevice(2) }
+            add(4, "select Test Speakers") { $0.hardware.selectAudioDevice(1) }
+            add(5.5, "close output device list") { $0.hardware.showsAudioDevices = false }
         case .shelf:
             add(0, "files: empty drop shelf") { $0.expandForDrop() }
             add(1, "drop three fixture files") { $0.shelf.setPreviewItems() }
@@ -144,9 +194,11 @@ enum ReadmeDemo {
         return events
     }
 
-    static func printTimeline(scene: ReadmeDemoScene) {
-        let presentation = scene == .media ? "collapsed until 1.50s; pinned after expansion" : "expanded throughout"
-        print("\(scene.rawValue): \(scene.duration)s; \(presentation); backdrop above menu bar, below panel")
+    static func printTimeline(scene: ReadmeDemoScene, backdrop: Bool = true) {
+        let presentation = scene == .viz ? "each style: ear 0.7s, media 3.3s"
+            : scene == .media ? "collapsed until 1.50s; pinned after expansion" : "expanded throughout"
+        let background = backdrop ? "backdrop above menu bar, below panel" : "desktop; no backdrop"
+        print("\(scene.rawValue): \(scene.duration)s; \(presentation); \(background)")
         for event in timeline(scene: scene) {
             print(String(format: "%.2fs %@", event.time, event.label))
         }

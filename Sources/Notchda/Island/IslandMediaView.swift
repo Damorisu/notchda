@@ -87,22 +87,22 @@ struct AlbumArtworkView: View {
         .overlay(alignment: .bottomTrailing) {
             if showsSourceIcon,
                let sourceIcon = MediaSourceIconResolver.icon(for: sourceTrack ?? track) {
-                let badgeSize: CGFloat = 18
-                let badgeShape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+                let badgeSize: CGFloat = isExpanded ? 27 : 18
+                let badgeShape = RoundedRectangle(cornerRadius: isExpanded ? 7 : 5, style: .continuous)
 
                 Image(nsImage: sourceIcon)
                     .resizable()
                     .interpolation(.high)
                     .foregroundStyle(IslandDesignTokens.primaryText)
                     .aspectRatio(contentMode: .fill)
-                    .padding(1.5)
+                    .padding(isExpanded ? 2 : 1.5)
                     .frame(width: badgeSize, height: badgeSize)
                     .background(badgeShape.fill(Color.black))
                     .clipShape(badgeShape)
                     .overlay {
-                        badgeShape.strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth)
+                        badgeShape.strokeBorder(Color.white.opacity(0.28), lineWidth: isExpanded ? 1 : IslandDesignTokens.hairlineWidth)
                     }
-                    .offset(x: 4, y: 4)
+                    .offset(x: isExpanded ? 5 : 4, y: isExpanded ? 5 : 4)
                     .accessibilityHidden(true)
             }
         }
@@ -343,6 +343,8 @@ struct MediaView: View {
     @State private var metadataBlur: CGFloat = 0
     @State private var metadataOffset: CGFloat = 0
     @State private var metadataGeneration = 0
+    @State private var styleLabelGeneration = 0
+    @State private var showsStyleLabel = false
     @State private var transportResponse: CGFloat = 0
     @State private var transportResponseGeneration = 0
 
@@ -359,13 +361,24 @@ struct MediaView: View {
             && model.presentation == .expanded
             && contentRevealProgress > 0.985
 
-        Group {
-            if let track = trackTransition.displayedTrack ?? media.track {
-                player(track)
-            } else {
-                emptyState
+        GeometryReader { proxy in
+            ZStack(alignment: .topTrailing) {
+                if model.hardware.showsAudioDevices {
+                    AudioOutputDeviceList(hardware: model.hardware)
+                        .frame(maxWidth: 280)
+                        .transition(.scale(scale: 0.88, anchor: UnitPoint(
+                            x: 1 - 15 / max(1, proxy.size.width),
+                            y: (Self.artworkSize - 15) / max(1, proxy.size.height)
+                        )).combined(with: .opacity))
+                } else if let track = trackTransition.displayedTrack ?? media.track {
+                    player(track)
+                } else {
+                    emptyState
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         }
+        .animation(settings.reduceMotion || systemReduceMotion ? nil : .easeOut(duration: 0.18), value: model.hardware.showsAudioDevices)
         .padding(.horizontal, IslandDesignTokens.horizontalInset)
         .padding(.top, IslandDesignTokens.bodyTopInset)
         .padding(.bottom, IslandDesignTokens.contentInset)
@@ -407,11 +420,6 @@ struct MediaView: View {
     private func player(_ track: NowPlayingTrack) -> some View {
         let controlAccent = interpolatedArtworkAccent(fallback: track)
         let controlsMatchCurrentTrack = media.controlsMatch(track)
-        let canSkipSeconds = controlsMatchCurrentTrack && track.duration > 0
-        // Music keeps the three essential transport controls; long-form
-        // audio and video add 15-second skips.
-        let showsSecondSkips = track.contentKind != .music
-
         return VStack(spacing: 0) {
             HStack(alignment: .top, spacing: IslandDesignTokens.contentInset) {
                 Button {
@@ -438,11 +446,16 @@ struct MediaView: View {
                 .help("\(track.sourceName) 열기")
                 .accessibilityLabel("\(track.sourceName) 열기")
                 .frame(width: Self.artworkSize, height: Self.artworkSize)
+                .background {
+                    MediaBassPulse(track: track, color: controlAccent.color, reduceMotion: settings.reduceMotion)
+                        .allowsHitTesting(false)
+                }
                 .scaleEffect(1 - 0.022 * transportResponse)
                 .blur(radius: 0.65 * transportResponse)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    expandedMetadata(metadataTrack ?? track, accent: controlAccent.color)
+                    expandedMetadata(metadataTrack ?? track)
+                        .padding(.trailing, 172)
                         .blur(radius: metadataBlur)
                         .opacity(metadataOpacity)
                         .offset(y: metadataOffset)
@@ -450,15 +463,6 @@ struct MediaView: View {
                     Spacer(minLength: 0)
 
                     HStack(spacing: 12) {
-                        if showsSecondSkips {
-                            MediaControlButton(
-                                symbol: "gobackward.15",
-                                label: "15초 뒤로",
-                                size: 30,
-                                isEnabled: canSkipSeconds,
-                                action: { media.skipBackward(15) }
-                            )
-                        }
                         MediaControlButton(
                             symbol: "backward.fill",
                             label: "이전 항목",
@@ -481,19 +485,21 @@ struct MediaView: View {
                             isEnabled: controlsMatchCurrentTrack,
                             action: media.nextTrack
                         )
-                        if showsSecondSkips {
-                            MediaControlButton(
-                                symbol: "goforward.15",
-                                label: "15초 앞으로",
-                                size: 30,
-                                isEnabled: canSkipSeconds,
-                                action: { media.skipForward(15) }
-                            )
-                        }
                     }
+                    .islandControlGroup()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: Self.artworkSize)
+                .overlay(alignment: .topTrailing) {
+                    visualization(track, accent: controlAccent.color)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
+                        label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
+                        model.hardware.showsAudioDevices = true
+                    }
+                }
             }
 
             Spacer(minLength: 0)
@@ -554,23 +560,51 @@ struct MediaView: View {
             .opacity(appearance.opacity)
     }
 
-    private func expandedMetadata(_ track: NowPlayingTrack, accent: Color) -> some View {
+    private func visualization(_ track: NowPlayingTrack, accent: Color) -> some View {
+        Button {
+            settings.visualizationStyle = settings.visualizationStyle.next
+            styleLabelGeneration += 1
+            let generation = styleLabelGeneration
+            showsStyleLabel = true
+            runAfter(1) { if generation == styleLabelGeneration { showsStyleLabel = false } }
+        } label: {
+            AudioWaveformView(
+                isPlaying: track.isPlaying && media.isPlaying,
+                isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && contentRevealProgress > 0.05,
+                barCount: 14, tint: accent, glowRadius: 2,
+                reduceMotion: settings.reduceMotion, style: settings.visualizationStyle,
+                trackSeed: SyntheticBands.seed(track.transitionIdentifier),
+                bundleID: track.bundleIdentifier, reactsToAudio: settings.reactsToAudio,
+                palette: NotchOklabPaletteCache.shared.palette(
+                    for: track.artworkIdentifier ?? track.transitionIdentifier,
+                    accent: track.accent, artwork: track.artwork
+                )
+            )
+            .frame(width: 160, height: 40)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if showsStyleLabel {
+                    Text(settings.visualizationStyle.title)
+                        .font(.system(size: 10)).fixedSize()
+                        .padding(4).background(.black.opacity(0.75), in: Capsule())
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("음향 그래프")
+        .accessibilityValue(settings.visualizationStyle.title)
+        .accessibilityHint("클릭하거나 스페이스 키를 눌러 스타일 변경")
+        .help("음향 그래프 스타일 변경: \(settings.visualizationStyle.title)")
+    }
+
+    private func expandedMetadata(_ track: NowPlayingTrack) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Text(track.title)
                     .font(.system(size: IslandDesignTokens.titleSize, weight: .semibold))
                     .foregroundStyle(IslandDesignTokens.primaryText)
                     .lineLimit(1)
-
-                AudioWaveformView(
-                    isPlaying: track.isPlaying,
-                    barCount: 4,
-                    tint: accent,
-                    glowRadius: 0,
-                    reduceMotion: settings.reduceMotion
-                )
-                .frame(width: 16, height: 14)
-                .accessibilityHidden(true)
             }
 
             Text(track.artist.isEmpty ? track.sourceName : track.artist)
@@ -769,7 +803,7 @@ struct MediaView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
-                .background(Capsule().fill(IslandDesignTokens.controlFill))
+                .islandControlGlass(Capsule())
         }
         .buttonStyle(MediaPressButtonStyle())
     }
@@ -788,10 +822,8 @@ struct MediaControlButton: View {
             Image(systemName: symbol)
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(
-                    Circle().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
-                )
-                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
+                .foregroundStyle(controlForeground(prominent: prominent))
                 .contentShape(Circle())
         }
         .buttonStyle(MediaPressButtonStyle())

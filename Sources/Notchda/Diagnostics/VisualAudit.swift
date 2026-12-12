@@ -40,6 +40,21 @@ final class VisualAuditHardwareBackend: HardwareControlBackend {
         keyboard.brightness = value
         return true
     }
+    var devices = [
+        AudioOutputDevice(id: 1, name: "Test Speakers", kind: .builtIn),
+        AudioOutputDevice(id: 2, name: "Test Headphones", kind: .headphones),
+        AudioOutputDevice(id: 3, name: "Test Bluetooth", kind: .bluetooth)
+    ]
+    var rejectsDeviceSelection = false
+    func readAudioDevices() -> [AudioOutputDevice] { devices }
+    func selectAudioDevice(_ id: UInt32) -> Bool {
+        guard !rejectsDeviceSelection, let device = devices.first(where: { $0.id == id }) else { return false }
+        audio.deviceID = id
+        audio.deviceName = device.name
+        audio.transportKind = device.kind
+        onExternalChange?()
+        return true
+    }
     func readAudioState() -> AudioOutputState { audio }
     func setAudioVolume(_ value: Float) -> Bool {
         audio.volume = value
@@ -65,12 +80,8 @@ enum VisualAudit {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
 
-        let suiteName = "notchda.visual.audit.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
         settings.reduceMotion = false
         settings.clipboardHistoryEnabled = true
         settings.clipboardHistoryPaused = false
@@ -179,6 +190,7 @@ enum VisualAudit {
                 locationName: "서울",
                 conditionTint: Color(red: 1.0, green: 0.72, blue: 0.18)
             )),
+            shelf: ShelfService(inMemoryOnly: true),
             timer: timer,
             hardware: hardware,
             clipboard: clipboard,
@@ -417,8 +429,8 @@ enum VisualAudit {
         // Render the actual README event states with isolated demo fixtures.
         canvasContainer.showsMenuBar = false
         hostWindow.setContentSize(NSSize(width: 800, height: 360))
-        for scene in [ReadmeDemoScene.volume, .tabs, .shelf] {
-            model = ReadmeDemo.makeModel()
+        for scene in [ReadmeDemoScene.volume, .tabs, .shelf, .viz, .devices] {
+            model = ReadmeDemo.makeModel(scene: scene)
             model.geometry = geometry
             for (index, event) in ReadmeDemo.timeline(scene: scene).enumerated() {
                 event.apply(model)
@@ -428,6 +440,28 @@ enum VisualAudit {
                     settleSeconds: 0.20
                 )
             }
+        }
+
+        // Render native graph layers directly: ImageRenderer cannot evaluate
+        // asynchronous NSViewRepresentable snapshots in a fresh display list.
+        for style in AudioVisualizationStyle.allCases {
+            let graph = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 160, height: 40))
+            graph.configure(playing: true, visible: true, count: 14, color: .cyan, glow: 5,
+                            reduceMotion: true, style: style, seed: 17, palette: .fallback)
+            graph.layoutSubtreeIfNeeded()
+            if let context = CGContext(data: nil, width: 640, height: 160, bitsPerComponent: 8,
+                                       bytesPerRow: 2560, space: CGColorSpaceCreateDeviceRGB(),
+                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                context.scaleBy(x: 4, y: 4)
+                context.setFillColor(NSColor(srgbRed: 0.08, green: 0.13, blue: 0.24, alpha: 1).cgColor)
+                context.fill(graph.bounds)
+                graph.layer?.render(in: context)
+                if let image = context.makeImage(),
+                   let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) {
+                    try? data.write(to: outputURL.appendingPathComponent("graph_\(style.rawValue).png"))
+                }
+            }
+            graph.stop()
         }
 
         hostWindow.close()
@@ -776,11 +810,19 @@ extension EnvironmentValues {
 /// AppKit surfaces are rasterized separately; SwiftUI retains its mask display list.
 struct AuditNativeSnapshot<Content: View>: View {
     let content: Content
+    @State private var image: NSImage?
 
     var body: some View {
         GeometryReader { proxy in
-            if let image = snapshot(size: proxy.size) {
-                Image(nsImage: image).resizable()
+            Group {
+                if let image {
+                    Image(nsImage: image).resizable()
+                }
+            }
+            .task(id: proxy.size) {
+                // Creating another hosting graph during a body update is reentrant.
+                await Task.yield()
+                image = snapshot(size: proxy.size)
             }
         }
     }

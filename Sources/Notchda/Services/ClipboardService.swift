@@ -92,6 +92,7 @@ struct ClipboardEncryptedStore {
         service: String = "com.notchda.clipboard.key.v1",
         account: String = "aes256-gcm"
     ) throws -> SymmetricKey {
+        guard !DiagnosticIsolation.isActive else { throw NSError(domain: "Notchda.Clipboard", code: 1) }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -472,21 +473,19 @@ final class ClipboardService {
         let retentionSeconds = TimeInterval(max(1, settings.clipboardRetentionDays) * 24 * 60 * 60)
         let cutoff = now.addingTimeInterval(-retentionSeconds)
 
-        items.removeAll { item in
-            !item.isPinned && item.lastUsedAt < cutoff
-        }
+        var retained = items.filter { $0.isPinned || $0.lastUsedAt >= cutoff }
 
         let maxCount = max(10, settings.clipboardMaxItems)
-        if items.count > maxCount {
-            let pinned = items.filter(\.isPinned)
-            let unpinned = items.filter { !$0.isPinned }
+        if retained.count > maxCount {
+            let pinned = retained.filter(\.isPinned)
+            let unpinned = retained.filter { !$0.isPinned }
             let allowedUnpinned = max(0, maxCount - pinned.count)
-            items = (pinned + Array(unpinned.prefix(allowedUnpinned))).prefix(maxCount).map { $0 }
+            retained = (pinned + Array(unpinned.prefix(allowedUnpinned))).prefix(maxCount).map { $0 }
         }
 
         // Enforce total byte budget
         var runningBytes = 0
-        items = items.filter { item in
+        retained = retained.filter { item in
             let itemBytes = item.content.utf8.count + 128
             if runningBytes + itemBytes <= Self.maxTotalStoreBytes {
                 runningBytes += itemBytes
@@ -495,8 +494,9 @@ final class ClipboardService {
             return false
         }
 
-        if persistIfChanged && items != before {
-            persistItems()
+        if retained != before {
+            items = retained
+            if persistIfChanged { persistItems() }
         }
     }
 

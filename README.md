@@ -1,14 +1,29 @@
 # Notchda
 
-A native macOS app that turns the MacBook notch into a quiet, pure-black island for media, your day, and a drop shelf.
+A native macOS app that turns the MacBook notch into a quiet island with a black notch band and a fading glass body for media, your day, and a drop shelf.
 
 The app UI is in Korean.
 
-<img src="docs/images/media.gif" width="720" alt="Collapsed artwork wings expand into media, then tracks and album colors change">
+Album art and its ambient gradient blend smoothly as tracks change. The notch-ear header stays pure black while the expanded glass body fades toward its lower edge.
 
-Album art and its ambient gradient blend smoothly as tracks change. The notch-ear header and shell outside the media body stay pure black.
+## Demos
+
+All scenes share one capture canvas and display at `width="360"`.
+
+| Media | |
+| --- | --- |
+| <img src="docs/images/media.gif" width="360" alt="Ambient gradient and seamless track changes"> | <img src="docs/images/viz.gif" width="360" alt="Mirror Peak, Dot Matrix and Jelly Wave"> |
+| <img src="docs/images/devices.gif" width="360" alt="Audio output device selection"> | <img src="docs/images/volume.gif" width="360" alt="Two-finger volume and right-ear HUD"> |
+| **Ears & tabs** | |
+| <img src="docs/images/tabs.gif" width="360" alt="Home, media and shelf transitions"> | |
+| **Home** | |
+| <img src="docs/images/controls.gif" width="360" alt="Volume and brightness fills invert their icons"> | <img src="docs/images/calendar.gif" width="360" alt="Weekly calendar and selected dates"> |
+| **Shelf** | |
+| <img src="docs/images/shelf.gif" width="360" alt="File drop and clipboard history"> | |
 
 ## Features
+
+The Liquid Glass body becomes more transparent farther from the notch. It uses native glass on macOS 26 or later and vibrancy on macOS 14–15.
 
 ### Media
 
@@ -21,31 +36,27 @@ Apple Music, Spotify and YouTube Music have dedicated source badges and music wi
 | Podcasts, including Apple Podcasts | Playback and 15-second skips |
 | Other Now Playing apps | App icon and controls based on the reported content type |
 
-<img src="docs/images/volume.gif" width="720" alt="Media volume changes while a speaker and level bar appear in the right notch ear">
+Album art and its gradient blend across track changes without interrupting the media view. Click the audio graph to cycle through Mirror Peak, Dot Matrix and Jelly Wave; the selected style is saved. Graphs use synthetic rhythms by default. Optional live sound response requires macOS 14.2 or later and System Audio Recording permission.
+
+Choose an audio output device inside the media view, or open the AirPlay picker for wireless routes.
 
 Swipe vertically with two fingers over media to change volume. A temporary HUD replaces the tabs in the right ear.
 
 ### Notch ears and tabs
 
-<img src="docs/images/tabs.gif" width="720" alt="Home, media and shelf switch with a horizontal swipe transition">
-
 Swipe horizontally with two fingers to switch tabs. The right ear holds three tab symbols; the left shows weather, an active timer, or the Files · Clipboard switch. Idle stays at the physical notch size; playback adds artwork and waveform wings. Displays without a notch use a 30 pt header band.
 
 ### Home
-
-<img src="docs/images/controls.gif" width="720" alt="Volume and brightness sliders sweep from low to high, with white icons turning black as the fill rises">
 
 Volume and brightness icons smoothly change from white to black as the fill passes them. Home also has keyboard brightness, weather, a week calendar and a dial timer with 5, 10 and 25 minute presets. Drag the dial or type `5:00`, `10m` or `45s`; a running timer appears as a countdown when collapsed.
 
 ### Shelf
 
-<img src="docs/images/shelf.gif" width="720" alt="A file drop opens the shelf, followed by clipboard history in the same surface">
-
 Drop files onto the notch to park them, then drag them into another app. Switch Files · Clipboard in the left ear. Local encrypted clipboard history supports search, pinning and `⌥↩` to paste into the previous app.
 
 ## Install
 
-Requires macOS 14 Sonoma or later (Apple silicon or Intel).
+Requires macOS 14 Sonoma or later (Apple silicon or Intel). Live sound response requires macOS 14.2 or later.
 
 Download `Notchda.dmg` from [Releases](https://github.com/Damorisu/notchda/releases/latest), open it, and drag `Notchda.app` into `Applications`.
 
@@ -91,7 +102,22 @@ Run the binary directly, for example `build/Notchda.app/Contents/MacOS/Notchda -
 | `--spaces-check` | Verify the panel stays in its own Space across resizes, without showing a window |
 | `--performance-check` | Measure CPU for the collapsed and expanded media states (8 s each), then exit |
 | `--animation-demo` | Cycle notch, track-change, and seek animations with synthetic tracks |
+| `--glass-backdrop visual\|glass` | Select the expanded-body backdrop (default `glass`; macOS 14–15 use visual) |
 | `--visual-audit <DIR>` | Render every tab and state to PNG plus a motion clip |
+
+## Privacy
+
+Live sound response is off by default. When enabled, audio is analyzed locally; it is never saved or transmitted. Only six band levels stay in memory. Capture stops when playback pauses, the media body closes or becomes hidden, or motion/power settings suspend it. Silence or capture failure returns the graph to synthetic rhythms; collapsed ears always use synthesis.
+
+Clipboard history is opt-in and encrypted locally. Demo and diagnostic modes use mock hardware and do not access audio capture or clipboard credentials. Weather sends the selected location to Open-Meteo.
+
+| Permission | Purpose |
+| --- | --- |
+| Calendar | Show upcoming events |
+| Location | Local weather; a manual city can be used instead |
+| Accessibility | Paste clipboard items into the previous app |
+| System Audio Recording (macOS 14.2+) | Optional live sound response |
+| Screen Recording | README recording script only |
 
 ## Architecture
 
@@ -142,16 +168,19 @@ The panel is placed in an app-owned Space through SkyLight private API loaded at
 
 `Notchda --readme-demo <scene>` plays one deterministic scene and exits. It uses
 synthetic media, in-memory preferences, shelf and clips, and a mock hardware backend.
-It ignores pointer hover and holds the opening frame for one second. No live
+It ignores pointer hover; the calendar and devices scenes hold the opening frame before their first action. No live
 media, hardware, clipboard history or user files are changed.
 
 | Scene | Seconds | Sequence |
 | --- | ---: | --- |
+| `viz` | 12 | Mirror Peak → Dot Matrix → Jelly Wave, in the ears and expanded media |
 | `media` | 10 | Collapsed → expanded → ambient playback → two track changes |
 | `volume` | 8 | Media with rising/falling volume and the right-ear HUD |
 | `tabs` | 7 | Home → media → shelf, using the swipe transition animation |
 | `controls` | 9 | Home volume and brightness sweep between 15% and 95% |
 | `shelf` | 7 | Synthetic file drop opens shelf → test clips |
+| `calendar` | 7 | Home weekly calendar → dates 2, 4, 6 with distinct test events |
+| `devices` | 7 | Output list → Test Headphones → Test Speakers → media |
 
 From a graphical login session, build the app and run:
 
@@ -164,7 +193,11 @@ From a graphical login session, build the app and run:
 
 The recorder requires Screen Recording permission and the Xcode command line tools.
 It calculates the notch crop from `--screen-info`, captures MOV with `screencapture`,
-and uses AVFoundation and ImageIO to export 720px, 15fps looping GIFs. The opening
+and uses AVFoundation and ImageIO to export 720×324px, 15fps looping GIFs.
+Every scene uses the same centered 800×360pt capture canvas, sized for the tallest
+expanded Home body (238pt), the notch header and shadow clearance. Keep the same
+display and scale for the entire recording session; never crop individual scenes.
+The recorder rejects converted GIFs with a different pixel size, including imports. The opening
 one-second hold is preserved. Files above the 5 MB target are reported.
 
 To convert existing recordings without capturing the screen:
@@ -179,3 +212,17 @@ the display width for dry runs. The converter also accepts custom width and fps:
 ```bash
 swift scripts/make-gif.swift input.mov output.gif 640 12
 ```
+
+Inspect scene timing without opening windows:
+
+```bash
+.build/debug/Notchda --readme-demo calendar --dry-timeline
+.build/debug/Notchda --readme-demo devices --dry-timeline
+```
+
+`--readme-demo <scene> --no-backdrop` shows glass over the real desktop.
+
+The devices scene uses mock outputs only and never displays the live AirPlay picker.
+Media output selection opens inside the media body, marks the current device, and
+reports a rejected switch without changing the checkmark. Live AirPlay discovery
+is available through the route-picker row. See [refresh and rendering notes](docs/performance-output.md).

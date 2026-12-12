@@ -1,0 +1,57 @@
+import AVKit
+import SwiftUI
+
+struct AudioOutputDeviceList: View {
+    let hardware: HardwareControlService
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("출력 장치").font(.system(size: IslandDesignTokens.titleSize, weight: .medium))
+                Spacer()
+                Button("완료") { hardware.showsAudioDevices = false }
+                    .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
+                    .buttonStyle(.plain)
+            }
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(hardware.audioDevices) { device in
+                        Button { hardware.selectAudioDevice(device.id) } label: {
+                            HStack {
+                                Image(systemName: device.symbol).frame(width: 24)
+                                Text(device.name).lineLimit(1)
+                                Spacer()
+                                if device.id == hardware.audioState.deviceID {
+                                    Image(systemName: "checkmark")
+                                }
+                            }
+                            .padding(8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
+                    }
+                    if !DiagnosticIsolation.isActive {
+                        HStack {
+                            Text("AirPlay").font(.system(size: IslandDesignTokens.captionSize))
+                                .foregroundStyle(IslandDesignTokens.secondaryText)
+                            Spacer()
+                            AudioRoutePicker().frame(width: 28, height: 28)
+                        }
+                    }
+                }
+            }
+            if let error = hardware.deviceSelectionError {
+                Text(error).font(.system(size: IslandDesignTokens.captionSize)).foregroundStyle(Color.orange)
+            }
+        }
+        .font(.system(size: IslandDesignTokens.bodySize))
+        .foregroundStyle(IslandDesignTokens.primaryText)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct AudioRoutePicker: NSViewRepresentable {
+    func makeNSView(context: Context) -> AVRoutePickerView { AVRoutePickerView() }
+    func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+}

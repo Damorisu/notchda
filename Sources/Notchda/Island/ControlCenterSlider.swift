@@ -114,13 +114,15 @@ struct ControlCenterSlider: View {
         let shape = Capsule()
 
         return ZStack {
+            // Native glass can composite above the masked fill and symbols.
+            // Keep this masked control on its original opaque rendering path.
             shape.fill(isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
 
-            surfaceContent(tint: state.isSupported ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText)
+            surfaceContent(tint: state.isSupported ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
 
             // 마스크로 아이콘 색을 채움 경계에서 반전한다. 오프스크린 `cacheDisplay` 캡처는 마스크를 그리지 않는다.
             ZStack {
-                IslandDesignTokens.primaryText
+                Color.white
                 surfaceContent(tint: Color.black.opacity(0.84))
             }
             .frame(width: size.width, height: size.height)

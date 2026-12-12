@@ -178,7 +178,9 @@ struct CollapsedView: View {
                     barCount: 6,
                     tint: track.accent.color,
                     glowRadius: 2.6,
-                    reduceMotion: settings.reduceMotion
+                    reduceMotion: settings.reduceMotion,
+                    style: settings.visualizationStyle,
+                    trackSeed: SyntheticBands.seed(track.transitionIdentifier)
                 )
                     .frame(width: 30, height: 17)
             }
@@ -357,9 +359,8 @@ struct CollapsedView: View {
         revealProgress: CGFloat,
         appearance: TrackTransitionAppearance
     ) -> some View {
-        let centerX = proxySize.width / 2
-        let wingCenterOffset = wingCenterOffset(for: activity.singleSideWingWidth)
-        let inwardOffset = 10 * (1 - revealProgress)
+        let graphFrame = geometry.compactGraphFrame(panelWidth: proxySize.width,
+            wingWidth: activity.singleSideWingWidth, revealProgress: revealProgress)
         let revealScale = 0.90 + 0.10 * revealProgress
         let isVisible = revealProgress > 0.05 && shellExpansion < 0.20 && appearance.opacity > 0.05
 
@@ -369,13 +370,17 @@ struct CollapsedView: View {
             barCount: 5,
             tint: tint,
             glowRadius: 2.4,
-            reduceMotion: settings.reduceMotion
+            reduceMotion: settings.reduceMotion,
+            style: settings.visualizationStyle,
+            trackSeed: SyntheticBands.seed(track.transitionIdentifier),
+            bundleID: track.bundleIdentifier,
+            reactsToAudio: false
         )
-        .frame(width: 19, height: 14)
+        .frame(width: graphFrame.width, height: graphFrame.height)
         .scaleEffect(revealScale * appearance.scale)
         .position(
-            x: centerX + wingCenterOffset - inwardOffset,
-            y: geometry.physicalNotchHeight / 2
+            x: graphFrame.midX,
+            y: graphFrame.midY
         )
         .frame(width: proxySize.width, height: proxySize.height)
         .blur(radius: 1.6 * (1 - revealProgress) + appearance.blurRadius)

@@ -84,7 +84,7 @@ extension SelfCheck {
         expect(tabMedia.rawValue == "미디어", "tab media raw value", failures: &failures)
         expect(tabShelf.rawValue == "보관함", "tab shelf raw value", failures: &failures)
 
-        let shelfService = ShelfService()
+        let shelfService = ShelfService(defaults: ReadmeDemoDefaults())
         let tempURL = URL(fileURLWithPath: "/System/Applications/Calendar.app")
         shelfService.addURLs([tempURL])
         expect(shelfService.items.contains(where: { $0.url == tempURL }), "shelf add URL", failures: &failures)

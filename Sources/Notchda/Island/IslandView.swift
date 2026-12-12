@@ -28,7 +28,7 @@ nonisolated enum IslandDesignTokens {
     // Text
     static let primaryText = Color.white.opacity(0.95)
     static let secondaryText = Color.white.opacity(0.60)
-    static let tertiaryText = Color.white.opacity(0.38)
+    static let tertiaryText = Color.white.opacity(0.55)
 
     // Fill
     static let cardFill = Color.white.opacity(0.06)
@@ -76,6 +76,7 @@ extension View {
 
 struct IslandRootView: View {
     let model: AppState
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         GeometryReader { proxy in
@@ -93,7 +94,7 @@ struct IslandRootView: View {
             ZStack(alignment: .top) {
                 // The NSPanel bounds are the only source of shell size. This
                 // surface never adopts a future intrinsic width or height.
-                Color.black
+                IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion)
 
                 if model.activeTab == .media && expansion > 0.001 {
                     MediaAmbientBackground(
@@ -103,6 +104,12 @@ struct IslandRootView: View {
                         visible: model.presentation.usesExpandedLayout,
                         headerHeight: model.geometry.headerHeight
                     )
+                    .mask {
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: model.geometry.headerHeight)
+                            LinearGradient(colors: [.black, .black.opacity(0.55), .black.opacity(0.22)], startPoint: .top, endPoint: .bottom)
+                        }
+                    }
                     .opacity(contentProgress)
                 }
 
@@ -135,8 +142,8 @@ struct IslandRootView: View {
                     expansion: expansion
                 )
                 .stroke(
-                    Color.white.opacity(0.02 + 0.035 * expansion),
-                    lineWidth: 0.65
+                    LinearGradient(colors: [.clear, .white.opacity((contrast == .increased ? 0.30 : 0.12) * expansion)], startPoint: .top, endPoint: .bottom),
+                    lineWidth: contrast == .increased ? 1 : 0.5
                 )
                 .allowsHitTesting(false)
             }
@@ -172,7 +179,7 @@ struct IslandRootView: View {
         let model: AppState
 
         func body(content: Content) -> some View {
-            if auditImageRendering {
+            if auditImageRendering || model.isReadmeDemo {
                 content
             } else {
                 content
@@ -480,11 +487,11 @@ struct IslandCapsuleButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .foregroundStyle(controlForeground(prominent: prominent))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .background(Capsule().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill))
+                .islandControlGlass(Capsule(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

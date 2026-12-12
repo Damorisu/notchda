@@ -64,6 +64,7 @@ struct KeyboardBacklightState: Equatable {
 
 enum AudioTransportKind: String, Equatable {
     case builtIn = "내장 오디오"
+    case headphones = "헤드폰"
     case bluetooth = "Bluetooth"
     case usb = "USB"
     case display = "외장 모니터 오디오"
@@ -123,6 +124,35 @@ protocol HardwareControlBackend: AnyObject {
     func readKeyboardState() -> KeyboardBacklightState
     func setKeyboardBrightness(_ value: Float, keyboardID: UInt64) -> Bool
     func readAudioState() -> AudioOutputState
+    func readAudioDevices() -> [AudioOutputDevice]
+    func selectAudioDevice(_ id: AudioDeviceID) -> Bool
     func setAudioVolume(_ value: Float) -> Bool
     func setAudioMuted(_ muted: Bool) -> Bool
+}
+
+struct AudioOutputDevice: Identifiable, Equatable {
+    let id: AudioDeviceID
+    let name: String
+    let kind: AudioTransportKind
+
+    var symbol: String { kind.symbol }
+}
+
+extension AudioTransportKind {
+    var symbol: String {
+        switch self {
+        case .builtIn: "hifispeaker.fill"
+        case .headphones: "headphones"
+        case .bluetooth: "airpodspro"
+        case .airPlay: "airplay.audio"
+        case .display: "display"
+        case .usb: "cable.connector"
+        case .virtual, .unknown: "speaker.wave.2.fill"
+        }
+    }
+}
+
+extension HardwareControlBackend {
+    func readAudioDevices() -> [AudioOutputDevice] { [] }
+    func selectAudioDevice(_ id: AudioDeviceID) -> Bool { false }
 }

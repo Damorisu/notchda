@@ -19,6 +19,12 @@ struct MediaAmbientBackground: View {
             isVisible: visible,
             reduceMotion: !enabled || systemReduceMotion
         )
+        .overlay {
+            if let incoming {
+                MediaBassPulse(track: incoming, color: incoming.accent.color,
+                               reduceMotion: !enabled || !visible || !playing, ambient: true)
+            }
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

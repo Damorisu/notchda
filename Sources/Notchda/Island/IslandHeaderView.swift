@@ -105,21 +105,16 @@ struct IslandTabCapsule: View {
                             width: EarMetrics.segmentWidth,
                             height: IslandDesignTokens.earControlHeight - EarMetrics.padding * 2
                         )
-                        .background {
-                            if isSelected {
-                                Capsule()
-                                    .fill(IslandDesignTokens.selectedFill)
-                                    .matchedGeometryEffect(id: "selectedTab", in: selection)
-                            }
-                        }
                         .contentShape(Capsule())
                 }
+                .modifier(TabSelectionGlass(selected: isSelected, namespace: selection))
                 .buttonStyle(.plain)
                 .help(tab.rawValue)
                 .accessibilityLabel(tab.rawValue)
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .islandControlGroup()
         .modifier(EarCapsuleBackground())
     }
 }
@@ -264,5 +259,22 @@ private struct ShelfModeEarToggle: View {
             guard model.settings.clipboardHistoryEnabled, !clipboard.isScreenLocked else { return 0 }
             return clipboard.items.count
         }
+    }
+}
+
+private struct TabSelectionGlass: ViewModifier {
+    let selected: Bool
+    let namespace: Namespace.ID
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if selected {
+            if #available(macOS 26, *), !reduceTransparency {
+                content.glassEffect(in: .capsule)
+                    .glassEffectID("tab-selection", in: namespace)
+            } else {
+                content.background(Capsule().fill(IslandDesignTokens.selectedFill))
+            }
+        } else { content }
     }
 }

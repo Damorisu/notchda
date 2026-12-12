@@ -313,12 +313,14 @@ final class NowPlayingService {
 
     func previousTrack() {
         guard rawTrack != nil else { return }
+        presentationCoordinator.beginTransportTransition()
         transportRevision &+= 1
         send(.previous)
     }
 
     func nextTrack() {
         guard rawTrack != nil else { return }
+        presentationCoordinator.beginTransportTransition()
         transportRevision &+= 1
         send(.next)
     }
@@ -382,6 +384,7 @@ final class NowPlayingService {
             onExit: { [weak self] source, _ in
                 guard let self, self.stream === source else { return }
                 self.stream = nil
+                self.receiveRawTrack(nil)
                 guard self.shouldRun else { return }
                 self.scheduleRestart()
             }

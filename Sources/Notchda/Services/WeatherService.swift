@@ -32,6 +32,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     private(set) var snapshot: WeatherSnapshot = .unavailable
 
     private let locationManager = CLLocationManager()
+    @ObservationIgnored private var isFetching = false
     @ObservationIgnored private var lastFetchTime: Date?
     /// Seoul until Core Location or a manual city provides a coordinate.
     @ObservationIgnored private var coordinate = CLLocationCoordinate2D(latitude: 37.5665, longitude: 126.9780)
@@ -114,6 +115,9 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
     }
 
     private func fetchWeather() async {
+        guard !isFetching else { return }
+        isFetching = true
+        defer { isFetching = false }
         if let last = lastFetchTime, Date().timeIntervalSince(last) < 60 { return }
         guard let url = Self.forecastURL(for: coordinate),
               let (data, _) = try? await URLSession.shared.data(from: url),
@@ -121,7 +125,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
         else { return }  // Keep the last good snapshot (or `.unavailable`).
 
         let condition = Self.condition(for: reading.code)
-        snapshot = WeatherSnapshot(
+        let latest = WeatherSnapshot(
             temperature: reading.temperature,
             conditionSymbol: condition.symbol,
             conditionText: condition.text,
@@ -130,6 +134,7 @@ final class WeatherService: NSObject, CLLocationManagerDelegate {
             locationName: locationName,
             conditionTint: condition.tint
         )
+        if snapshot != latest { snapshot = latest }
         lastFetchTime = Date()
     }
 

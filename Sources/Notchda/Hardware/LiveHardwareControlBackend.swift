@@ -39,6 +39,9 @@ final class LiveHardwareControlBackend: HardwareControlBackend {
         audioAdapter.queryState()
     }
 
+    func readAudioDevices() -> [AudioOutputDevice] { audioAdapter.outputDevices() }
+    func selectAudioDevice(_ id: UInt32) -> Bool { audioAdapter.selectOutputDevice(id) }
+
     func setAudioVolume(_ value: Float) -> Bool {
         audioAdapter.setVolume(value)
     }

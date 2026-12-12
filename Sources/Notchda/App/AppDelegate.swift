@@ -16,8 +16,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
             model = ReadmeDemo.makeModel(scene: scene)
         } else {
-            let nowPlaying = NowPlayingService(autoStart: !animationDemo)
-            model = AppState(nowPlaying: nowPlaying)
+            let diagnostic = animationDemo || CommandLine.arguments.contains("--performance-check")
+            if diagnostic {
+                model = ReadmeDemo.makeModel(scene: .media)
+                model.isReadmeDemo = CommandLine.arguments.contains("--performance-check")
+            } else {
+                model = AppState()
+            }
         }
         if CommandLine.arguments.contains("--performance-check") {
             model.acceptsPointerHover = false
@@ -47,7 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
            let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
-            readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
+            if !CommandLine.arguments.contains("--no-backdrop") {
+                readmeBackdrop = ReadmeDemoBackdrop(geometry: model.geometry)
+            }
             // Allow initial panel layout and the backdrop to reach the window server.
             runAfter(0.5) { [model] in
                 for window in NSApp.windows where window.isVisible {
@@ -64,6 +71,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else if CommandLine.arguments.contains("--animation-demo") {
             model.acceptsPointerHover = false
             runAnimationDemo()
+        } else if CommandLine.arguments.contains("--performance-check") {
+            PerformanceAudit.run(model: model)
         } else {
             model.clipboard.start()
             weatherToggle = Notchda.observe({ [settings = model.settings] in settings.weatherEnabled }) { [weak self] enabled in
@@ -71,9 +80,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 enabled ? weather.start() : weather.stop()
             }
             model.calendar.start()
-            if CommandLine.arguments.contains("--performance-check") {
-                PerformanceAudit.run(model: model)
-            }
         }
     }
 

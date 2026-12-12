@@ -88,6 +88,21 @@ final class HardwareControlService {
         )
     }
 
+    private(set) var audioDevices: [AudioOutputDevice] = []
+    var showsAudioDevices = false
+    private(set) var deviceSelectionError: String?
+
+    func selectAudioDevice(_ id: UInt32) {
+        guard id != audioState.deviceID, audioDevices.contains(where: { $0.id == id }) else { return }
+        deviceSelectionError = backend.selectAudioDevice(id) ? nil : "출력 장치 변경 실패"
+        refreshFromSystem()
+    }
+
+    private func refreshAudioDevices() {
+        let devices = backend.readAudioDevices()
+        if devices != audioDevices { audioDevices = devices }
+    }
+
     private let backend: HardwareControlBackend
     @ObservationIgnored private weak var preferredScreen: NSScreen?
     @ObservationIgnored private var observers: [Task<Void, Never>] = []
@@ -100,8 +115,8 @@ final class HardwareControlService {
     @ObservationIgnored private var lastAudioWriteTimestamp: TimeInterval = 0
     private let staleCallbackSuppressionWindow: TimeInterval = 0.08
 
-    init(backend: HardwareControlBackend = LiveHardwareControlBackend(), observeSystemNotifications: Bool = true) {
-        self.backend = backend
+    init(backend: HardwareControlBackend? = nil, observeSystemNotifications: Bool = true) {
+        self.backend = backend ?? (DiagnosticIsolation.isActive ? VisualAuditHardwareBackend() : LiveHardwareControlBackend())
         self.backend.onExternalChange = { [weak self] in
             self?.handleExternalNotification()
         }
@@ -136,6 +151,7 @@ final class HardwareControlService {
 
     /// Reads current hardware values without writing back or snapping external values (e.g. 37.5% stays 37.5%).
     func refreshFromSystem() {
+        refreshAudioDevices()
         if !isWritingDisplay {
             let latestDisplay = backend.readDisplayState(preferredScreen: preferredScreen)
             if displayState != latestDisplay { displayState = latestDisplay }
@@ -154,6 +170,7 @@ final class HardwareControlService {
     }
 
     private func handleExternalNotification() {
+        refreshAudioDevices()
         let now = ProcessInfo.processInfo.systemUptime
         if !isWritingDisplay {
             let latestDisplay = backend.readDisplayState(preferredScreen: preferredScreen)

@@ -401,7 +401,9 @@ final class AppState {
         } else {
             isHovering = false
             collapseTask?.cancel()
-            animatePresentation(.collapsed)
+            // Explicit demo timeline steps may collapse even while automatic collapse is pinned.
+            if isReadmeDemo { presentation = .collapsed }
+            else { animatePresentation(.collapsed) }
         }
     }
 }

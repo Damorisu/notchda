@@ -6,6 +6,8 @@ final class AppSettings {
     static let shared = AppSettings()
 
     private enum Key {
+        static let reactsToAudio = "notchda.reactsToAudio"
+        static let visualizationStyle = "notchda.visualizationStyle"
         static let screenPolicy = "notchda.screenPolicy"
         static let autoCollapseDelay = "notchda.autoCollapseDelay"
         static let reduceMotion = "notchda.reduceMotion"
@@ -32,6 +34,14 @@ final class AppSettings {
     ]
 
     private let defaults: UserDefaults
+
+    var visualizationStyle: AudioVisualizationStyle {
+        didSet { defaults.set(visualizationStyle.rawValue, forKey: Key.visualizationStyle) }
+    }
+
+    var reactsToAudio: Bool {
+        didSet { defaults.set(reactsToAudio, forKey: Key.reactsToAudio) }
+    }
 
     var screenPolicy: ScreenPolicy {
         didSet { defaults.set(screenPolicy.rawValue, forKey: Key.screenPolicy) }
@@ -105,6 +115,8 @@ final class AppSettings {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         defaults.register(defaults: [
+            Key.visualizationStyle: AudioVisualizationStyle.mirrorPeak.rawValue,
+            Key.reactsToAudio: false,
             Key.screenPolicy: ScreenPolicy.notchedDisplay.rawValue,
             Key.autoCollapseDelay: 0.32,
             Key.reduceMotion: false,
@@ -119,6 +131,8 @@ final class AppSettings {
             Key.calendarEnabled: true
         ])
 
+        visualizationStyle = AudioVisualizationStyle(rawValue: defaults.string(forKey: Key.visualizationStyle) ?? "") ?? .mirrorPeak
+        reactsToAudio = defaults.bool(forKey: Key.reactsToAudio)
         screenPolicy = ScreenPolicy(rawValue: defaults.string(forKey: Key.screenPolicy) ?? "") ?? .notchedDisplay
         let delay = defaults.double(forKey: Key.autoCollapseDelay)
         autoCollapseDelay = (delay >= 0.2 && delay <= 1.5) ? delay : 0.32
