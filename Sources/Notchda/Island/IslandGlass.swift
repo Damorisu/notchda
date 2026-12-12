@@ -4,20 +4,26 @@ import SwiftUI
 /// The backdrop stays uniform; only the black overlay fades toward the body edge.
 struct IslandGlassBackdrop: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
-        let arguments = ProcessInfo.processInfo.arguments
-        let index = arguments.firstIndex(of: "--glass-backdrop")
-        let visual = index.map { arguments.indices.contains($0 + 1) && arguments[$0 + 1] == "visual" } ?? false
-        if #available(macOS 26, *), !visual {
+        let options = GlassBackdropOptions.parse(ProcessInfo.processInfo.arguments,
+                                                 diagnostic: DiagnosticIsolation.isActive)
+        if #available(macOS 26, *), options.glass {
             let view = NSGlassEffectView()
             view.style = .regular
             view.tintColor = NSColor.black.withAlphaComponent(0.50)
             return view
         }
         let view = NSVisualEffectView()
-        view.material = .hudWindow
+        view.material = options.material
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
+        if options.tint > 0 {
+            let tint = NSView(frame: view.bounds)
+            tint.autoresizingMask = [.width, .height]
+            tint.wantsLayer = true
+            tint.layer?.backgroundColor = NSColor.black.withAlphaComponent(options.tint).cgColor
+            view.addSubview(tint)
+        }
         return view
     }
 
@@ -302,5 +308,29 @@ extension EnvironmentValues {
     var outputDeviceReduceMotion: Bool {
         get { self[OutputDeviceReduceMotionKey.self] }
         set { self[OutputDeviceReduceMotionKey.self] = newValue }
+    }
+}
+
+nonisolated struct GlassBackdropOptions {
+    static let materials: [String: NSVisualEffectView.Material] = [
+        "hudWindow": .hudWindow, "popover": .popover, "menu": .menu, "sidebar": .sidebar,
+        "underWindowBackground": .underWindowBackground, "fullScreenUI": .fullScreenUI,
+        "headerView": .headerView, "windowBackground": .windowBackground,
+        "contentBackground": .contentBackground, "sheet": .sheet, "titlebar": .titlebar
+    ]
+    var glass = false
+    var material: NSVisualEffectView.Material = .hudWindow
+    var tint: Double = 0
+    static func parse(_ arguments: [String], diagnostic: Bool) -> Self {
+        guard diagnostic else { return Self() }
+        func value(_ key: String) -> String? {
+            guard let i = arguments.firstIndex(of: key), arguments.indices.contains(i + 1) else { return nil }
+            return arguments[i + 1]
+        }
+        var options = Self()
+        options.glass = value("--glass-backdrop") == "glass"
+        if let name = value("--glass-material"), let material = materials[name] { options.material = material }
+        if let text = value("--glass-tint"), let tint = Double(text), tint.isFinite, (0...1).contains(tint) { options.tint = tint }
+        return options
     }
 }

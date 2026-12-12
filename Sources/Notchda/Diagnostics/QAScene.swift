@@ -20,6 +20,10 @@ nonisolated struct QASceneOptions: Equatable {
             case "--qa-scene":
                 guard scenes.contains(value) else { return nil }
                 if result == nil { result = Self(scene: value) }
+            case "--glass-backdrop": guard ["glass", "visual"].contains(value) else { return nil }
+            case "--glass-material": guard GlassBackdropOptions.materials[value] != nil else { return nil }
+            case "--glass-tint":
+                guard let tint = Double(value), tint.isFinite, (0...1).contains(tint) else { return nil }
             case "--backdrop": guard backdrops.contains(value) else { return nil }
             case "--duration":
                 guard let seconds = Double(value), seconds.isFinite, seconds > 0 else { return nil }

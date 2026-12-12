@@ -198,6 +198,8 @@ struct IslandRootView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
         .focusEffectDisabled()
+        // Keep SwiftUI glass controls in the same active, non-key appearance.
+        .environment(\.controlActiveState, .active)
         .environment(\.colorScheme, .dark)
     }
 

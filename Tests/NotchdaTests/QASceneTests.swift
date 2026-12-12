@@ -25,6 +25,23 @@ struct QASceneTests {
         }
     }
 
+    @Test func glassDiagnosticsValidateAndStayIsolated() {
+        for name in GlassBackdropOptions.materials.keys {
+            let args = ["app", "--qa-scene", "home", "--glass-backdrop", "visual", "--glass-material", name, "--glass-tint", "0.25"]
+            #expect(QASceneOptions.parse(args) != nil)
+            #expect(GlassBackdropOptions.parse(args, diagnostic: true).material == GlassBackdropOptions.materials[name])
+            #expect(GlassBackdropOptions.parse(args, diagnostic: true).tint == 0.25)
+            #expect(GlassBackdropOptions.parse(args, diagnostic: false).tint == 0)
+            #expect(GlassBackdropOptions.parse(args, diagnostic: false).material == .hudWindow)
+        }
+        for (key, value) in [("--glass-backdrop", "bad"), ("--glass-material", "bad"), ("--glass-tint", "nan"), ("--glass-tint", "-0.1"), ("--glass-tint", "1.1")] {
+            #expect(QASceneOptions.parse(["app", "--qa-scene", "home", key, value]) == nil)
+        }
+        let args = ["app", "--glass-backdrop", "glass"]
+        #expect(GlassBackdropOptions.parse(args, diagnostic: true).glass)
+        #expect(!GlassBackdropOptions.parse(args, diagnostic: false).glass)
+    }
+
     @Test func coordinatesUsePrimaryScreenTopAndPreserveNegativeOrigins() {
         #expect(QAScene.controlLine(id: "timer-dial", rect: CGRect(x: -100, y: 700, width: 80, height: 90), desktopTop: 1000)
                 == "CONTROL timer-dial -100.00 210.00 80.00 90.00")
