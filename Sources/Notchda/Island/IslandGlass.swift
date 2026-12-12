@@ -153,3 +153,20 @@ extension EnvironmentValues {
         set { self[InteractionPreviewKey.self] = newValue }
     }
 }
+
+/// Feedback for rows that preserve double-click and drag-to-export gestures.
+struct IslandRowFeedback: ViewModifier {
+    @State private var hovered = false
+    @GestureState private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(hovered ? 0.07 : 0)))
+            .scaleEffect(pressed ? 0.96 : 1)
+            .brightness(pressed ? 0.04 : 0)
+            .animation(.easeOut(duration: 0.12), value: hovered)
+            .onHover { hovered = $0 }
+            .simultaneousGesture(DragGesture(minimumDistance: 0).updating($pressed) { _, state, _ in state = true })
+            .pointingHandCursor()
+    }
+}

@@ -11,7 +11,7 @@ struct ShelfTabView: View {
     @State private var isDropTargeted = false
 
     private static let columnCount = 4
-    private static let footerHeight: CGFloat = 16
+    private static let footerHeight: CGFloat = 28
     private static let gridHeight: CGFloat = NotchGeometry.contentHeight(for: .shelf)
         - IslandDesignTokens.bodyTopInset
         - IslandDesignTokens.contentInset
@@ -176,7 +176,7 @@ struct ClipboardShelfView: View {
     @Bindable var clipboard: ClipboardService
     let settings: AppSettings
 
-    private static let searchHeight: CGFloat = 26
+    private static let searchHeight: CGFloat = 28
     private static let listWidth: CGFloat = 212
 
     var body: some View {
@@ -414,7 +414,7 @@ private struct ClipboardRowView: View {
             }
         }
         .padding(.horizontal, 8)
-        .frame(height: 26)
+        .frame(height: 28)
         .background(
             RoundedRectangle(cornerRadius: IslandDesignTokens.innerRadius, style: .continuous)
                 .fill(isSelected ? IslandDesignTokens.controlFill : Color.clear)
@@ -424,6 +424,13 @@ private struct ClipboardRowView: View {
         // The double tap must be declared first or the single tap swallows it.
         .onTapGesture(count: 2, perform: onCopy)
         .onTapGesture(perform: onSelect)
+        .modifier(IslandRowFeedback())
+        .focusable()
+        .onKeyPress(.return) { onSelect(); return .handled }
+        .accessibilityLabel(item.displayTitle)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { onSelect() }
+        .accessibilityAction(named: "복사", onCopy)
     }
 
     private func rowIcon(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -490,7 +497,12 @@ struct ShelfItemCardView: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: IslandDesignTokens.cardRadius, style: .continuous))
         .onHover { isHovered = $0 }
-        .pointingHandCursor()
+        .modifier(IslandRowFeedback())
+        .focusable()
+        .onKeyPress(.return) { onOpen(); return .handled }
+        .accessibilityLabel(item.name)
+        .accessibilityAction(named: "열기", onOpen)
+        .accessibilityAction(named: "제거", onRemove)
         .onDrag {
             NSItemProvider(object: item.url as NSURL)
         }

@@ -535,6 +535,12 @@ struct CircularTimerDialView: View {
             .modifier(PointingHandCursorModifier(cursor: .openHand))
         }
         .accessibilityElement(children: .combine)
+        .focusable()
+        .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow]) { press in
+            guard press.modifiers.isEmpty else { return .ignored }
+            timer.stepDuration(by: press.key == .upArrow || press.key == .rightArrow ? 1 : -1)
+            return .handled
+        }
         .accessibilityLabel("원형 타이머 다이얼")
         .accessibilityValue(timer.formattedDialReadout)
         .accessibilityAdjustableAction { timer.stepDuration(by: $0 == .increment ? 1 : -1) }
