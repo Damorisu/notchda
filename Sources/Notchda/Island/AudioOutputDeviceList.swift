@@ -11,7 +11,7 @@ struct AudioOutputDeviceList: View {
                 Spacer()
                 Button("완료") { hardware.showsAudioDevices = false }
                     .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                    .buttonStyle(.plain)
+                    .buttonStyle(IslandInteractionButtonStyle())
             }
             ScrollView {
                 VStack(spacing: 4) {
@@ -28,7 +28,7 @@ struct AudioOutputDeviceList: View {
                             .padding(8)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(IslandInteractionButtonStyle())
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
                     if !DiagnosticIsolation.isActive {

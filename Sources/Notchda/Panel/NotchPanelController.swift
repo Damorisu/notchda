@@ -312,7 +312,7 @@ final class NotchPanelController: NSObject {
     }
 
     private func configurePanel() {
-        let hostingView = NSHostingView(rootView: IslandRootView(model: model))
+        let hostingView = FirstMouseHostingView(rootView: IslandRootView(model: model))
         hostingView.sizingOptions = []
         hostingView.frame = NSRect(origin: .zero, size: panel.contentLayoutRect.size)
         hostingView.autoresizingMask = [.width, .height]
@@ -501,7 +501,10 @@ final class NotchPanelController: NSObject {
             scrollOwnedByControl = pointerOwnsScrolling(event)
         }
         if startsGesture { volumeScroll.reset() }
-        guard !scrollOwnedByControl else { return }
+        guard !scrollOwnedByControl, !model.hardware.showsAudioDevices, !model.timer.isUserInteracting else {
+            volumeScroll.reset()
+            return
+        }
 
         // Finger travel: with natural scrolling the deltas already follow the fingers.
         let fingerDeltaX = event.isDirectionInvertedFromDevice ? event.scrollingDeltaX : -event.scrollingDeltaX
@@ -534,7 +537,7 @@ final class NotchPanelController: NSObject {
         let point = contentView.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
         var view = contentView.hitTest(point)
         while let current = view {
-            if current is ScrollWheelStepView.ScrollWheelCatcherView { return true }
+            if current is ScrollWheelStepView.ScrollWheelCatcherView || current is NSScrollView { return true }
             view = current.superview
         }
         return false
@@ -788,4 +791,8 @@ final class NotchPanelController: NSObject {
             ?? 60
         return 1.0 / Double(max(60, framesPerSecond))
     }
+}
+
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

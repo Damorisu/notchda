@@ -121,7 +121,7 @@ struct ShelfTabView: View {
                         .frame(height: Self.footerHeight)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandInteractionButtonStyle())
                 .help("보관한 파일 모두 비우기")
             }
             .frame(height: Self.footerHeight)
@@ -261,7 +261,7 @@ struct ClipboardShelfView: View {
                 .frame(width: 18, height: 18)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
         .accessibilityLabel(help)
     }
@@ -361,7 +361,7 @@ struct ClipboardShelfView: View {
                     .frame(height: 24)
                     .background(Capsule().fill(IslandDesignTokens.primaryText))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandInteractionButtonStyle())
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -433,7 +433,7 @@ private struct ClipboardRowView: View {
                 .frame(width: 14, height: 14)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
         .accessibilityLabel(help)
     }
@@ -482,7 +482,7 @@ struct ShelfItemCardView: View {
                         .font(.system(size: IslandDesignTokens.bodySize, weight: .medium))
                         .foregroundStyle(IslandDesignTokens.secondaryText)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandInteractionButtonStyle())
                 .padding(5)
                 .help("제거")
                 .transition(.opacity)

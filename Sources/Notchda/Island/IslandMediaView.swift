@@ -441,7 +441,7 @@ struct MediaView: View {
                         )
                     }
                 }
-                .buttonStyle(MediaCoverButtonStyle())
+                .buttonStyle(IslandInteractionButtonStyle())
                 .pointingHandCursor()
                 .help("\(track.sourceName) 열기")
                 .accessibilityLabel("\(track.sourceName) 열기")
@@ -591,7 +591,7 @@ struct MediaView: View {
                 }
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .accessibilityLabel("음향 그래프")
         .accessibilityValue(settings.visualizationStyle.title)
         .accessibilityHint("클릭하거나 스페이스 키를 눌러 스타일 변경")
@@ -805,7 +805,7 @@ struct MediaView: View {
                 .frame(height: 26)
                 .islandControlGlass(Capsule())
         }
-        .buttonStyle(MediaPressButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle())
     }
 }
 
@@ -826,7 +826,7 @@ struct MediaControlButton: View {
                 .foregroundStyle(controlForeground(prominent: prominent))
                 .contentShape(Circle())
         }
-        .buttonStyle(MediaPressButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle())
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.38)
         .accessibilityLabel(label)

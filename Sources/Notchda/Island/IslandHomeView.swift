@@ -5,7 +5,7 @@ struct CalendarSpotlightView: View {
     let calendar: CalendarService
     let onOpen: () -> Void
 
-    private static let eventRowHeight: CGFloat = 20
+    private static let eventRowHeight: CGFloat = 28
     private static let visibleEventRows: CGFloat = 2
     private static let todayRed = Color(red: 1.0, green: 0.42, blue: 0.40)
 
@@ -32,7 +32,7 @@ struct CalendarSpotlightView: View {
                     .foregroundStyle(IslandDesignTokens.primaryText)
                     .lineLimit(1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandInteractionButtonStyle())
             .help("캘린더 열기")
 
             Spacer(minLength: 4)
@@ -48,7 +48,7 @@ struct CalendarSpotlightView: View {
                         calendar.isCurrentWeekDisplayed ? IslandDesignTokens.secondaryText : Color.black
                     )
                     .padding(.horizontal, 7)
-                    .frame(height: 18)
+                    .frame(height: 28)
                     .background(
                         Capsule().fill(
                             calendar.isCurrentWeekDisplayed
@@ -57,12 +57,12 @@ struct CalendarSpotlightView: View {
                         )
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(IslandInteractionButtonStyle())
             .help("오늘로 이동")
 
             navButton(symbol: "chevron.right", help: "다음 주") { calendar.moveWeek(by: 1) }
         }
-        .frame(height: 18)
+        .frame(height: 28)
     }
 
     private func navButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
@@ -70,11 +70,12 @@ struct CalendarSpotlightView: View {
             Image(systemName: symbol)
                 .font(.system(size: IslandDesignTokens.captionSize - 1, weight: .bold))
                 .foregroundStyle(IslandDesignTokens.secondaryText)
-                .frame(width: 18, height: 18)
+                .frame(width: 28, height: 28)
                 .islandControlGlass(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
+        .accessibilityLabel(help)
     }
 
     /// Always visible, even when Calendar access is denied.
@@ -113,7 +114,9 @@ struct CalendarSpotlightView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(IslandInteractionButtonStyle())
+                .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
+                .accessibilityAddTraits(day.isSelected ? .isSelected : [])
             }
         }
     }
@@ -151,7 +154,7 @@ struct CalendarSpotlightView: View {
             .frame(height: Self.eventRowHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
     }
 
     private func eventRow(_ event: CalendarEventItem) -> some View {
@@ -182,7 +185,7 @@ struct CalendarSpotlightView: View {
                     .fill(IslandDesignTokens.cardFill)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
     }
 
     private func dayNumberColor(for day: CalendarWeekDay) -> Color {
@@ -347,8 +350,9 @@ struct HomeTimerBarView: View {
                 .islandControlGlass(Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
+        .accessibilityLabel(help)
     }
 
     private func presetButton(_ preset: TimerService.Preset) -> some View {
@@ -365,7 +369,7 @@ struct HomeTimerBarView: View {
                 .islandControlGlass(Capsule(), fill: isCurrent ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
     }
 
     private func capsuleButton(
@@ -393,6 +397,7 @@ struct HomeTimerBarView: View {
 /// Interactive 60-minute circular timer dial with continuous signed-angle delta tracking
 /// (no 0°/360° wrap-around jump) and a center `mm:ss` readout / inline `TextField`.
 struct CircularTimerDialView: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     @Bindable var timer: TimerService
     let tint: Color
     var isTimeFieldFocused: FocusState<Bool>.Binding
@@ -493,7 +498,7 @@ struct CircularTimerDialView: View {
                             .frame(width: radius * 1.3, height: radius * 1.3)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(IslandInteractionButtonStyle())
                     .help("클릭해 시간 입력 · 테두리를 드래그해 조절")
                 }
             }
@@ -511,7 +516,11 @@ struct CircularTimerDialView: View {
                         if !timer.isDraggingDial {
                             timer.beginDialInteraction(atAngleRadians: angle)
                         } else {
-                            timer.updateDialInteraction(toAngleRadians: angle)
+                            let previous = Int(timer.effectiveDialSeconds / 300)
+                            timer.updateDialInteraction(toAngleRadians: angle, stepMode: .fastOneMinute)
+                            if previous != Int(timer.effectiveDialSeconds / 300), !DiagnosticIsolation.isActive {
+                                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                            }
                         }
                     }
                     .onEnded { _ in
@@ -520,11 +529,15 @@ struct CircularTimerDialView: View {
                         }
                     }
             )
-            // Time changes require an intentional ring drag or explicit input.
-            // A trackpad gesture over the dial must not silently rewrite its duration.
+            .background {
+                if !auditImageRendering { ScrollWheelStepView { timer.stepDuration(by: $0) } }
+            }
+            .modifier(PointingHandCursorModifier(cursor: .openHand))
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("원형 타이머 다이얼 \(timer.formattedDialReadout)")
+        .accessibilityLabel("원형 타이머 다이얼")
+        .accessibilityValue(timer.formattedDialReadout)
+        .accessibilityAdjustableAction { timer.stepDuration(by: $0 == .increment ? 1 : -1) }
     }
 }
 

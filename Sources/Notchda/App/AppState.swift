@@ -331,8 +331,26 @@ final class AppState {
         }
     }
 
+    var interactionPreview = 0
+    private var isButtonInteractionActive = false
+    private var isMenuInteractionActive = false
+
+    func setMenuInteractionActive(_ active: Bool) {
+        isMenuInteractionActive = active
+        if active { collapseTask?.cancel() }
+        else if !isHovering { scheduleCollapse() }
+    }
+
+    func setButtonInteractionActive(_ active: Bool) {
+        isButtonInteractionActive = active
+        if active { collapseTask?.cancel() }
+        else if !isHovering { scheduleCollapse() }
+    }
+
+    var blocksGlobalScroll: Bool { hardware.showsAudioDevices || timer.isUserInteracting }
+
     func collapse() {
-        guard !isReadmeDemo else { return }
+        guard !isReadmeDemo, !isButtonInteractionActive, !isMenuInteractionActive, !timer.isUserInteracting, !hardware.showsAudioDevices, NSApp?.currentEvent?.type != .leftMouseDragged, NSApp?.modalWindow == nil else { return }
         collapseTask?.cancel()
         animatePresentation(.collapsed)
     }
@@ -360,6 +378,7 @@ final class AppState {
     /// One scroll step over the media surface: change the volume and keep
     /// the HUD up until `volumeHUDDuration` after the last step.
     func stepVolumeFromScroll(by direction: Int) {
+        guard !blocksGlobalScroll else { return }
         hardware.stepAudioVolume(by: direction)
         showVolumeHUD()
     }
@@ -377,9 +396,14 @@ final class AppState {
 
     private func scheduleCollapse() {
         guard !isReadmeDemo, !timer.isUserInteracting else { return }
-        collapseTask = runAfter(settings.autoCollapseDelay) { [weak self] in
+        collapseTask = runAfter(max(0.45, settings.autoCollapseDelay)) { [weak self] in
             guard let self,
                   !self.isHovering,
+                  !self.isButtonInteractionActive,
+                  !self.isMenuInteractionActive,
+                  !self.hardware.showsAudioDevices,
+                  NSApp?.modalWindow == nil,
+                  NSApp?.currentEvent?.type != .leftMouseDown,
                   !self.isMediaInteractionActive,
                   !self.isHardwareInteractionActive,
                   !self.timer.isUserInteracting,

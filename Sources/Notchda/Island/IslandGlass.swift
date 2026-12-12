@@ -77,7 +77,7 @@ private struct IslandControlGlass<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if #available(macOS 26, *), !reduceTransparency {
-                content.glassEffect(.regular.interactive(), in: shape)
+                content.glassEffect(.regular, in: shape)
             } else {
                 content.background(shape.fill(fill))
             }
@@ -114,5 +114,42 @@ extension View {
             return IslandDesignTokens.primaryText
         }
         return prominent ? .black : IslandDesignTokens.primaryText
+    }
+}
+
+struct IslandInteractionButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        IslandButtonFeedback(pressed: configuration.isPressed) { configuration.label }
+    }
+}
+
+struct IslandButtonFeedback<Label: View>: View {
+    let pressed: Bool
+    @ViewBuilder let label: () -> Label
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.interactionPreview) private var preview
+
+    var body: some View {
+        let down = pressed || preview == 2
+        label()
+            .frame(minWidth: 28, minHeight: 28)
+            .contentShape(Rectangle())
+            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(enabled && (hovered || preview == 1 || down) ? (down ? 0.10 : 0.07) : 0)))
+            .scaleEffect(down ? 0.96 : 1)
+            .brightness(down ? 0.04 : 0)
+            .animation(.easeOut(duration: 0.12), value: hovered)
+            .onHover { hovered = $0 }
+            .pointingHandCursor()
+    }
+}
+
+private struct InteractionPreviewKey: EnvironmentKey {
+    static let defaultValue = 0
+}
+extension EnvironmentValues {
+    var interactionPreview: Int {
+        get { self[InteractionPreviewKey.self] }
+        set { self[InteractionPreviewKey.self] = newValue }
     }
 }

@@ -93,7 +93,7 @@ extension SelfCheck {
         )
         expect(floating.hardwareCutoutRect(in: expandedBounds) == nil, "external display has no camera hole", failures: &failures)
         expect(
-            sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 238,
+            sixteenInch.size(for: .expanded, activeTab: .home).height == 32 + 264,
             "expanded home tab height",
             failures: &failures
         )

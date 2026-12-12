@@ -48,7 +48,7 @@ struct ControlCenterSlider: View {
         return state.isMuted ? "음소거" : state.formattedPercent
     }
     private var motion: Animation? {
-        reduceMotion || systemReduceMotion ? nil : .smooth(duration: 0.20)
+        reduceMotion || systemReduceMotion ? nil : .easeOut(duration: 0.12)
     }
 
     var body: some View {
@@ -81,7 +81,8 @@ struct ControlCenterSlider: View {
                     if !state.isSupported { onOpenSettings() }
                 }
         }
-        .scaleEffect(x: isDragging ? 1.025 : 1, y: isDragging ? 1.01 : 1)
+        .scaleEffect(isDragging ? 0.96 : 1)
+        .pointingHandCursor()
         .animation(motion, value: isDragging)
         .onHover { isHovered = $0 }
         .help(state.isSupported

@@ -93,7 +93,7 @@ import Testing
         let mediaSize = geometry.size(for: .expanded, activeTab: .media)
         let shelfSize = geometry.size(for: .expanded, activeTab: .shelf)
 
-        #expect(homeSize == NSSize(width: 480, height: 34 + 238))
+        #expect(homeSize == NSSize(width: 480, height: 34 + 264))
         #expect(mediaSize == NSSize(width: 480, height: 34 + 156))
         #expect(shelfSize == NSSize(width: 480, height: 34 + 214))
         #expect(mediaSize.height < homeSize.height)

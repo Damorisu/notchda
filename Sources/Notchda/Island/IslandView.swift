@@ -14,7 +14,7 @@ nonisolated enum IslandDesignTokens {
     static let horizontalInset: CGFloat = IslandShape.expandedShoulderInset + contentInset
     static let bodyTopInset: CGFloat = 6
     static let spacing: CGFloat = 8
-    static let earControlHeight: CGFloat = 22
+    static let earControlHeight: CGFloat = 28
 
     // Radii
     static let shellBottomRadius: CGFloat = 28
@@ -168,6 +168,12 @@ struct IslandRootView: View {
         .contentShape(Rectangle())
         .allowsHitTesting(!model.isReadmeDemo)
         .onHover(perform: model.hoverChanged)
+        .environment(\.interactionPreview, model.interactionPreview)
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in model.setMenuInteractionActive(true) }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in model.setMenuInteractionActive(false) }
+        .simultaneousGesture(DragGesture(minimumDistance: 0)
+            .onChanged { _ in model.setButtonInteractionActive(true) }
+            .onEnded { _ in model.setButtonInteractionActive(false) })
         .modifier(IslandNativeInteractions(model: model))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Notchda 다이나믹 아일랜드")
@@ -449,13 +455,14 @@ extension Int {
 /// Shows the pointing-hand cursor while hovered and always balances the
 /// cursor stack, including when the view disappears mid-hover.
 struct PointingHandCursorModifier: ViewModifier {
+    var cursor: NSCursor = .pointingHand
     @State private var isPushed = false
 
     func body(content: Content) -> some View {
         content
             .onHover { hovering in
                 if hovering, !isPushed {
-                    NSCursor.pointingHand.push()
+                    cursor.push()
                     isPushed = true
                 } else if !hovering {
                     popIfNeeded()
@@ -494,6 +501,6 @@ struct IslandCapsuleButton: View {
                 .islandControlGlass(Capsule(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IslandInteractionButtonStyle())
     }
 }
