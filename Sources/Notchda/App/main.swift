@@ -3,14 +3,14 @@ import Darwin
 
 if CommandLine.arguments.contains("--readme-demo"),
    !ReadmeDemo.validArguments(CommandLine.arguments) {
-    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices> [--glass-backdrop <glass|visual>] [--dry-timeline] [--no-backdrop]\n", stderr)
+    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices|viz> [--glass-backdrop <glass|visual>] [--dry-timeline] [--no-backdrop]\n", stderr)
     Darwin.exit(2)
 }
 
 if CommandLine.arguments.contains("--dry-timeline"),
    let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
    let scene = ReadmeDemoScene(rawValue: CommandLine.arguments[index + 1]) {
-    ReadmeDemo.printTimeline(scene: scene)
+    ReadmeDemo.printTimeline(scene: scene, backdrop: !CommandLine.arguments.contains("--no-backdrop"))
     Darwin.exit(0)
 } else if CommandLine.arguments.contains("--screen-info") {
     Darwin.exit(Diagnostics.printScreenInfo())

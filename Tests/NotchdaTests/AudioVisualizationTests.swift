@@ -1,0 +1,131 @@
+import Foundation
+import Testing
+@testable import Notchda
+
+@Suite struct AudioVisualizationTests {
+    @Test func sineFallsInItsLogarithmicBand() throws {
+        for (frequency, expected) in [(80.0, 0), (150, 0), (190, 1), (250, 1), (700, 2), (980, 2), (1800, 3), (4000, 4), (9000, 5)] {
+            let analyzer = AudioBandAnalyzer()
+            let samples = (0..<1024).map { Float(sin(2 * .pi * frequency * Double($0) / 48000)) }
+            let bands = try #require(analyzer.consume(samples, sampleRate: 48000))
+            #expect(bands.indices.max(by: { bands[$0] < bands[$1] }) == expected)
+            #expect(bands[expected] > 0.2)
+        }
+    }
+    @Test func fftAccumulatesShortBuffersAndSilenceDecays() throws {
+        let analyzer = AudioBandAnalyzer()
+        #expect(analyzer.consume([Float](repeating: 0, count: 512), sampleRate: 48000) == nil)
+        #expect(try #require(analyzer.consume([Float](repeating: 0, count: 512), sampleRate: 48000)).allSatisfy { $0 == 0 })
+    }
+    @Test func peakHoldsThenFallsUnderGravity() {
+        var dynamics = VisualizationDynamics()
+        dynamics.advance([1])
+        let peak = dynamics.peaks[0]
+        #expect(peak > 0.7)
+        for _ in 0..<4 { dynamics.advance([0]) }
+        #expect(dynamics.peaks[0] == peak)
+        for _ in 0..<8 { dynamics.advance([0]) }
+        #expect(dynamics.peaks[0] < peak)
+        #expect(dynamics.peaks[0] >= dynamics.levels[0])
+        for _ in 0..<120 { dynamics.advance([0]) }
+        #expect(dynamics.peaks[0] < 0.001)
+    }
+    @Test func stylesCycleAndPersistWithoutUserPreferences() {
+        let defaults = ReadmeDemoDefaults()
+        let settings = AppSettings(defaults: defaults)
+        #expect(settings.visualizationStyle == .mirrorPeak)
+        #expect(!settings.reactsToAudio)
+        settings.visualizationStyle = settings.visualizationStyle.next
+        #expect(settings.visualizationStyle == .dotMatrix)
+        #expect(AppSettings(defaults: defaults).visualizationStyle == .dotMatrix)
+        settings.visualizationStyle = settings.visualizationStyle.next
+        #expect(settings.visualizationStyle == .jellyWave)
+        #expect(settings.visualizationStyle.next == .mirrorPeak)
+    }
+    @Test func silenceFallsBackAndSoundResetsTheDeadline() {
+        var fallback = AudioSilenceFallback()
+        for _ in 0..<59 { let fallsBack = fallback.update(bands: [0], dt: 1 / 30); #expect(!fallsBack) }
+        let afterSound = fallback.update(bands: [0.3], dt: 1 / 30)
+        #expect(!afterSound)
+        for _ in 0..<59 { let fallsBack = fallback.update(bands: [0], dt: 1 / 30); #expect(!fallsBack) }
+        for _ in 0..<2 { _ = fallback.update(bands: [0], dt: 1 / 30) }
+        #expect(fallback.silentDuration >= 2)
+        let afterSilence = fallback.update(bands: [0], dt: 1 / 30)
+        #expect(afterSilence)
+    }
+    @Test func motionPolicyRequiresEveryPermissionToAnimate() {
+        for disabled in 0..<7 {
+            #expect(!WaveformMotion.shouldAnimate(playing: disabled != 0, visible: disabled != 1,
+                attached: disabled != 2, reduceMotion: disabled == 3, sleeping: disabled == 4,
+                lowPower: disabled == 5 || disabled == 6))
+        }
+        let view = WaveformLayerView(frame: .zero)
+        view.configure(playing: true, visible: true, count: 6, color: .white, glow: 0, reduceMotion: false)
+        #expect(view.animatedBarCount == 0) // Detached views never start their display link.
+        view.stop()
+        #expect(view.animatedBarCount == 0)
+    }
+    @Test func synthesisIsSeededBoundedAndRhythmic() {
+        let seed = SyntheticBands.seed("test track")
+        #expect(seed == SyntheticBands.seed("test track"))
+        #expect(seed != SyntheticBands.seed("another track"))
+        let frames = (0..<90).map { SyntheticBands.values(time: Double($0) / 30, seed: seed) }
+        #expect(frames.flatMap { $0 }.allSatisfy { $0 >= 0 && $0 <= 1 })
+        #expect((frames.map { $0[0] }.max()! - frames.map { $0[0] }.min()!) > 0.5)
+    }
+    @Test func everyStyleRendersInsideItsTinySurface() {
+        for style in AudioVisualizationStyle.allCases {
+            let view = WaveformLayerView(frame: CGRect(x: 0, y: 0, width: 26, height: 16))
+            view.configure(playing: true, visible: true, count: 6, color: .cyan, glow: 0,
+                           reduceMotion: true, style: style, seed: 17)
+            view.layoutSubtreeIfNeeded()
+            #expect(!view.renderedBounds.isEmpty)
+            #expect(view.bounds.contains(view.renderedBounds))
+            #expect(view.animatedBarCount == 0)
+            view.stop()
+        }
+    }
+    @Test func graphNeverCrossesTheNotchDuringReveal() {
+        for notchWidth in [185.0, 192.0] {
+            let geometry = NotchGeometry(screenFrame: .zero, hasPhysicalNotch: true,
+                                         physicalNotchWidth: notchWidth, physicalNotchHeight: 32)
+            for wingWidth in [35.0, 42.0, 44.0] {
+                for reveal in [0.0, 0.25, 0.5, 1.0] {
+                    let frame = geometry.compactGraphFrame(panelWidth: 480, wingWidth: wingWidth, revealProgress: reveal)
+                    let edge = 240 + notchWidth / 2
+                    #expect(frame.minX > edge)
+                    #expect(frame.maxX < edge + wingWidth)
+                    #expect(frame.width == 26 && frame.height == 16)
+                }
+            }
+        }
+    }
+    @Test func helpersMatchTheirBrowserFamily() {
+        #expect(AudioProcessTarget.matches("com.google.Chrome.helper", source: "com.google.Chrome"))
+        #expect(AudioProcessTarget.matches("com.google.Chrome.helper", source: "com.google.Chrome.app.music"))
+        #expect(AudioProcessTarget.matches("com.apple.WebKit.WebContent", source: "com.apple.Safari"))
+        #expect(AudioProcessTarget.matches("org.mozilla.plugincontainer", source: "org.mozilla.firefox"))
+        #expect(!AudioProcessTarget.matches("com.google.ChromeOther", source: "com.google.Chrome"))
+        #expect(!AudioProcessTarget.matches("com.apple.Music", source: ""))
+    }
+    @Test func diagnosticsCannotCreateTapsOrReadKeychain() throws {
+        try #require(DiagnosticIsolation.isActive)
+        #expect(throws: (any Error).self) { try ClipboardEncryptedStore.defaultKeychainSymmetricKey() }
+        if #available(macOS 14.2, *) {
+            let tap = ProcessAudioCapture()
+            #expect(!tap.start(bundleID: "com.apple.Music"))
+            tap.stop()
+        }
+    }
+    @Test func demoCyclesEachStyleOnBothSurfacesUsingMocks() {
+        let model = ReadmeDemo.makeModel(scene: .viz)
+        let events = ReadmeDemo.timeline(scene: .viz)
+        for (index, event) in events.dropFirst().enumerated() {
+            event.apply(model)
+            #expect(model.settings.visualizationStyle == AudioVisualizationStyle.allCases[index / 2])
+            #expect(!model.settings.reactsToAudio)
+            #expect(model.presentation.usesExpandedLayout == (index % 2 == 1))
+        }
+        #expect(ReadmeDemo.validArguments(["Notchda", "--readme-demo", "viz", "--no-backdrop"]))
+    }
+}

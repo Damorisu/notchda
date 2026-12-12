@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>재생 중인 소리에 음향 그래프를 반응시킵니다. 오디오는 저장하거나 전송하지 않습니다.</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>ko</string>
     <key>CFBundleDisplayName</key>

@@ -16,7 +16,7 @@ GIF_WIDTH=720
 GIF_HEIGHT=324
 SCENES=()
 usage() {
-    echo "usage: $SCRIPT_NAME [--app EXECUTABLE] [--output DIR] [--recordings DIR] [--dry-run] [--screen-width POINTS] [media volume tabs controls shelf calendar devices]"
+    echo "usage: $SCRIPT_NAME [--app EXECUTABLE] [--output DIR] [--recordings DIR] [--dry-run] [--screen-width POINTS] [media volume tabs controls shelf calendar devices viz]"
 }
 while (( $# )); do
     case "$1" in
@@ -31,12 +31,12 @@ while (( $# )); do
             shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         --help|-h) usage; exit 0 ;;
-        media|volume|tabs|controls|shelf|calendar|devices) SCENES+=("$1"); shift ;;
+        media|volume|tabs|controls|shelf|calendar|devices|viz) SCENES+=("$1"); shift ;;
         *) usage >&2; exit 2 ;;
     esac
 done
 [[ "$SCREEN_WIDTH" == <-> ]] && (( SCREEN_WIDTH >= 800 )) || { echo 'screen width must be at least 800 points' >&2; exit 2; }
-(( ${#SCENES} )) || SCENES=(media volume tabs controls shelf calendar devices)
+(( ${#SCENES} )) || SCENES=(media volume tabs controls shelf calendar devices viz)
 ORIGIN_X=0
 ORIGIN_Y=0
 if (( ! DRY_RUN )); then
@@ -69,6 +69,7 @@ for SCENE in "${SCENES[@]}"; do
         media) SECONDS_LONG=10 ;;
         volume) SECONDS_LONG=8 ;;
         tabs|shelf|calendar|devices) SECONDS_LONG=7 ;;
+        viz) SECONDS_LONG=15 ;;
         controls) SECONDS_LONG=9 ;;
     esac
     echo "${SCENE}: ${SECONDS_LONG}s, crop=${RECT}, output=${OUTPUT}/${SCENE}.gif"

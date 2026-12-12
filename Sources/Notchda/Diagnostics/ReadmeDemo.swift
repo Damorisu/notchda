@@ -2,10 +2,11 @@ import AppKit
 import SwiftUI
 
 nonisolated enum ReadmeDemoScene: String, CaseIterable {
-    case media, volume, tabs, controls, shelf, calendar, devices
+    case media, volume, tabs, controls, shelf, calendar, devices, viz
 
     var duration: TimeInterval {
         switch self {
+        case .viz: 15
         case .media: 10
         case .volume: 8
         case .tabs: 7
@@ -103,13 +104,13 @@ enum ReadmeDemo {
         )
         model.isReadmeDemo = true
         model.acceptsPointerHover = false
-        model.nowPlaying.setAnimationPreviewTrack(0, playing: scene == .media, immediately: true)
+        model.nowPlaying.setAnimationPreviewTrack(0, playing: scene == .media || scene == .viz, immediately: true)
         for index in 1...3 {
             clipboard.ingestClipboardCandidate(rawText: "테스트 클립 \(index)")
         }
         hardware.start()
         model.calendar.checkAuthorization()
-        model.setAnimationPreviewExpanded(scene != .media)
+        model.setAnimationPreviewExpanded(scene != .media && scene != .viz)
         return model
     }
 
@@ -120,14 +121,24 @@ enum ReadmeDemo {
     }
 
     static func timeline(scene: ReadmeDemoScene) -> [Event] {
-        var events: [Event] = [Event(time: 0, label: scene == .media ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
+        var events: [Event] = [Event(time: 0, label: [.media, .viz].contains(scene) ? "collapsed; playing track 0; artwork wing + waveform" : "expanded, pinned; clean 800x360 backdrop") { model in
             model.activeTab = [.tabs, .controls, .shelf, .calendar].contains(scene) ? .home : .media
-            model.setAnimationPreviewExpanded(scene != .media)
+            model.setAnimationPreviewExpanded(scene != .media && scene != .viz)
         }]
         func add(_ time: TimeInterval, _ label: String, _ apply: @escaping (AppState) -> Void) {
             events.append(Event(time: time, label: label, apply: apply))
         }
         switch scene {
+        case .viz:
+            for (index, style) in AudioVisualizationStyle.allCases.enumerated() {
+                for expanded in [false, true] {
+                    add(Double(index) * 5 + (expanded ? 2.5 : 0), "\(style.title); \(expanded ? "media" : "ear")") {
+                        $0.settings.visualizationStyle = style
+                        $0.settings.reactsToAudio = false
+                        $0.setAnimationPreviewExpanded(expanded)
+                    }
+                }
+            }
         case .media:
             add(1.5, "expand, then pin; playing gradient") { $0.setAnimationPreviewExpanded(true) }
             add(4.5, "track 1") { $0.nowPlaying.setAnimationPreviewTrack(1) }
@@ -183,9 +194,11 @@ enum ReadmeDemo {
         return events
     }
 
-    static func printTimeline(scene: ReadmeDemoScene) {
-        let presentation = scene == .media ? "collapsed until 1.50s; pinned after expansion" : "expanded throughout"
-        print("\(scene.rawValue): \(scene.duration)s; \(presentation); backdrop above menu bar, below panel")
+    static func printTimeline(scene: ReadmeDemoScene, backdrop: Bool = true) {
+        let presentation = scene == .viz ? "each style: ear 2.5s, media 2.5s"
+            : scene == .media ? "collapsed until 1.50s; pinned after expansion" : "expanded throughout"
+        let background = backdrop ? "backdrop above menu bar, below panel" : "desktop; no backdrop"
+        print("\(scene.rawValue): \(scene.duration)s; \(presentation); \(background)")
         for event in timeline(scene: scene) {
             print(String(format: "%.2fs %@", event.time, event.label))
         }

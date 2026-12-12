@@ -343,6 +343,8 @@ struct MediaView: View {
     @State private var metadataBlur: CGFloat = 0
     @State private var metadataOffset: CGFloat = 0
     @State private var metadataGeneration = 0
+    @State private var styleLabelGeneration = 0
+    @State private var showsStyleLabel = false
     @State private var transportResponse: CGFloat = 0
     @State private var transportResponseGeneration = 0
 
@@ -440,6 +442,10 @@ struct MediaView: View {
                 .help("\(track.sourceName) 열기")
                 .accessibilityLabel("\(track.sourceName) 열기")
                 .frame(width: Self.artworkSize, height: Self.artworkSize)
+                .background {
+                    MediaBassPulse(track: track, color: controlAccent.color, reduceMotion: settings.reduceMotion)
+                        .allowsHitTesting(false)
+                }
                 .scaleEffect(1 - 0.022 * transportResponse)
                 .blur(radius: 0.65 * transportResponse)
 
@@ -571,14 +577,37 @@ struct MediaView: View {
                     .lineLimit(1)
 
                 AudioWaveformView(
-                    isPlaying: track.isPlaying,
+                    isPlaying: track.isPlaying && media.isPlaying,
+                    isVisible: model.presentation.usesExpandedLayout && model.activeTab == .media && contentRevealProgress > 0.05,
                     barCount: 4,
                     tint: accent,
                     glowRadius: 0,
-                    reduceMotion: settings.reduceMotion
+                    reduceMotion: settings.reduceMotion,
+                    style: settings.visualizationStyle,
+                    trackSeed: SyntheticBands.seed(track.transitionIdentifier),
+                    bundleID: track.bundleIdentifier,
+                    reactsToAudio: settings.reactsToAudio
                 )
-                .frame(width: 16, height: 14)
-                .accessibilityHidden(true)
+                .frame(width: 24, height: 16)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    settings.visualizationStyle = settings.visualizationStyle.next
+                    styleLabelGeneration += 1
+                    let generation = styleLabelGeneration
+                    showsStyleLabel = true
+                    runAfter(0.8) { if generation == styleLabelGeneration { showsStyleLabel = false } }
+                }
+                .overlay(alignment: .bottom) {
+                    if showsStyleLabel {
+                        Text(settings.visualizationStyle.title)
+                            .font(.system(size: 9)).fixedSize()
+                            .padding(4).background(.black.opacity(0.8), in: Capsule())
+                            .offset(y: 22).allowsHitTesting(false)
+                    }
+                }
+                .accessibilityLabel("음향 그래프: \(settings.visualizationStyle.title)")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { settings.visualizationStyle = settings.visualizationStyle.next }
             }
 
             Text(track.artist.isEmpty ? track.sourceName : track.artist)

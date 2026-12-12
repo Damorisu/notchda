@@ -8,8 +8,11 @@ enum PerformanceAudit {
     static func run(model: AppState) {
         model.acceptsPointerHover = false
         Task {
-            await measure(model: model, expanded: false)
-            await measure(model: model, expanded: true)
+            for style in AudioVisualizationStyle.allCases {
+                model.settings.visualizationStyle = style
+                await measure(model: model, expanded: false)
+                await measure(model: model, expanded: true)
+            }
             NSApp.terminate(nil)
         }
     }
@@ -30,8 +33,8 @@ enum PerformanceAudit {
         let stateValid = model.presentation.usesExpandedLayout == expanded
             && model.nowPlaying.isPlaying
             && (expanded || model.collapsedActivity == .music)
-        print(String(format: "PERFORMANCE state=%@ valid=%@ cpu=%.2f%% seconds=%.2f animatedBars=%d",
-                     expanded ? "expanded-media" : "collapsed-music", stateValid.description,
+        print(String(format: "PERFORMANCE style=%@ source=synthetic state=%@ valid=%@ cpu=%.2f%% seconds=%.2f animatedBars=%d",
+                     model.settings.visualizationStyle.rawValue, expanded ? "expanded-media" : "collapsed-music", stateValid.description,
                      cpu, wall, bars))
         fflush(stdout)
     }

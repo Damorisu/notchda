@@ -63,7 +63,7 @@ struct ReadmeDemoTests {
 
 
     @Test func testScenesFitRecordingDurations() {
-        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7, .calendar: 7, .devices: 7]
+        let durations: [ReadmeDemoScene: Double] = [.media: 10, .volume: 8, .tabs: 7, .controls: 9, .shelf: 7, .calendar: 7, .devices: 7, .viz: 15]
         for scene in ReadmeDemoScene.allCases {
             let events = ReadmeDemo.timeline(scene: scene)
             #expect(scene.duration == durations[scene])

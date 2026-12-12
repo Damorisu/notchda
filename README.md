@@ -203,3 +203,11 @@ The devices scene uses mock outputs only and never displays the live AirPlay pic
 Media output selection opens inside the media body, marks the current device, and
 reports a rejected switch without changing the checkmark. Live AirPlay discovery
 is available through the route-picker row. See [refresh and rendering notes](docs/performance-output.md).
+
+### 음향 그래프와 개인정보
+
+설정에서 미러 피크(기본), 도트 매트릭스, 젤리 웨이브를 선택합니다. 미디어 제목 옆 그래프를 클릭해도 순환하며 선택은 저장됩니다. 기본은 트랙별 96–128 BPM 합성 밴드로, 권한이 필요 없습니다.
+
+“실제 소리에 반응”은 기본 꺼짐입니다. macOS 14.2 이상에서 오디오 캡처 권한으로 재생 앱(브라우저 헬퍼 포함)의 소리를 분석하며, 앱을 찾지 못하면 자신을 제외한 시스템 소리를 분석합니다. 권한 안내: “재생 중인 소리에 음향 그래프를 반응시킵니다. 오디오는 저장하거나 전송하지 않습니다.” 원음은 FFT 처리 뒤 버리고 여섯 밴드만 메모리에 유지합니다. 정지·접힘·가림·설정 해제·움직임 줄이기·절전 시 캡처를 해제하고, 무음이 2초 지속되거나 캡처에 실패하면 합성으로 돌아갑니다. 접힌 귀는 합성만 사용합니다.
+
+`--readme-demo viz`는 실제 소리 없이 세 스타일을 귀와 미디어 화면에서 각각 2.5초씩 보여줍니다. `--readme-demo <scene> --no-backdrop`은 실제 바탕화면 위에서 유리를 확인합니다. 데모·진단·테스트는 실제 오디오 캡처, 출력 기기 제어, 클립보드 키체인을 사용하지 않습니다.

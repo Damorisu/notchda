@@ -33,6 +33,14 @@ final class AppSettings {
 
     private let defaults: UserDefaults
 
+    var visualizationStyle: AudioVisualizationStyle {
+        didSet { defaults.set(visualizationStyle.rawValue, forKey: "notchda.visualizationStyle") }
+    }
+
+    var reactsToAudio: Bool {
+        didSet { defaults.set(reactsToAudio, forKey: "notchda.reactsToAudio") }
+    }
+
     var screenPolicy: ScreenPolicy {
         didSet { defaults.set(screenPolicy.rawValue, forKey: Key.screenPolicy) }
     }
@@ -104,6 +112,8 @@ final class AppSettings {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        visualizationStyle = AudioVisualizationStyle(rawValue: defaults.string(forKey: "notchda.visualizationStyle") ?? "") ?? .mirrorPeak
+        reactsToAudio = defaults.bool(forKey: "notchda.reactsToAudio")
         defaults.register(defaults: [
             Key.screenPolicy: ScreenPolicy.notchedDisplay.rawValue,
             Key.autoCollapseDelay: 0.32,
