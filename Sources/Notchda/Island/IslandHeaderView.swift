@@ -114,11 +114,12 @@ struct IslandTabCapsule: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        // Keep the glass surface outside the icon container so it composites behind the buttons.
+        .islandControlGroup(spacing: 0)
         .background {
             TabSelectionIndicator(tab: model.presentedTab)
                 .allowsHitTesting(false)
         }
-        .islandControlGroup(spacing: 0)
         .animation(reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabCapsuleSpring, value: model.presentedTab)
         .modifier(EarCapsuleBackground())
     }
