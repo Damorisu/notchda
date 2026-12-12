@@ -141,3 +141,37 @@ command line compiler. `--dry-run` opens no GUI and creates no output files.
 
 Validate without capture with `swift test --parallel` and
 `python3 -m unittest discover -s scripts/tests`.
+
+### Transition measurements
+
+Build with `scripts/build-app.sh`, then run the exact binary:
+
+```sh
+build/Notchda.app/Contents/MacOS/Notchda --motion-audit
+scripts/perf/measure.sh build/Notchda.app/Contents/MacOS/Notchda /tmp/notchda-motion.trace 40 -- --motion-audit
+python3 scripts/perf/hitch.py /tmp/notchda-motion.trace --seconds 40
+python3 scripts/perf/stages.py /tmp/notchda-motion.trace
+python3 scripts/perf/motion.py /tmp/notchda-motion.trace transitions 3 3.95 4.9
+```
+
+`--motion-audit` uses memory-only fixtures, mock hardware, and no live media,
+clipboard history, or keychain. It repeats expansion, animated tab changes,
+files/clips, output devices, and collapse three times. Each transition samples
+main-run-loop display callbacks for 0.8 seconds; `r1-expand-home` identifies the
+first expansion. `late` exceeds 1.5 times the requested display interval; `long`
+exceeds 33 ms; `first` includes time from the action to its first callback.
+These callbacks measure app delivery stalls, not proof of compositor presentation.
+Compare identical display/refresh/pointer conditions and use attached Animation
+Hitches traces for compositor/GPU costs. Continuous glass rendering while the
+pointer is stationary is separate from moving-transition results.
+
+The script runs the specified binary directly and uses `--attach`: `--launch`
+can resolve the bundle ID to a different installed build. Keep other instances
+closed before measuring. Trace destinations must be new. `hitch.py --seconds`
+uses recording duration for ms/s; no ratio is inferred from sparse hitch events.
+`motion.py` takes offsets from trace start and reports hitch events, not frames;
+replace example offsets with measured transition starts. App logs are beside the
+trace. Add `--motion-body-changes` to `--motion-audit` to inspect expanded-body
+invalidation with `_printChanges`; collect timing separately without this logging.
+Real display access is required for this audit and pixel comparisons. Preserve
+glass, grain, and shadow appearance unless paired captures demonstrate equivalence.
