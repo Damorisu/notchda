@@ -114,7 +114,7 @@ struct ControlCenterSlider: View {
         let shape = Capsule()
 
         return ZStack {
-            shape.fill(isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
+            Color.clear.islandControlGlass(shape, fill: isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
 
             surfaceContent(tint: state.isSupported ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText)
 

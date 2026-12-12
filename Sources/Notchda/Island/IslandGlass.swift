@@ -25,6 +25,7 @@ struct IslandGlassBackdrop: NSViewRepresentable {
 }
 
 struct IslandBodyBackdrop: View {
+    @Environment(\.auditImageRendering) private var auditImageRendering
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
     let headerHeight: CGFloat
@@ -34,8 +35,20 @@ struct IslandBodyBackdrop: View {
         GeometryReader { proxy in
             ZStack(alignment: .top) {
                 Color.black
+                    .mask(alignment: .top) {
+                        VStack(spacing: 0) {
+                            Color.black.frame(height: headerHeight)
+                            Color.black.opacity(reduceTransparency ? 1 : 1 - expansion)
+                        }
+                    }
                 if !reduceTransparency {
-                    IslandGlassBackdrop()
+                    Group {
+                        if auditImageRendering {
+                            Color.clear
+                        } else {
+                            IslandGlassBackdrop()
+                        }
+                    }
                         .overlay {
                             LinearGradient(stops: [
                                 .init(color: .black, location: 0),
@@ -52,5 +65,54 @@ struct IslandBodyBackdrop: View {
             }
         }
         .allowsHitTesting(false)
+    }
+}
+
+private struct IslandControlGlass<S: Shape>: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    let shape: S
+    let fill: Color
+
+    func body(content: Content) -> some View {
+        Group {
+            if #available(macOS 26, *), !reduceTransparency {
+                content.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                content.background(shape.fill(fill))
+            }
+        }
+        .overlay(shape.stroke(contrast == .increased ? Color.white.opacity(0.45) : .clear, lineWidth: 1))
+    }
+}
+
+private struct IslandControlGroup: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), !reduceTransparency {
+            GlassEffectContainer(spacing: 8) { content }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func islandControlGlass<S: Shape>(_ shape: S, fill: Color = IslandDesignTokens.controlFill) -> some View {
+        modifier(IslandControlGlass(shape: shape, fill: fill))
+    }
+
+    func islandControlGroup() -> some View {
+        modifier(IslandControlGroup())
+    }
+}
+
+extension View {
+    func controlForeground(prominent: Bool) -> Color {
+        if #available(macOS 26, *), !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency {
+            return IslandDesignTokens.primaryText
+        }
+        return prominent ? .black : IslandDesignTokens.primaryText
     }
 }

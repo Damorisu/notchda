@@ -244,7 +244,7 @@ struct ClipboardShelfView: View {
         .padding(.leading, 11)
         .padding(.trailing, 9)
         .frame(height: Self.searchHeight)
-        .background(Capsule().fill(IslandDesignTokens.cardFill))
+        .islandControlGlass(Capsule(), fill: IslandDesignTokens.cardFill)
         .overlay(Capsule().strokeBorder(IslandDesignTokens.hairline, lineWidth: IslandDesignTokens.hairlineWidth))
     }
 

@@ -498,6 +498,7 @@ struct MediaView: View {
                             )
                         }
                     }
+                    .islandControlGroup()
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: Self.artworkSize)
@@ -776,7 +777,7 @@ struct MediaView: View {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
-                .background(Capsule().fill(IslandDesignTokens.controlFill))
+                .islandControlGlass(Capsule())
         }
         .buttonStyle(MediaPressButtonStyle())
     }
@@ -795,10 +796,8 @@ struct MediaControlButton: View {
             Image(systemName: symbol)
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(
-                    Circle().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
-                )
-                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
+                .foregroundStyle(controlForeground(prominent: prominent))
                 .contentShape(Circle())
         }
         .buttonStyle(MediaPressButtonStyle())

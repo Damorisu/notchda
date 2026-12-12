@@ -21,7 +21,7 @@ struct CalendarSpotlightView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .islandCard()
+        .islandCard(fill: Color(white: 0.06))
     }
 
     private var header: some View {
@@ -71,7 +71,7 @@ struct CalendarSpotlightView: View {
                 .font(.system(size: IslandDesignTokens.captionSize - 1, weight: .bold))
                 .foregroundStyle(IslandDesignTokens.secondaryText)
                 .frame(width: 18, height: 18)
-                .background(Circle().fill(IslandDesignTokens.controlFill))
+                .islandControlGlass(Circle())
         }
         .buttonStyle(.plain)
         .help(help)
@@ -260,6 +260,7 @@ struct HomeTimerBarView: View {
                 }
             }
             .frame(maxWidth: .infinity)
+            .islandControlGroup()
         }
         .padding(IslandDesignTokens.spacing)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -343,7 +344,7 @@ struct HomeTimerBarView: View {
                 .font(.system(size: IslandDesignTokens.captionSize, weight: .bold))
                 .foregroundStyle(IslandDesignTokens.primaryText)
                 .frame(width: Self.buttonHeight, height: Self.buttonHeight)
-                .background(Circle().fill(IslandDesignTokens.controlFill))
+                .islandControlGlass(Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -361,9 +362,7 @@ struct HomeTimerBarView: View {
                 .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.buttonHeight)
-                .background(
-                    Capsule().fill(isCurrent ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
-                )
+                .islandControlGlass(Capsule(), fill: isCurrent ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -578,5 +577,6 @@ struct HomeQuickSettingsView: View {
             )
             .frame(height: Self.keyboardBarHeight)
         }
+        .islandControlGroup()
     }
 }

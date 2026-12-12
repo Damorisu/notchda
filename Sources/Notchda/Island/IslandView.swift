@@ -487,11 +487,11 @@ struct IslandCapsuleButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                .foregroundStyle(prominent ? Color.black : IslandDesignTokens.primaryText)
+                .foregroundStyle(controlForeground(prominent: prominent))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
-                .background(Capsule().fill(prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill))
+                .islandControlGlass(Capsule(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

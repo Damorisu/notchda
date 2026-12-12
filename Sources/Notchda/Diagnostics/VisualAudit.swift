@@ -791,11 +791,19 @@ extension EnvironmentValues {
 /// AppKit surfaces are rasterized separately; SwiftUI retains its mask display list.
 struct AuditNativeSnapshot<Content: View>: View {
     let content: Content
+    @State private var image: NSImage?
 
     var body: some View {
         GeometryReader { proxy in
-            if let image = snapshot(size: proxy.size) {
-                Image(nsImage: image).resizable()
+            Group {
+                if let image {
+                    Image(nsImage: image).resizable()
+                }
+            }
+            .task(id: proxy.size) {
+                // Creating another hosting graph during a body update is reentrant.
+                await Task.yield()
+                image = snapshot(size: proxy.size)
             }
         }
     }

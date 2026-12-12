@@ -86,6 +86,7 @@ private struct EarCapsuleBackground: ViewModifier {
 
 struct IslandTabCapsule: View {
     let model: AppState
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Namespace private var selection
 
     var body: some View {
@@ -107,9 +108,14 @@ struct IslandTabCapsule: View {
                         )
                         .background {
                             if isSelected {
-                                Capsule()
-                                    .fill(IslandDesignTokens.selectedFill)
-                                    .matchedGeometryEffect(id: "selectedTab", in: selection)
+                                if #available(macOS 26, *), !reduceTransparency {
+                                    Capsule().fill(.clear)
+                                        .glassEffect(.regular.interactive(), in: Capsule())
+                                        .glassEffectID("selectedTab", in: selection)
+                                } else {
+                                    Capsule().fill(IslandDesignTokens.selectedFill)
+                                        .matchedGeometryEffect(id: "selectedTab", in: selection)
+                                }
                             }
                         }
                         .contentShape(Capsule())
@@ -120,6 +126,7 @@ struct IslandTabCapsule: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+        .islandControlGroup()
         .modifier(EarCapsuleBackground())
     }
 }
