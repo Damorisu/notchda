@@ -1,5 +1,5 @@
+import Accelerate
 import AppKit
-import CoreImage
 import Foundation
 
 guard CommandLine.arguments.count == 2 else {
@@ -128,18 +128,38 @@ func radialGlow(_ context: CGContext, _ canvas: Canvas, x: CGFloat, y: CGFloat, 
     )
 }
 
-/// Draws into a separate layer, blurs it, and composites it: a smooth bloom without banding.
+/// Box widths whose three passes approximate a Gaussian of the given sigma.
+func boxWidths(sigma: CGFloat) -> [Int] {
+    let ideal = (12 * sigma * sigma / 3 + 1).squareRoot()
+    var lower = Int(ideal)
+    if lower % 2 == 0 { lower -= 1 }
+    lower = max(1, lower)
+    let wl = CGFloat(lower)
+    let lowerCount = Int(((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4 * wl - 4)).rounded())
+    return (0..<3).map { $0 < lowerCount ? lower : lower + 2 }
+}
+
+/// Draws into a separate layer, blurs it on the CPU, and composites it: a smooth bloom without banding.
+/// vImage needs no GPU, so sandboxed builds render the same glow.
 func bloom(_ context: CGContext, pixels: Int, sigma: CGFloat, alpha: CGFloat, draw: (CGContext) -> Void) {
-    let layer = makeContext(pixels)
-    draw(layer)
-    guard let source = layer.makeImage() else { return }
-    let image = CIImage(cgImage: source)
-    let blurred = image.clampedToExtent().applyingGaussianBlur(sigma: sigma).cropped(to: image.extent)
-    let renderer = CIContext(options: [.workingColorSpace: space, .outputColorSpace: space])
-    guard let output = renderer.createCGImage(blurred, from: image.extent) else { return }
+    let layers = [makeContext(pixels), makeContext(pixels)]
+    draw(layers[0])
+    var buffers = layers.map {
+        vImage_Buffer(data: $0.data, height: vImagePixelCount(pixels), width: vImagePixelCount(pixels), rowBytes: $0.bytesPerRow)
+    }
+    var current = 0
+    for width in boxWidths(sigma: sigma) {
+        let error = vImageBoxConvolve_ARGB8888(&buffers[current], &buffers[1 - current], nil, 0, 0,
+                                               UInt32(width), UInt32(width), nil, vImage_Flags(kvImageEdgeExtend))
+        guard error == kvImageNoError else {
+            fputs("failed to blur the icon glow (\(error))\n", stderr)
+            exit(1)
+        }
+        current = 1 - current
+    }
     context.saveGState()
     context.setAlpha(alpha)
-    context.draw(output, in: image.extent)
+    context.draw(layers[current].makeImage()!, in: CGRect(x: 0, y: 0, width: pixels, height: pixels))
     context.restoreGState()
 }
 
