@@ -29,6 +29,7 @@ struct AudioOutputDeviceList: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(IslandInteractionButtonStyle())
+                        .qaControl("device-\(device.id)")
                         .accessibilityValue(device.id == hardware.audioState.deviceID ? "선택됨" : "")
                     }
                     if !DiagnosticIsolation.isActive {
@@ -41,6 +42,7 @@ struct AudioOutputDeviceList: View {
                     }
                 }
             }
+            .qaControl("device-list")
             if let error = hardware.deviceSelectionError {
                 Text(error).font(.system(size: IslandDesignTokens.captionSize)).foregroundStyle(Color.orange)
             }

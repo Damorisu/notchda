@@ -115,6 +115,7 @@ struct CalendarSpotlightView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(IslandInteractionButtonStyle())
+                .qaControl("calendar-\(day.dayNumber)")
                 .accessibilityLabel(day.date.formatted(date: .complete, time: .omitted))
                 .accessibilityAddTraits(day.isSelected ? .isSelected : [])
             }
@@ -254,6 +255,7 @@ struct HomeTimerBarView: View {
                 }
             )
             .frame(width: Self.dialSize, height: Self.dialSize)
+            .qaControl("timer-dial")
 
             VStack(spacing: IslandDesignTokens.spacing) {
                 if timer.isEditingTimeText {
@@ -352,6 +354,7 @@ struct HomeTimerBarView: View {
         }
         .buttonStyle(IslandInteractionButtonStyle())
         .help(help)
+        .qaControl(symbol == "minus" ? "timer-minus" : "timer-plus")
         .accessibilityLabel(help)
     }
 
@@ -370,6 +373,7 @@ struct HomeTimerBarView: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(IslandInteractionButtonStyle())
+        .qaControl("timer-preset-\(Int(preset.seconds / 60))")
     }
 
     private func capsuleButton(
@@ -378,6 +382,7 @@ struct HomeTimerBarView: View {
         action: @escaping () -> Void
     ) -> some View {
         IslandCapsuleButton(title: title, prominent: prominent, height: Self.buttonHeight, action: action)
+            .qaControl("timer-start")
     }
 
     private var statusColor: Color {

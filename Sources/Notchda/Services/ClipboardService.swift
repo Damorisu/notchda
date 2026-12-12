@@ -375,6 +375,7 @@ final class ClipboardService {
         targetApplication: NSRunningApplication?,
         collapseIslandHandler: @escaping () -> Void
     ) {
+        guard !inMemoryOnly else { return }
         copyItemToClipboard(item)
 
         let trusted = requestAccessibilityPermissionPrompt()

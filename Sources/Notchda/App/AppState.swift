@@ -41,6 +41,7 @@ final class AppState {
     @ObservationIgnored private var isButtonInteractionActive = false
     @ObservationIgnored private var isMenuInteractionActive = false
 
+    var isQAScene = false
     var isReadmeDemo = false
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
