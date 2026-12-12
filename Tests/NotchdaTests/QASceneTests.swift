@@ -13,6 +13,13 @@ struct QASceneTests {
         #expect(QASceneOptions.parse(["app", "--backdrop", "light", "--duration", "12.5", "--qa-scene", "home"]) == QASceneOptions(scene: "home", backdrop: "light", duration: 12.5))
     }
 
+    @Test func parsesAccessibilityCaptureModes() {
+        for mode in ["normal", "contrast", "opaque", "keyboard"] {
+            #expect(QASceneOptions.parse(["app", "--qa-scene", "home", "--accessibility", mode]) != nil)
+        }
+        #expect(QASceneOptions.parse(["app", "--qa-scene", "home", "--accessibility", "invalid"]) == nil)
+    }
+
     @Test func rejectsInvalidArguments() {
         for args in [[], ["--qa-scene"], ["--qa-scene", "bad"],
                      ["--qa-scene", "home", "--backdrop", "bad"],

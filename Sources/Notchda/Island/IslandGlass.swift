@@ -81,17 +81,6 @@ private struct IslandControlGlass<S: Shape>: ViewModifier {
     }
 }
 
-private struct IslandControlGroup: ViewModifier {
-    @Environment(\.islandReduceTransparency) private var reduceTransparency
-
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *), !reduceTransparency {
-            GlassEffectContainer(spacing: 8) { content }
-        } else {
-            content
-        }
-    }
-}
 
 extension View {
     func islandControlGlass<S: Shape>(_ shape: S, fill: Color = IslandDesignTokens.controlFill) -> some View {
@@ -99,7 +88,7 @@ extension View {
     }
 
     func islandControlGroup() -> some View {
-        modifier(IslandControlGroup())
+        self
     }
 }
 
@@ -112,13 +101,15 @@ extension View {
 struct IslandInteractionButtonStyle<S: Shape>: ButtonStyle {
     let shape: S
     var minHitSize = CGSize(width: 28, height: 28)
+    var prominent = false
     func makeBody(configuration: Configuration) -> some View {
-        Feedback(configuration: configuration, shape: shape, minHitSize: minHitSize)
+        Feedback(configuration: configuration, shape: shape, minHitSize: minHitSize, prominent: prominent)
     }
     private struct Feedback: View {
         let configuration: ButtonStyleConfiguration
         let shape: S
         let minHitSize: CGSize
+        let prominent: Bool
         @State private var hovered = false
         @Environment(\.isFocused) private var focused
         @Environment(\.islandKeyboardNavigation) private var keyboard
@@ -129,14 +120,18 @@ struct IslandInteractionButtonStyle<S: Shape>: ButtonStyle {
         var body: some View {
             let down = configuration.isPressed || preview == .pressed
             configuration.label
-                .background(shape.fill(.white.opacity(enabled && (hovered || preview == .hovered || down) ? (down ? 0.14 : 0.08) : 0)))
-                .scaleEffect(down && !systemReduceMotion && !reduceMotion ? 0.96 : 1)
-                .brightness(down ? 0.04 : 0)
+                .overlay {
+                    let active = enabled && (hovered || preview == .hovered || down)
+                    shape.fill((prominent ? Color.black : .white).opacity(active ? (down ? (prominent ? 0.18 : 0.20) : (prominent ? 0.08 : 0.11)) : 0))
+                        .overlay(shape.stroke(.white.opacity(active && !prominent ? 0.28 : 0), lineWidth: 0.75))
+                        .allowsHitTesting(false)
+                }
+                .overlay { shape.stroke(.white.opacity(focused && keyboard ? 0.65 : 0), lineWidth: 2).allowsHitTesting(false) }
+                .scaleEffect(systemReduceMotion || reduceMotion ? 1 : down ? 0.955 : prominent && hovered ? 1.015 : 1)
                 .animation(systemReduceMotion || reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
                 .frame(minWidth: minHitSize.width, minHeight: minHitSize.height)
                 .contentShape(shape)
                 .focusEffectDisabled(true)
-                .overlay { shape.stroke(.white.opacity(focused && keyboard ? 0.65 : 0), lineWidth: 2).allowsHitTesting(false) }
                 .onHover { hovered = $0 }
                 .pointingHandCursor()
         }
@@ -259,7 +254,11 @@ extension EnvironmentValues {
 enum IslandControlRole { case prominent, selected, standard, subtle }
 extension View {
     func islandControlSurface<S: Shape>(_ shape: S, role: IslandControlRole) -> some View {
-        islandControlGlass(shape, fill: role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : role == .subtle ? .white.opacity(0.06) : .white.opacity(0.11))
+        self.background {
+            if role != .prominent { shape.fill(.black.opacity(0.34)) }
+        }
+        .islandControlGlass(shape, fill: role == .prominent ? .white.opacity(0.92) : role == .selected ? .white.opacity(0.22) : role == .subtle ? .white.opacity(0.06) : .white.opacity(0.12))
+        .overlay(shape.stroke(.white.opacity(role == .selected ? 0.38 : 0), lineWidth: 0.75))
     }
 }
 
@@ -276,7 +275,11 @@ nonisolated struct IslandAuditAccessibility: Sendable {
     var increasedContrast: Bool?
 }
 nonisolated private struct IslandAuditAccessibilityKey: EnvironmentKey {
-    static let defaultValue = IslandAuditAccessibility()
+    static let defaultValue: IslandAuditAccessibility = {
+        let args = CommandLine.arguments
+        guard args.contains("--qa-scene"), let index = args.firstIndex(of: "--accessibility"), args.indices.contains(index + 1) else { return IslandAuditAccessibility() }
+        return IslandAuditAccessibility(reduceTransparency: args[index + 1] == "opaque", increasedContrast: args[index + 1] == "contrast")
+    }()
 }
 extension EnvironmentValues {
     nonisolated var islandAuditAccessibility: IslandAuditAccessibility {

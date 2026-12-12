@@ -4,6 +4,7 @@ import SwiftUI
 /// the left, the tab capsule (or the volume HUD) on the right. The cutout
 /// between them stays empty; `NotchGeometry.earRects` keeps both ears clear.
 struct IslandHeaderView: View {
+    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
@@ -87,6 +88,7 @@ private struct EarCapsuleBackground: ViewModifier {
 }
 
 struct IslandTabCapsule: View {
+    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
@@ -103,7 +105,7 @@ struct IslandTabCapsule: View {
                     Image(systemName: tab.symbolName)
                         .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
                         .foregroundStyle(
-                            isSelected ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText
+                            isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66)
                         )
                         .frame(
                             width: EarMetrics.segmentWidth,
@@ -127,6 +129,7 @@ struct IslandTabCapsule: View {
 /// Speaker symbol and level bar shown in place of the tabs while a scroll
 /// changes the volume.
 struct VolumeEarHUD: View {
+    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let state: HardwareSliderState
@@ -160,6 +163,7 @@ struct VolumeEarHUD: View {
 }
 
 private struct WeatherEarStatus: View {
+    @Environment(\.islandContrast) private var contrast
     let weather: WeatherService
     let onOpen: () -> Void
 
@@ -176,7 +180,8 @@ private struct WeatherEarStatus: View {
             }
             .foregroundStyle(IslandDesignTokens.primaryText)
             .frame(height: IslandDesignTokens.earControlHeight)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 6)
+            .contentShape(Capsule())
         }
         .buttonStyle(IslandInteractionButtonStyle())
         .help(snapshot.isAvailable ? "\(snapshot.locationName) \(snapshot.conditionText)" : "날씨")
@@ -187,6 +192,7 @@ private struct WeatherEarStatus: View {
 }
 
 private struct TimerEarStatus: View {
+    @Environment(\.islandContrast) private var contrast
     let timer: TimerService
     let onOpen: () -> Void
 
@@ -201,7 +207,8 @@ private struct TimerEarStatus: View {
             }
             .foregroundStyle(tint)
             .frame(height: IslandDesignTokens.earControlHeight)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 6)
+            .contentShape(Capsule())
         }
         .buttonStyle(IslandInteractionButtonStyle())
         .help("타이머")
@@ -212,12 +219,13 @@ private struct TimerEarStatus: View {
         if timer.showsUrgentCollapsedPresentation {
             return IslandDesignTokens.urgentTint
         }
-        return timer.phase == .paused ? IslandDesignTokens.secondaryText : IslandDesignTokens.primaryText
+        return timer.phase == .paused ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : IslandDesignTokens.primaryText
     }
 }
 
 /// `파일 · 클립` text toggle with the active mode's count.
 private struct ShelfModeEarToggle: View {
+    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let model: AppState
@@ -242,7 +250,7 @@ private struct ShelfModeEarToggle: View {
         } label: {
             HStack(spacing: 4) {
                 Text(mode.rawValue)
-                    .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
+                    .foregroundStyle(isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.80 : 0.66))
                 if count > 0 {
                     Text("\(count)")
                         .monospacedDigit()
@@ -251,7 +259,8 @@ private struct ShelfModeEarToggle: View {
             }
             .font(.system(size: IslandDesignTokens.bodySize, weight: .semibold))
             .frame(height: IslandDesignTokens.earControlHeight)
-            .contentShape(Rectangle())
+            .padding(.horizontal, 6)
+            .contentShape(Capsule())
         }
         .buttonStyle(IslandInteractionButtonStyle())
         .accessibilityLabel(mode.rawValue)

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 struct CalendarSpotlightView: View {
+    @Environment(\.islandContrast) private var contrast
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
     let calendar: CalendarService
@@ -23,7 +24,7 @@ struct CalendarSpotlightView: View {
         }
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .islandCard(fill: Color.black.opacity(0.42))
+        .islandCard(topOpacity: 0.36, bottomOpacity: 0.20)
     }
 
     private var header: some View {
@@ -47,7 +48,7 @@ struct CalendarSpotlightView: View {
                 Text("오늘")
                     .font(.system(size: IslandDesignTokens.captionSize, weight: .semibold))
                     .foregroundStyle(
-                        calendar.isCurrentWeekDisplayed ? IslandDesignTokens.secondaryText : Color.black
+                        calendar.isCurrentWeekDisplayed ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.black
                     )
                     .padding(.horizontal, 7)
                     .frame(height: 28)
@@ -87,7 +88,7 @@ struct CalendarSpotlightView: View {
                         Text(day.weekdaySymbol)
                             .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
                             .foregroundStyle(
-                                day.isSelected ? IslandDesignTokens.secondaryText : IslandDesignTokens.tertiaryText
+                                day.isSelected ? Color.white.opacity(contrast == .increased ? 0.88 : 0.78) : Color.white.opacity(contrast == .increased ? 0.80 : 0.66)
                             )
 
                         Text("\(day.dayNumber)")
@@ -108,7 +109,7 @@ struct CalendarSpotlightView: View {
                                 .fill(IslandDesignTokens.selectedFill)
                         }
                     }
-                    .contentShape(Rectangle())
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
                 .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
                 .qaControl("calendar-\(day.dayNumber)")
@@ -149,7 +150,7 @@ struct CalendarSpotlightView: View {
             .foregroundStyle(IslandTextStyle.tertiary)
             .padding(.horizontal, 8)
             .frame(height: Self.eventRowHeight)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
     }
@@ -179,7 +180,8 @@ struct CalendarSpotlightView: View {
             .frame(maxWidth: .infinity)
             .background(
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(IslandDesignTokens.cardFill)
+                    .fill(Color.black.opacity(0.22))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(0.06)))
             )
         }
         .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
@@ -187,18 +189,19 @@ struct CalendarSpotlightView: View {
 
     private func dayNumberColor(for day: CalendarWeekDay) -> Color {
         if day.isToday { return Self.todayRed }
-        return day.isSelected ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText
+        return day.isSelected ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.88 : 0.78)
     }
 
     private func eventDotColor(for day: CalendarWeekDay) -> Color {
         if let firstColor = day.eventColors.first {
             return Color(nsColor: firstColor)
         }
-        return IslandDesignTokens.secondaryText
+        return Color.white.opacity(contrast == .increased ? 0.88 : 0.78)
     }
 }
 
 struct HomeTabCardView: View {
+    @Environment(\.islandContrast) private var contrast
     let model: AppState
 
     private static let timerRowHeight: CGFloat = 80
@@ -232,6 +235,7 @@ struct HomeTabCardView: View {
 }
 
 struct HomeTimerBarView: View {
+    @Environment(\.islandContrast) private var contrast
     @Namespace private var timerMorph
     @Environment(\.islandSystemReduceMotion) private var systemReduceMotion
     @Environment(\.islandReduceMotion) private var reduceMotion
@@ -270,10 +274,12 @@ struct HomeTimerBarView: View {
         .padding(6)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .islandCard(
+            fill: .black.opacity(0.22),
             stroke: timer.isInFinalTenSeconds
                 ? IslandDesignTokens.urgentTint.opacity(0.48)
                 : IslandDesignTokens.hairline
         )
+        .background(TimerEditingKeyFocus(editing: timer.isEditingTimeText))
         .onDisappear {
             // A lingering edit or drag would keep blocking auto-collapse.
             if timer.isDraggingDial { timer.endDialInteraction(commit: false) }
@@ -296,7 +302,7 @@ struct HomeTimerBarView: View {
         }
         Text(timer.timeInputError ?? "mm:ss 입력")
             .font(.system(size: IslandDesignTokens.captionSize, weight: .medium))
-            .foregroundStyle(timer.timeInputError == nil ? IslandDesignTokens.tertiaryText : Color.orange)
+            .foregroundStyle(timer.timeInputError == nil ? Color.white.opacity(contrast == .increased ? 0.80 : 0.66) : Color.orange)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
             .frame(height: Self.buttonHeight)
@@ -366,7 +372,7 @@ struct HomeTimerBarView: View {
             Text(preset.title)
                 .font(.system(size: IslandDesignTokens.labelSize, weight: isCurrent ? .semibold : .medium))
                 .monospacedDigit()
-                .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : IslandDesignTokens.secondaryText)
+                .foregroundStyle(isCurrent ? IslandDesignTokens.primaryText : Color.white.opacity(contrast == .increased ? 0.88 : 0.78))
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.buttonHeight)
                 .islandControlSurface(RoundedRectangle(cornerRadius: 8, style: .continuous), role: isCurrent ? .selected : .standard)
@@ -403,6 +409,7 @@ struct HomeTimerBarView: View {
 /// Interactive 60-minute circular timer dial with continuous signed-angle delta tracking
 /// (no 0°/360° wrap-around jump) and a center `mm:ss` readout / inline `TextField`.
 struct CircularTimerDialView: View {
+    @Environment(\.islandContrast) private var contrast
     @Environment(\.auditImageRendering) private var auditImageRendering
     @Bindable var timer: TimerService
     let tint: Color
@@ -447,6 +454,8 @@ struct CircularTimerDialView: View {
                         lineWidth: isMajor ? 1 : 0.75
                     )
                 }
+
+                Circle().fill(.black.opacity(0.34)).frame(width: radius * 2, height: radius * 2)
 
                 // Track ring
                 Circle()
@@ -554,6 +563,7 @@ struct CircularTimerDialView: View {
 }
 
 struct HomeQuickSettingsView: View {
+    @Environment(\.islandContrast) private var contrast
     let hardware: HardwareControlService
     let settings: AppSettings
     let onInteractionChanged: (Bool) -> Void
@@ -602,5 +612,21 @@ struct HomeQuickSettingsView: View {
             )
             .frame(height: Self.keyboardBarHeight)
         }
+    }
+}
+
+private struct TimerEditingKeyFocus: NSViewRepresentable {
+    let editing: Bool
+    final class Coordinator { var editing = false }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { PassiveView() }
+    final class PassiveView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let window = view.window, context.coordinator.editing != editing else { return }
+        context.coordinator.editing = editing
+        if editing, !window.isKeyWindow { window.makeKey() }
+        else if !editing, window.isKeyWindow { window.resignKey() }
     }
 }

@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 
 if CommandLine.arguments.contains("--qa-scene"), QASceneOptions.parse(CommandLine.arguments) == nil {
-    fputs("usage: Notchda --qa-scene <home|media|shelf-files|shelf-clips|devices> [--backdrop none|light|dark|art] [--duration seconds]\n", stderr)
+    fputs("usage: Notchda --qa-scene <home|media|shelf-files|shelf-clips|devices> [--backdrop none|light|dark|art] [--duration seconds] [--accessibility normal|contrast|opaque|keyboard]\n", stderr)
     Darwin.exit(2)
 }
 

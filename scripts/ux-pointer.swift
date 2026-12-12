@@ -13,6 +13,12 @@ if command == "position", args.count == 1 {
     print("\(point.x) \(point.y)")
     exit(0)
 }
+if command == "tab", args.count == 1 {
+    CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true)?.post(tap: .cghidEventTap)
+    usleep(20_000)
+    CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: false)?.post(tap: .cghidEventTap)
+    exit(0)
+}
 guard args.count >= 3, let x = Double(args[1]), let y = Double(args[2]), x.isFinite, y.isFinite else { fail() }
 let point = CGPoint(x: x, y: y)
 func post(_ type: CGEventType) {

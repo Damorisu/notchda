@@ -33,10 +33,7 @@ private final class ReadmeDemoBackdropView: NSView {
         if style != "none" { bounds.fill() }
         if style == "light" {
             NSColor.white.setFill(); bounds.fill()
-            NSColor(white: 0.75, alpha: 1).setFill()
-            for y in stride(from: 20, to: 360, by: 18) {
-                NSRect(x: 30, y: y, width: 740, height: 2).fill()
-            }
+
         }
         // Broad radial falloffs approximate heavily blurred circles without an image.
         // Peak luminance stays below 0.06, preserving 4.5:1 for secondary text.

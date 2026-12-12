@@ -21,6 +21,7 @@ nonisolated struct QASceneOptions: Equatable {
                 guard scenes.contains(value) else { return nil }
                 if result == nil { result = Self(scene: value) }
             case "--backdrop": guard backdrops.contains(value) else { return nil }
+            case "--accessibility": guard ["normal", "contrast", "opaque", "keyboard"].contains(value) else { return nil }
             case "--duration":
                 guard let seconds = Double(value), seconds.isFinite, seconds > 0 else { return nil }
             default: return nil
@@ -57,6 +58,10 @@ enum QAScene {
         runAfter(1) {
             NSApp.windows.forEach { $0.contentView?.layoutSubtreeIfNeeded(); $0.displayIfNeeded() }
             NSApp.updateWindows()
+            if let index = CommandLine.arguments.firstIndex(of: "--accessibility"), CommandLine.arguments[index + 1] == "keyboard" {
+                NSApp.activate(ignoringOtherApps: true)
+                NSApp.windows.first(where: { $0 is NSPanel && $0.isVisible })?.makeKey()
+            }
             print("READY")
             fflush(stdout)
         }

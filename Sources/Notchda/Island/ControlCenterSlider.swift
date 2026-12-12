@@ -17,6 +17,7 @@ enum ControlSliderAxis {
 
 /// A filled surface: the whole control is the drag target, rather than a tiny thumb.
 struct ControlCenterSlider: View {
+    @Environment(\.islandReduceTransparency) private var reduceTransparency
     @Environment(\.islandContrast) private var contrast
     @Environment(\.islandKeyboardNavigation) private var keyboardNavigation
     @Environment(\.auditImageRendering) private var auditImageRendering
@@ -119,7 +120,8 @@ struct ControlCenterSlider: View {
         return ZStack {
             // Native glass can composite above the masked fill and symbols.
             // Keep this masked control on its original opaque rendering path.
-            shape.fill(isHovered || isDragging ? IslandDesignTokens.selectedFill : IslandDesignTokens.controlFill)
+            shape.fill(reduceTransparency ? Color(white: 0.16) : .black.opacity(isHovered || isDragging ? 0.24 : 0.34))
+                .overlay(shape.fill(.white.opacity(reduceTransparency ? 0 : 0.06)))
 
             surfaceContent(tint: state.isSupported ? IslandDesignTokens.primaryText : IslandDesignTokens.tertiaryText)
 

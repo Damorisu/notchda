@@ -31,7 +31,7 @@ nonisolated enum IslandDesignTokens {
     static let tertiaryText = Color.white.opacity(0.66)
 
     // Fill
-    static let cardFill = Color.black.opacity(0.52)
+    static let cardFill = Color.black.opacity(0.32)
     static let controlFill = Color.white.opacity(0.11)
     static let selectedFill = Color.white.opacity(0.22)
 
@@ -62,7 +62,11 @@ nonisolated enum IslandDesignTokens {
 }
 
 extension View {
-    /// Card surface: white 6% with a hairline, continuous corners.
+    func islandCard(topOpacity: Double, bottomOpacity: Double) -> some View {
+        modifier(IslandCardSurface(radius: IslandDesignTokens.cardRadius, fill: .black.opacity(topOpacity), stroke: IslandDesignTokens.hairline, topOpacity: topOpacity, bottomOpacity: bottomOpacity))
+    }
+
+    /// Local surface with continuous corners.
     func islandCard(
         radius: CGFloat = IslandDesignTokens.cardRadius,
         fill: Color = IslandDesignTokens.cardFill,
@@ -76,11 +80,19 @@ private struct IslandCardSurface: ViewModifier {
     let radius: CGFloat
     let fill: Color
     let stroke: Color
+    var topOpacity: Double? = nil
+    var bottomOpacity: Double? = nil
     @Environment(\.islandReduceTransparency) private var reduceTransparency
     @Environment(\.islandContrast) private var contrast
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        content.background(shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : fill))
+        content.background {
+            if !reduceTransparency, contrast != .increased, let topOpacity, let bottomOpacity {
+                shape.fill(LinearGradient(colors: [.black.opacity(topOpacity), .black.opacity(bottomOpacity)], startPoint: .top, endPoint: .bottom))
+            } else {
+                shape.fill(reduceTransparency ? Color(red: 24 / 255, green: 26 / 255, blue: 31 / 255) : contrast == .increased ? .black.opacity(0.60) : fill)
+            }
+        }
             .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.20), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom), lineWidth: 0.5))
             .overlay(shape.strokeBorder(reduceTransparency ? .white.opacity(0.18) : contrast == .increased ? .white.opacity(0.42) : stroke,
                                         lineWidth: reduceTransparency || contrast == .increased ? 1 : 0.5))
@@ -541,6 +553,6 @@ struct IslandCapsuleButton: View {
                 .islandControlSurface(shape, role: prominent ? .prominent : .standard)
                 .contentShape(shape)
         }
-        .buttonStyle(IslandInteractionButtonStyle(shape: shape))
+        .buttonStyle(IslandInteractionButtonStyle(shape: shape, prominent: prominent))
     }
 }

@@ -538,7 +538,7 @@ final class NotchPanelController: NSObject {
             fingerDeltaX: fingerDeltaX,
             deltaY: event.scrollingDeltaY
         ).flatMap(model.activeTab.adjacent) {
-            withAnimation(IslandDesignTokens.spring) { model.activeTab = tab }
+            withAnimation(model.settings.reduceMotion || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : IslandDesignTokens.spring) { model.activeTab = tab }
             return
         }
 

@@ -367,8 +367,8 @@ struct MediaView: View {
             ZStack(alignment: .topTrailing) {
                 if model.hardware.showsAudioDevices {
                     AudioOutputDeviceList(hardware: model.hardware)
-                        .islandCard(fill: .black.opacity(0.55))
-                        .frame(maxWidth: 280)
+                        .islandCard(fill: .black.opacity(0.42))
+                        .frame(maxWidth: .infinity)
                         .transition(.scale(scale: 0.88, anchor: UnitPoint(
                             x: 1 - 15 / max(1, proxy.size.width),
                             y: (Self.artworkSize - 15) / max(1, proxy.size.height)
@@ -585,7 +585,7 @@ struct MediaView: View {
                 )
             )
             .frame(width: 160, height: 40)
-            .contentShape(Rectangle())
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .overlay(alignment: .bottom) {
                 if showsStyleLabel {
                     Text(settings.visualizationStyle.title)
@@ -595,7 +595,7 @@ struct MediaView: View {
                 }
             }
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandInteractionButtonStyle(shape: RoundedRectangle(cornerRadius: 8, style: .continuous)))
         .accessibilityLabel("음향 그래프")
         .accessibilityValue(settings.visualizationStyle.title)
         .accessibilityHint("클릭하거나 스페이스 키를 눌러 스타일 변경")
@@ -616,8 +616,7 @@ struct MediaView: View {
                 .foregroundStyle(IslandTextStyle.secondary)
                 .lineLimit(1)
         }
-        .padding(4)
-        .background(.black.opacity(0.30), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        .shadow(color: .black.opacity(0.32), radius: 3, y: 1)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
@@ -834,7 +833,7 @@ struct MediaControlButton: View {
                 .foregroundStyle(controlForeground(prominent: prominent, reduceTransparency: reduceTransparency))
                 .contentShape(Circle())
         }
-        .buttonStyle(IslandInteractionButtonStyle(shape: Circle()))
+        .buttonStyle(IslandInteractionButtonStyle(shape: Circle(), prominent: prominent))
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.38)
         .qaControl(symbol == "forward.fill" ? "media-next" : (symbol == "play.fill" || symbol == "pause.fill") ? "media-play" : label.hasPrefix("출력 장치:") ? "media-devices" : "media-previous")

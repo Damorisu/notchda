@@ -155,7 +155,7 @@ enum NotchShaderField {
         let artworkHalo = exp(-((normalizedX - 0.18) * (normalizedX - 0.18) / 0.08 + (normalizedY - 0.58) * (normalizedY - 0.58) / 0.16))
         let textZoneDx = max(0.0, (normalizedX - 0.34) / 0.62)
         let textZoneDy = max(0.0, 1.0 - abs(normalizedY - 0.38) / 0.26)
-        let textReadabilityVeil = 1.0 - 0.38 * (textZoneDx * textZoneDy)
+        let textReadabilityVeil = 1.0 - 0.48 * (textZoneDx * textZoneDy)
 
         let linearRGB = blendedLab.toLinearRGB()
         let edgeDistance = pow((normalizedX - 0.5) * 2, 2) + pow((normalizedY - 0.5) * 2, 2)
@@ -494,7 +494,7 @@ final class NotchMetalFlowingGradientRenderer {
 
         float textZoneDx = max(0.0, (uv.x - 0.34) / 0.62);
         float textZoneDy = max(0.0, 1.0 - abs(uv.y - 0.38) / 0.26);
-        float textReadabilityVeil = 1.0 - 0.38 * (textZoneDx * textZoneDy);
+        float textReadabilityVeil = 1.0 - 0.48 * (textZoneDx * textZoneDy);
 
         float3 linearRGB = oklabToLinearSRGB(lab);
         float2 edgePosition = (uv - 0.5) * 2.0;

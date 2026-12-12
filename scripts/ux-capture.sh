@@ -48,9 +48,9 @@ if a.dry_run:
             print(f'{scene}/{bg}: base; crop=centered 800x360pt')
             for target in targets(scene):
                 for step, expectation in STEPS: print(f'  {step}: {target} — {expectation}')
-            print('  tab-transition: tab-media or tab-home — intermediate animation frame')
+            print('  tab-transition: 0.06s, 0.12s, 0.35s; contrast; opaque; keyboard for home/clips')
             if scene in ['devices', 'shelf-clips']: print('  scroll: list — vertical scrolling in progress')
-    print('8 step categories; wildcard controls expand from CONTROL lines at runtime.')
+    print('Per backdrop: home 27, media 21, shelf-files 6, shelf-clips 18, devices 12 frames; wildcards select one visible control.')
     sys.exit(0)
 
 if not a.app.is_file() or not os.access(a.app, os.X_OK): p.error('app executable missing')
@@ -88,6 +88,7 @@ try:
                     str(ROOT / 'scripts/ux-pointer.swift'), '-o', str(pointer)], check=True)
     original = call(pointer, 'position').split()
     info = call(a.app, '--screen-info').splitlines()
+    if not info or not any('screenWidth=' in entry for entry in info): raise RuntimeError('No display available for review captures')
     line = next((s for s in info if re.search(r'notch=[1-9]', s)), info[0])
     def value(key): return int(re.search(r'\b' + key + r'=(-?\d+)', line).group(1))
     x = value('captureX') + (value('screenWidth') - 800) // 2
@@ -107,18 +108,24 @@ try:
                 if len(parts) == 6:
                     with lock: controls[parts[1]] = tuple(float(v) for v in parts[2:])
             else: errors.append(line.rstrip())
-    def launch(scene, bg):
+    def launch(scene, bg, accessibility='normal'):
         global process, reader
         stop()
         controls.clear(); ready.clear(); errors.clear()
         mouse('move', *outside)
-        process = subprocess.Popen([str(a.app), '--qa-scene', scene, '--backdrop', bg, '--duration', '60'],
+        process = subprocess.Popen([str(a.app), '--qa-scene', scene, '--backdrop', bg, '--duration', '60', '--accessibility', accessibility],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                    text=True, bufsize=1)
         reader = threading.Thread(target=read_output, args=(process.stdout,), daemon=True)
         reader.start()
         if not ready.wait(12): raise RuntimeError('Scene did not become READY: ' + '\n'.join(errors))
         time.sleep(.2)
+        with lock: frames = dict(controls)
+        seen = {}
+        for identifier, frame in frames.items():
+            if frame[2] >= 480: raise RuntimeError('Oversized CONTROL: ' + identifier)
+            if frame in seen: raise RuntimeError('Duplicate CONTROL bounds: ' + seen[frame] + ' / ' + identifier)
+            seen[frame] = identifier
     def center(control):
         with lock: frame = controls.get(control)
         if frame is None: raise RuntimeError('Missing CONTROL: ' + control)
@@ -180,6 +187,13 @@ try:
                 time.sleep(.1)
                 capture(scene, bg, 'scroll', target, 'List scrolls vertically with clipped rows')
                 scroll_process.wait(); scroll_process = None
+            if scene in ['home', 'shelf-clips']:
+                launch(scene, bg, 'keyboard')
+                call(pointer, 'tab'); time.sleep(.2)
+                capture(scene, bg, 'keyboard', 'tab', 'Keyboard focus follows the control shape')
+            for mode in ['contrast', 'opaque']:
+                launch(scene, bg, mode)
+                capture(scene, bg, mode, 'panel', 'Accessibility surface and text remain readable')
             stop()
     print(f'{sequence} frames; manifest: {a.out / "manifest.md"}')
 except (RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as error:
