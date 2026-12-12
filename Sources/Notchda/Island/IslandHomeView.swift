@@ -383,7 +383,7 @@ struct HomeTimerBarView: View {
     ) -> some View {
         IslandCapsuleButton(title: title, prominent: prominent, height: Self.buttonHeight, cornerRadius: 8, action: action)
             .matchedGeometryEffect(id: prominent ? "timer-primary" : title, in: timerMorph)
-            .qaControl("timer-start")
+            .qaControl(title == "시작" ? "timer-start" : "timer-\(title)")
     }
 
     private var statusColor: Color {

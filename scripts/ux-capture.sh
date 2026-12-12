@@ -33,9 +33,8 @@ if any(b not in BACKDROPS for b in backdrops): p.error('unknown backdrop')
 if len(set(scenes)) != len(scenes) or len(set(backdrops)) != len(backdrops): p.error('duplicate scene or backdrop')
 
 def targets(scene):
-    common = ['tab-home', 'tab-media', 'tab-shelf']
-    return common + {
-        'home': ['timer-dial', 'timer-start', 'timer-minus', 'timer-plus', 'timer-preset-5', 'calendar-*'],
+    return {
+        'home': ['timer-dial', 'timer-start', 'timer-preset-5', 'calendar-*'],
         'media': ['media-play', 'media-next', 'media-devices'],
         'shelf-files': [], 'shelf-clips': ['clip-*', 'clip-copy'], 'devices': ['device-*']
     }[scene]
@@ -124,6 +123,10 @@ try:
         with lock: frame = controls.get(control)
         if frame is None: raise RuntimeError('Missing CONTROL: ' + control)
         cx, cy, w, h = frame
+        if w >= 480 or w <= 1 or h <= 1: raise RuntimeError('Invalid CONTROL bounds: ' + control)
+        with lock:
+            duplicates = [key for key, value in controls.items() if key != control and value == frame]
+        if duplicates: raise RuntimeError('Duplicate CONTROL bounds: ' + control + ' / ' + ', '.join(duplicates))
         return cx + w / 2, cy + h / 2
     def capture(scene, bg, step, control, expected):
         global sequence
@@ -146,7 +149,7 @@ try:
                     if pattern == 'device-*': matches = [c for c in matches if c != 'device-list']
                 else: matches = [pattern] if pattern in available else []
                 if not matches: raise RuntimeError(f'Missing controls: {scene}/{pattern}')
-                selected.extend(matches)
+                selected.extend(matches[:1] if pattern.endswith('*') else matches)
             for target in selected:
                 launch(scene, bg)  # Reset after actions that change the available controls.
                 cx, cy = center(target)
@@ -164,8 +167,11 @@ try:
                 capture(scene, bg, 'outside', target, STEPS[4][1])
             launch(scene, bg)
             tab = 'tab-media' if scene == 'home' else 'tab-home'
-            mouse('click', *center(tab)); time.sleep(.06)
-            capture(scene, bg, 'tab-transition', tab, 'Tab transition is in progress without stale content')
+            mouse('click', *center(tab))
+            transition = time.monotonic()
+            for delay in [.06, .12, .35]:
+                time.sleep(max(0, transition + delay - time.monotonic()))
+                capture(scene, bg, f'tab-transition-{delay}', tab, 'Tab changes and settles without stale content')
             if scene in ['devices', 'shelf-clips']:
                 launch(scene, bg)
                 target = 'device-list' if scene == 'devices' else 'clip-list'

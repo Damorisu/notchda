@@ -11,14 +11,14 @@ struct IslandGlassBackdrop: NSViewRepresentable {
         let visual = index.map { arguments.indices.contains($0 + 1) && arguments[$0 + 1] == "visual" } ?? false
         if #available(macOS 26, *), !visual {
             let view = NSGlassEffectView()
-            view.style = .regular
+            view.style = .clear
             view.appearance = NSAppearance(named: .darkAqua)
             view.cornerRadius = cornerRadius
-            view.tintColor = NSColor.black.withAlphaComponent(0.18)
+            view.tintColor = NSColor.black.withAlphaComponent(0.08)
             return view
         }
         let view = NSVisualEffectView()
-        view.material = .hudWindow
+        view.material = .underWindowBackground
         view.blendingMode = .behindWindow
         view.state = .active
         view.appearance = NSAppearance(named: .darkAqua)
@@ -42,17 +42,19 @@ struct IslandBodyBackdrop: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let shoulderInset = (hasPhysicalNotch ? 8.0 : 12.0) + (IslandShape.expandedShoulderInset - (hasPhysicalNotch ? 8.0 : 12.0)) * expansion
             ZStack(alignment: .top) {
                 if reduceTransparency {
                     Color(red: 11 / 255, green: 12 / 255, blue: 15 / 255)
                     Color.black.frame(height: headerHeight)
                 } else {
                     Group {
-                        if auditImageRendering { Color.black.opacity(0.18) }
+                        if auditImageRendering { Color.black.opacity(0.08) }
                         else { IslandGlassBackdrop(cornerRadius: (hasPhysicalNotch ? 12 : 19) + (hasPhysicalNotch ? 16 : 9) * expansion) }
                     }
+                    .padding(.horizontal, shoulderInset)
                     .overlay {
-                        EllipticalNotchScrim(headerHeight: headerHeight, hasPhysicalNotch: hasPhysicalNotch, increasedContrast: contrast == .increased)
+                        EllipticalNotchScrim(headerHeight: headerHeight, hasPhysicalNotch: hasPhysicalNotch, increasedContrast: contrast == .increased, shoulderInset: shoulderInset)
                     }
                     .opacity(expansion)
                     Color.black.opacity(1 - expansion)
@@ -205,17 +207,18 @@ struct EllipticalNotchScrim: View {
     let headerHeight: CGFloat
     var hasPhysicalNotch = true
     let increasedContrast: Bool
+    var shoulderInset: CGFloat = 16
     var body: some View {
         Canvas { context, size in
-            let key = "\(Int(size.width))-\(Int(size.height))-\(headerHeight)-\(hasPhysicalNotch)-\(increasedContrast)" as NSString
+            let key = "\(Int(size.width))-\(Int(size.height))-\(headerHeight)-\(hasPhysicalNotch)-\(increasedContrast)-\(shoulderInset)" as NSString
             let image: CGImage
             if let cached = Self.cache.object(forKey: key) { image = cached }
             else {
                 let width = max(1, Int(size.width.rounded(.up)))
                 let height = max(1, Int(size.height.rounded(.up)))
                 let bodyHeight = max(1, size.height - headerHeight)
-                let ay = bodyHeight * (bodyHeight > 240 ? 0.96 : 0.94)
-                let ax = size.width * 0.72
+                let ay = bodyHeight * 0.88
+                let ax = max(1, size.width - shoulderInset * 2) * 0.58
                 var pixels = [UInt8](repeating: 0, count: width * height * 4)
                 for y in 0..<height {
                     let dy = max(0, CGFloat(y) - (hasPhysicalNotch ? headerHeight : headerHeight * 0.5))
@@ -295,8 +298,8 @@ extension EnvironmentValues {
 }
 
 nonisolated enum NotchGlassFalloff {
-    private static let locations = [0.0, 0.22, 0.48, 0.75, 1.0]
-    private static let normal = [1.0, 0.62, 0.34, 0.16, 0.06]
+    private static let locations = [0.0, 0.20, 0.45, 0.72, 1.0]
+    private static let normal = [1.0, 0.56, 0.28, 0.12, 0.02]
     private static let increased = [1.0, 0.78, 0.62, 0.50, 0.44]
     static func alpha(distance: Double, increasedContrast: Bool) -> Double {
         let d = min(1, max(0, distance))
