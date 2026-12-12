@@ -1,12 +1,9 @@
 import AppKit
 import Darwin
 
-if let index = CommandLine.arguments.firstIndex(of: "--readme-demo"),
-   (index + 1 >= CommandLine.arguments.count
-    || !ReadmeDemoScene.allCases.map(\.rawValue).contains(CommandLine.arguments[index + 1])
-    || !(index + 2 == CommandLine.arguments.count
-         || (index + 3 == CommandLine.arguments.count && CommandLine.arguments.last == "--dry-timeline"))) {
-    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices> [--dry-timeline]\n", stderr)
+if CommandLine.arguments.contains("--readme-demo"),
+   !ReadmeDemo.validArguments(CommandLine.arguments) {
+    fputs("usage: Notchda --readme-demo <media|volume|tabs|controls|shelf|calendar|devices> [--glass-backdrop <glass|visual>] [--dry-timeline]\n", stderr)
     Darwin.exit(2)
 }
 

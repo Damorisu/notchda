@@ -77,7 +77,11 @@ private struct IslandControlGlass<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             if #available(macOS 26, *), !reduceTransparency {
-                content.glassEffect(.regular.interactive(), in: shape)
+                content.background {
+                    Color.clear
+                        .glassEffect(.regular.interactive(), in: shape)
+                        .compositingGroup()
+                }
             } else {
                 content.background(shape.fill(fill))
             }

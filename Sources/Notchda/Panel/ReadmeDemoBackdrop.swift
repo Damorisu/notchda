@@ -22,8 +22,25 @@ final class ReadmeDemoBackdrop: NSWindow {
 
 private final class ReadmeDemoBackdropView: NSView {
     override func draw(_ dirtyRect: NSRect) {
-        NSGradient(starting: NSColor(calibratedRed: 0.06, green: 0.07, blue: 0.10, alpha: 1),
-                   ending: NSColor(calibratedRed: 0.11, green: 0.13, blue: 0.18, alpha: 1))?
-            .draw(in: bounds, angle: 90)
+        NSColor(calibratedRed: 0.025, green: 0.03, blue: 0.045, alpha: 1).setFill()
+        bounds.fill()
+        // Broad radial falloffs approximate heavily blurred circles without an image.
+        // Peak luminance stays below 0.06, preserving 4.5:1 for secondary text.
+        let clouds: [(CGFloat, CGFloat, CGFloat, NSColor)] = [
+            (0.13, 0.65, 0.62, NSColor(calibratedRed: 0.02, green: 0.30, blue: 0.29, alpha: 1)),
+            (0.57, 0.92, 0.56, NSColor(calibratedRed: 0.24, green: 0.10, blue: 0.34, alpha: 1)),
+            (0.90, 0.28, 0.56, NSColor(calibratedRed: 0.36, green: 0.16, blue: 0.065, alpha: 1)),
+            (0.37, 0.02, 0.45, NSColor(calibratedRed: 0.025, green: 0.19, blue: 0.25, alpha: 1))
+        ]
+        for (x, y, radius, color) in clouds {
+            let center = NSPoint(x: bounds.width * x, y: bounds.height * y)
+            NSGradient(colorsAndLocations:
+                (color.withAlphaComponent(0.65), 0),
+                (color.withAlphaComponent(0.42), 0.3),
+                (color.withAlphaComponent(0.12), 0.65),
+                (color.withAlphaComponent(0), 1))?
+                .draw(fromCenter: center, radius: 0, toCenter: center,
+                      radius: bounds.width * radius, options: [])
+        }
     }
 }

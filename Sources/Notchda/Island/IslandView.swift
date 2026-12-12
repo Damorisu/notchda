@@ -28,7 +28,7 @@ nonisolated enum IslandDesignTokens {
     // Text
     static let primaryText = Color.white.opacity(0.95)
     static let secondaryText = Color.white.opacity(0.60)
-    static let tertiaryText = Color.white.opacity(0.38)
+    static let tertiaryText = Color.white.opacity(0.55)
 
     // Fill
     static let cardFill = Color.white.opacity(0.06)
@@ -179,7 +179,7 @@ struct IslandRootView: View {
         let model: AppState
 
         func body(content: Content) -> some View {
-            if auditImageRendering {
+            if auditImageRendering || model.isReadmeDemo {
                 content
             } else {
                 content

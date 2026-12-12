@@ -48,6 +48,27 @@ nonisolated final class ReadmeDemoDefaults: UserDefaults {
 }
 
 enum ReadmeDemo {
+    static func validArguments(_ arguments: [String]) -> Bool {
+        var index = 1
+        var seen = Set<String>()
+        while index < arguments.count {
+            let option = arguments[index]
+            guard seen.insert(option).inserted else { return false }
+            switch option {
+            case "--dry-timeline": index += 1
+            case "--readme-demo", "--glass-backdrop":
+                guard index + 1 < arguments.count else { return false }
+                let value = arguments[index + 1]
+                guard option == "--readme-demo"
+                    ? ReadmeDemoScene(rawValue: value) != nil
+                    : ["glass", "visual"].contains(value) else { return false }
+                index += 2
+            default: return false
+            }
+        }
+        return seen.contains("--readme-demo")
+    }
+
     static func makeModel(scene: ReadmeDemoScene = .media) -> AppState {
         let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)

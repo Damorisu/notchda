@@ -80,12 +80,8 @@ enum VisualAudit {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)
 
-        let suiteName = "notchda.visual.audit.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+        let defaults = ReadmeDemoDefaults()
         let settings = AppSettings(defaults: defaults)
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
         settings.reduceMotion = false
         settings.clipboardHistoryEnabled = true
         settings.clipboardHistoryPaused = false
@@ -194,6 +190,7 @@ enum VisualAudit {
                 locationName: "서울",
                 conditionTint: Color(red: 1.0, green: 0.72, blue: 0.18)
             )),
+            shelf: ShelfService(inMemoryOnly: true),
             timer: timer,
             hardware: hardware,
             clipboard: clipboard,

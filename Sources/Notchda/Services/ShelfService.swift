@@ -35,9 +35,11 @@ final class ShelfService {
         return formatter
     }()
 
+    private let defaults: UserDefaults
     private let inMemoryOnly: Bool
 
-    init(inMemoryOnly: Bool = false) {
+    init(inMemoryOnly: Bool = false, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
         self.inMemoryOnly = inMemoryOnly
         if !inMemoryOnly { loadPersistedItems() }
     }
@@ -123,11 +125,11 @@ final class ShelfService {
     private func persistItems() {
         guard !inMemoryOnly else { return }
         let paths = items.map { $0.url.path }
-        UserDefaults.standard.set(paths, forKey: storageKey)
+        defaults.set(paths, forKey: storageKey)
     }
 
     private func loadPersistedItems() {
-        guard let paths = UserDefaults.standard.stringArray(forKey: storageKey) else { return }
+        guard let paths = defaults.stringArray(forKey: storageKey) else { return }
         var loaded: [ShelfItem] = []
 
         for path in paths {

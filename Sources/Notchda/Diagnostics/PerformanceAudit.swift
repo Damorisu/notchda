@@ -2,7 +2,7 @@ import AppKit
 import Darwin
 import QuartzCore
 
-/// Measures this process with real services running and prevents hover from
+/// Measures a deterministic in-memory media fixture and prevents hover from
 /// changing the measured state. Never logs media metadata or changes playback.
 enum PerformanceAudit {
     static func run(model: AppState) {

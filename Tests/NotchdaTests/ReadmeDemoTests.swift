@@ -5,6 +5,16 @@ import Testing
 
 @Suite
 struct ReadmeDemoTests {
+    @Test func testBackdropArgumentsCanPrecedeOrFollowScene() {
+        for backdrop in ["glass", "visual"] {
+            #expect(ReadmeDemo.validArguments(["Notchda", "--glass-backdrop", backdrop, "--readme-demo", "media"]))
+            #expect(ReadmeDemo.validArguments(["Notchda", "--readme-demo", "controls", "--glass-backdrop", backdrop, "--dry-timeline"]))
+        }
+        #expect(!ReadmeDemo.validArguments(["Notchda", "--readme-demo"]))
+        #expect(!ReadmeDemo.validArguments(["Notchda", "--readme-demo", "media", "--glass-backdrop"]))
+        #expect(!ReadmeDemo.validArguments(["Notchda", "--readme-demo", "media", "--glass-backdrop", "unknown"]))
+    }
+
     @Test func testInMemoryDefaultsRemainIsolated() {
         let first = ReadmeDemoDefaults()
         let second = ReadmeDemoDefaults()
