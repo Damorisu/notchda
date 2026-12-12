@@ -6,7 +6,7 @@ import Testing
 struct GlassQualityTests {
     @Test func scrimMatchesReviewStopsAndRemainsMonotonic() {
         let distances = [0.0, 0.22, 0.48, 0.75, 1.0]
-        for (distance, expected) in zip(distances, [1.0, 0.54, 0.26, 0.12, 0.04]) {
+        for (distance, expected) in zip(distances, [1.0, 0.50, 0.22, 0.08, 0.00]) {
             #expect(abs(NotchGlassFalloff.alpha(distance: distance, increasedContrast: false) - expected) < 0.000001)
         }
         for (distance, expected) in zip(distances, [1.0, 0.78, 0.62, 0.50, 0.44]) {
@@ -16,6 +16,17 @@ struct GlassQualityTests {
             #expect(NotchGlassFalloff.alpha(distance: Double(step) / 100, increasedContrast: false)
                 <= NotchGlassFalloff.alpha(distance: Double(step - 1) / 100, increasedContrast: false))
         }
+    }
+
+    @Test func timerEditingCancellationDiscardsDraftAndReleasesInteraction() {
+        let timer = TimerService()
+        let original = timer.effectiveDialSeconds
+        timer.beginTimeTextEditing()
+        #expect(timer.isEditingTimeText)
+        timer.timeInputText = "45m"
+        timer.cancelTimeTextEditing()
+        #expect(!timer.isEditingTimeText)
+        #expect(timer.effectiveDialSeconds == original)
     }
 
     @Test func defaultBackdropKeepsActiveDarkPopoverMaterial() throws {

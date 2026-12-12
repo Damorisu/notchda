@@ -19,7 +19,7 @@ Album art and its ambient gradient blend smoothly as tracks change. The notch-ea
 </tr>
 <tr>
 <td><img src="docs/images/tabs.gif" width="360" alt="Swipe between tabs"><br>Swipe between tabs</td>
-<td><img src="docs/images/controls.gif" width="360" alt="Home controls and dusk sky"><br>Home controls and dusk sky</td>
+<td><img src="docs/images/controls.gif" width="360" alt="Home controls"><br>Home controls</td>
 </tr>
 <tr>
 <td><img src="docs/images/calendar.gif" width="360" alt="Weekly calendar"><br>Weekly calendar</td>
@@ -29,7 +29,7 @@ Album art and its ambient gradient blend smoothly as tracks change. The notch-ea
 
 ## Features
 
-The Liquid Glass body becomes more transparent farther from the notch. It uses native glass on macOS 26 or later and vibrancy on macOS 14–15.
+The shell uses an always-active native vibrancy background on every supported macOS version. An elliptical falloff centered on the notch reveals more of the desktop with distance; a double rim and directional specular edge give it depth. Its appearance stays consistent whether the panel is key or inactive.
 
 ### Media
 
@@ -54,13 +54,13 @@ Swipe horizontally with two fingers to switch tabs. The right ear holds three ta
 
 ### Home
 
-Volume and brightness icons smoothly change from white to black as the fill passes them. Home also has keyboard brightness, weather, a week calendar and a dial timer with 5, 10 and 25 minute presets. The lower body follows local dawn, day, dusk and night; precipitation softens the palette.
+Volume and brightness icons smoothly change from white to black as the fill passes them. Home also has keyboard brightness, weather, a week calendar and a dial timer with 5, 10 and 25 minute presets. The Home background becomes more transparent farther from the notch.
 
-Drag the dial with minute snaps (Shift for five-second snaps), scroll in 15-second steps (five seconds below one minute), or type `5:00`, `10m` or `45s`; a running timer appears as a countdown when collapsed.
+Drag the dial with minute snaps (Shift for five-second snaps), scroll in 15-second steps (five seconds below one minute), or double-click the center to type `5:00`, `10m` or `45s` (Return also opens editing when the dial has keyboard focus). Click outside to cancel the draft; a running timer appears as a countdown when collapsed.
 
 ### Shelf
 
-A subtle depth layer separates Files and Clipboard; the file target glows during a drop. Drop files onto the notch to park them, then drag them into another app. Switch Files · Clipboard in the left ear. Local encrypted clipboard history supports search, pinning and `⌥↩` to paste into the previous app.
+Files and Clipboard share the notch-distance transparency falloff; the file target glows during a drop. Drop files onto the notch to park them, then drag them into another app. Switch Files · Clipboard in the left ear. Local encrypted clipboard history supports search, pinning and `⌥↩` to paste into the previous app.
 
 ## Install
 
@@ -87,7 +87,7 @@ open build/Notchda.app
 
 ## Usage
 
-Hover the notch to open it, move away to close it. Buttons accept the first click in an inactive panel and show hover and press feedback. A two-finger horizontal swipe switches tabs; vertical scrolling on media changes volume with a HUD in the right ear. Right-click the island for settings. macOS asks for Calendar and Location (weather) access at launch, and for Accessibility the first time you paste back from the clipboard. Weather can be turned off in settings.
+Hover the notch to open it, move away to close it. Buttons accept the first click in an inactive panel and show hover and press feedback. Focus rings appear only during keyboard navigation; Tab reaches the timer dial and sliders. A two-finger horizontal swipe switches tabs; vertical scrolling on media changes volume with a HUD in the right ear. Right-click the island for settings. macOS asks for Calendar and Location (weather) access at launch, and for Accessibility the first time you paste back from the clipboard. Weather can be turned off in settings.
 
 | Key / gesture | Scope | Action |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ flowchart TD
     AS --> UI["SwiftUI island (Collapsed · Home · Media · Shelf)"]
     PC --> UI
     UI --> GRAPH
-    WX --> BG["Home sky · shelf depth · glass backdrop"]
+    WX --> BG["Notch falloff · vibrancy backdrop"]
     BG --> UI
 ```
 

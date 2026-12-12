@@ -414,6 +414,8 @@ struct HomeTimerBarView: View {
 /// Interactive 60-minute circular timer dial with continuous signed-angle delta tracking
 /// (no 0°/360° wrap-around jump) and a center `mm:ss` readout / inline `TextField`.
 struct CircularTimerDialView: View {
+    @State private var isHovered = false
+    @Environment(\.islandReduceMotion) private var reduceMotion
     @Environment(\.islandContrast) private var contrast
     @Environment(\.auditImageRendering) private var auditImageRendering
     @Bindable var timer: TimerService
@@ -434,6 +436,10 @@ struct CircularTimerDialView: View {
             let thumbY = center.y + radius * CGFloat(sin(angleRadians))
 
             ZStack {
+                Circle().fill(.white.opacity(isHovered ? 0.08 : 0))
+                    .overlay(Circle().strokeBorder(.white.opacity(isHovered ? 0.22 : 0), lineWidth: 0.75))
+                    .frame(width: radius * 1.3, height: radius * 1.3)
+                    .allowsHitTesting(false)
                 // 12 five-minute ticks inside the ring
                 ForEach(0..<12, id: \.self) { index in
                     let tickAngle = Double(index) * (Double.pi / 6.0)
@@ -553,7 +559,9 @@ struct CircularTimerDialView: View {
             .islandCursor(.grab)
         }
         .accessibilityElement(children: .combine)
-        .modifier(IslandKeyboardFocus(shape: Circle()))
+        .onHover { isHovered = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .modifier(IslandKeyboardFocus(shape: Circle(), interactions: .automatic))
         .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow]) { press in
             guard press.modifiers.isEmpty else { return .ignored }
             timer.stepDuration(by: press.key == .upArrow || press.key == .rightArrow ? 1 : -1)

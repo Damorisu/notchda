@@ -196,13 +196,20 @@ extension EnvironmentValues {
 
 struct IslandKeyboardFocus<S: InsettableShape>: ViewModifier {
     let shape: S
+    var interactions: FocusInteractions = .activate
     @FocusState private var focused: Bool
     @Environment(\.islandKeyboardNavigation) private var keyboard
     func body(content: Content) -> some View {
-        content.focusable(true, interactions: .activate)
+        content.focusable(true, interactions: interactions)
             .focused($focused)
             .focusEffectDisabled(true)
-            .overlay { shape.strokeBorder(.white.opacity(focused && keyboard ? 0.65 : 0), lineWidth: 2).padding(-2).allowsHitTesting(false) }
+            .overlay {
+                if focused && keyboard {
+                    shape.strokeBorder(.black.opacity(0.45), lineWidth: 3.5)
+                        .overlay(shape.strokeBorder(.white.opacity(0.85), lineWidth: 2))
+                        .padding(-2).allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -311,7 +318,7 @@ extension EnvironmentValues {
 
 nonisolated enum NotchGlassFalloff {
     private static let locations = [0.0, 0.22, 0.48, 0.75, 1.0]
-    private static let normal = [1.0, 0.54, 0.26, 0.12, 0.04]
+    private static let normal = [1.0, 0.50, 0.22, 0.08, 0.00]
     private static let increased = [1.0, 0.78, 0.62, 0.50, 0.44]
     static func alpha(distance: Double, increasedContrast: Bool) -> Double {
         let d = min(1, max(0, distance))

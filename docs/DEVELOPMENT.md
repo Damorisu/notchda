@@ -42,7 +42,7 @@ See [docs/DESIGN.md](DESIGN.md) for the design rationale.
 
 ```bash
 ./scripts/check.sh   # debug build + self-check
-swift test           # Swift Testing (needs Xcode 26+)
+swift test --parallel # Swift Testing (needs Xcode 26+)
 ```
 
 The panel is placed in an app-owned Space through SkyLight private API loaded at runtime, so it does not duplicate during desktop switches. It does not touch other apps' windows and falls back to plain AppKit placement if the API is missing. After a macOS update, re-run `--spaces-check` and try a real Spaces switch.
@@ -117,12 +117,16 @@ The recorder parks the cursor in the lower screen corner before capture and rest
 
 `Notchda --qa-scene <home|media|shelf-files|shelf-clips|devices>` holds the panel
 expanded with working pointer input, synthetic fixtures, memory stores and mock
-hardware. Weather is clear and the Home palette stays at dusk. `--backdrop
+hardware. Weather fixtures are clear; Home uses the shared notch-distance glass falloff. `--backdrop
 none|light|dark|art` selects desktop, document, dark or blurred colour backgrounds;
 each preserves the hardware notch silhouette. `--duration SECONDS` defaults to 60;
 closing stdin also exits. Keep stdin open for a manual review. After expansion,
 stdout emits `READY` and `CONTROL <id> x y w h` in global top-left screen points.
-Control rectangles update as the layout changes.
+Control rectangles update as the layout changes. `--accessibility normal|keyboard|contrast|opaque` selects a diagnostic mode without changing system settings.
+
+```bash
+.build/debug/Notchda --qa-scene home --backdrop none --duration 120 --accessibility keyboard
+```
 
 ```bash
 ./scripts/ux-capture.sh --out /tmp/ux-review --dry-run
@@ -131,9 +135,12 @@ Control rectangles update as the layout changes.
 ```
 
 The default is all five scenes on `light,dark,none`, using the recorder's centered
-800×360pt region. Eight step types cover baseline, hover, held press, 0.3 s after
-release, 1.5 s after release, outside click, tab transition and list scrolling.
-Each visible primary control gets its own reset scene; scrolling applies to clips
+800×360pt region. Captures cover baseline, hover, held press, 0.3 s and 1.5 s after release,
+outside click, transitions at 0.06/0.12/0.35 s, list scrolling, increased contrast
+and reduced transparency. Home also captures double-click time entry and outside
+click cancellation. Home and Clipboard each record 12 Tab steps; check that the
+dial is reached with default keyboard settings and that its ring follows the circle.
+Each selected primary control gets its own reset scene; scrolling applies to clips
 and devices. PNG names and expected results are listed in `manifest.md`.
 The cursor is restored on completion or interruption. Actual capture requires a
 graphical login, Screen Recording and Accessibility permissions, Python 3 and the

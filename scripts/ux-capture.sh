@@ -48,9 +48,10 @@ if a.dry_run:
             print(f'{scene}/{bg}: base; crop=centered 800x360pt')
             for target in targets(scene):
                 for step, expectation in STEPS: print(f'  {step}: {target} — {expectation}')
+            if scene == 'home': print('  double-click: timer-dial — Time editor opens; outside-edit — Draft cancels and key focus clears')
             print('  tab-transition: 0.06s, 0.12s, 0.35s; contrast; opaque; keyboard for home/clips')
             if scene in ['devices', 'shelf-clips']: print('  scroll: list — vertical scrolling in progress')
-    print('Per backdrop: home 27, media 21, shelf-files 6, shelf-clips 18, devices 12 frames; wildcards select one visible control.')
+    print('Per backdrop: home 40, media 21, shelf-files 6, shelf-clips 29, devices 12 frames; wildcards select one visible control.')
     sys.exit(0)
 
 if not a.app.is_file() or not os.access(a.app, os.X_OK): p.error('app executable missing')
@@ -172,6 +173,12 @@ try:
                 capture(scene, bg, 'click-1.5', target, STEPS[3][1])
                 mouse('click', *outside); time.sleep(.2)
                 capture(scene, bg, 'outside', target, STEPS[4][1])
+            if scene == 'home':
+                launch(scene, bg)
+                mouse('double-click', *center('timer-dial')); time.sleep(.2)
+                capture(scene, bg, 'double-click', 'timer-dial', 'Time editor opens and receives keyboard focus')
+                mouse('click', *outside); time.sleep(.2)
+                capture(scene, bg, 'outside-edit', 'timer-dial', 'Draft cancels and panel releases key focus')
             launch(scene, bg)
             tab = 'tab-media' if scene == 'home' else 'tab-home'
             mouse('click', *center(tab))

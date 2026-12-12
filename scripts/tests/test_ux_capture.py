@@ -21,6 +21,8 @@ class CaptureArgumentsTests(unittest.TestCase):
             self.assertIn('devices/art', result.stdout)
             self.assertIn('scroll: list', result.stdout)
             self.assertIn('held: timer-dial', result.stdout)
+            self.assertIn('double-click: timer-dial', result.stdout)
+            self.assertIn('outside-edit', result.stdout)
             self.assertNotIn('media/dark', result.stdout)
 
     def test_rejects_missing_output_unknown_and_duplicate_values(self):

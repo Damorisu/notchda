@@ -145,7 +145,7 @@ struct ShelfTabView: View {
                         .padding(.horizontal, 10)
                         .frame(height: Self.footerHeight)
                         .background(Capsule().fill(reduceTransparency ? Color(red: 24/255, green: 26/255, blue: 31/255) : .black.opacity(0.48)))
-                        .overlay(Capsule().strokeBorder(.white.opacity(reduceTransparency ? 0.18 : 0), lineWidth: 1))
+                        .overlay(Capsule().strokeBorder(.white.opacity(contrast == .increased ? 0.45 : reduceTransparency ? 0.18 : 0.14), lineWidth: contrast == .increased || reduceTransparency ? 1 : 0.5))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(IslandInteractionButtonStyle())
