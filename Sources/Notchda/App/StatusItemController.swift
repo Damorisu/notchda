@@ -14,9 +14,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
 
-        let image = NSImage(systemSymbolName: "capsule.fill", accessibilityDescription: "Notchda")
-        image?.isTemplate = true
-        statusItem.button?.image = image
+        statusItem.button?.image = NotchdaMark.image()
         statusItem.button?.toolTip = "Notchda"
 
         let menu = NSMenu()

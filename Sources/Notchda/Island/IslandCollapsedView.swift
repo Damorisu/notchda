@@ -188,7 +188,8 @@ struct CollapsedView: View {
             .padding(.horizontal, 7)
         } else {
             HStack(spacing: 8) {
-                Image(systemName: "capsule.fill")
+                Image(nsImage: NotchdaMark.image())
+                    .renderingMode(.template)
                 Text("Notchda")
                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                 Spacer(minLength: 2)

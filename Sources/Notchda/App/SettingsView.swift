@@ -219,19 +219,13 @@ private struct SettingsView: View {
     }
 
     private var headerRow: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.black)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 12)
-                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                    }
-                Image(systemName: "capsule.fill")
-                    .font(.system(size: 22))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 44, height: 44)
+        HStack(spacing: 7) {
+            Image(nsImage: NSApp.applicationIconImage)
+                .resizable()
+                .interpolation(.high)
+                .frame(width: 56, height: 56)
+                .padding(.leading, -5)  // the icon art carries its own transparent margin
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Notchda")
                     .font(.system(size: 18, weight: .bold, design: .rounded))
