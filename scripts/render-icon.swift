@@ -56,7 +56,7 @@ struct Canvas {
         CGPoint(x: x * scale, y: y * scale)
     }
 
-    /// A sampled superellipse keeps continuous curvature at every size.
+    /// A sampled superellipse keeps continuous curvature at every size; it matches the system icon outline.
     var body: CGPath {
         let path = CGMutablePath()
         for step in 0...720 {
@@ -70,62 +70,24 @@ struct Canvas {
         return path
     }
 
-    /// The hardware notch hangs from the top edge; concave ears blend it into the bezel.
-    func notch(from left: CGFloat, to right: CGFloat, bottom: CGFloat, ear: CGFloat, corner: CGFloat) -> CGPath {
-        let top: CGFloat = 924
-        let path = CGMutablePath()
-        path.move(to: point(left - ear, top + 40))
-        path.addLine(to: point(left - ear, top))
-        path.addQuadCurve(to: point(left, top - ear), control: point(left, top))
-        path.addLine(to: point(left, bottom + corner))
-        path.addQuadCurve(to: point(left + corner, bottom), control: point(left, bottom))
-        path.addLine(to: point(right - corner, bottom))
-        path.addQuadCurve(to: point(right, bottom + corner), control: point(right, bottom))
-        path.addLine(to: point(right, top - ear))
-        path.addQuadCurve(to: point(right + ear, top), control: point(right, top))
-        path.addLine(to: point(right + ear, top + 40))
-        path.closeSubpath()
-        return path
-    }
-
-    /// A sound line that swells in the middle and settles at both ends.
-    func wave(from left: CGFloat, to right: CGFloat, center: CGFloat, amplitude: CGFloat, phase: CGFloat) -> CGPath {
-        let path = CGMutablePath()
-        for step in 0...240 {
-            let t = CGFloat(step) / 240
-            let envelope = pow(sin(.pi * t), 1.6) * (0.75 + 0.25 * sin(.pi * 2.6 * t + 0.7))
-            let y = center + amplitude * envelope * sin(.pi * 4.4 * t + phase)
-            step == 0 ? path.move(to: point(left + (right - left) * t, y))
-                      : path.addLine(to: point(left + (right - left) * t, y))
-        }
-        return path
+    func roundedRect(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, radius: CGFloat) -> CGPath {
+        CGPath(roundedRect: CGRect(origin: point(x, y), size: CGSize(width: width * scale, height: height * scale)),
+               cornerWidth: radius * scale, cornerHeight: radius * scale, transform: nil)
     }
 }
 
-let lineColors = [color(0x5CE1FF), color(0x8B7CFF), color(0xFF6FB5), color(0xFFB36B)]
-
-func strokeHorizontally(_ context: CGContext, _ path: CGPath, width: CGFloat, colors: [CGColor],
-                        from left: CGFloat, to right: CGFloat, alpha: CGFloat = 1) {
+/// Fills a path, or strokes it when `lineWidth` is given, with a linear gradient.
+func paint(_ context: CGContext, _ path: CGPath, _ fill: CGGradient, from start: CGPoint, to end: CGPoint,
+           lineWidth: CGFloat? = nil) {
     context.saveGState()
     context.addPath(path)
-    context.setLineWidth(width)
-    context.setLineCap(.round)
-    context.setLineJoin(.round)
-    context.replacePathWithStrokedPath()
+    if let lineWidth {
+        context.setLineWidth(lineWidth)
+        context.replacePathWithStrokedPath()
+    }
     context.clip()
-    context.setAlpha(alpha)
-    let stops = colors.count == 1 ? [colors[0], colors[0]] : colors
-    context.drawLinearGradient(gradient(stops), start: CGPoint(x: left, y: 0), end: CGPoint(x: right, y: 0),
-                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+    context.drawLinearGradient(fill, start: start, end: end, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
     context.restoreGState()
-}
-
-func radialGlow(_ context: CGContext, _ canvas: Canvas, x: CGFloat, y: CGFloat, radius: CGFloat, tint: CGColor) {
-    let center = canvas.point(x, y)
-    context.drawRadialGradient(
-        gradient([tint, tint.copy(alpha: tint.alpha * 0.45)!, tint.copy(alpha: 0)!], [0, 0.45, 1]),
-        startCenter: center, startRadius: 0, endCenter: center, endRadius: radius * canvas.scale, options: []
-    )
 }
 
 /// Box widths whose three passes approximate a Gaussian of the given sigma.
@@ -139,9 +101,9 @@ func boxWidths(sigma: CGFloat) -> [Int] {
     return (0..<3).map { $0 < lowerCount ? lower : lower + 2 }
 }
 
-/// Draws into a separate layer, blurs it on the CPU, and composites it: a smooth bloom without banding.
-/// vImage needs no GPU, so sandboxed builds render the same glow.
-func bloom(_ context: CGContext, pixels: Int, sigma: CGFloat, alpha: CGFloat, draw: (CGContext) -> Void) {
+/// Draws into a separate layer, blurs it on the CPU, and composites it: soft shadows and glows without banding.
+/// vImage needs no GPU, so sandboxed builds render the same pixels.
+func blurred(_ context: CGContext, pixels: Int, sigma: CGFloat, alpha: CGFloat, draw: (CGContext) -> Void) {
     let layers = [makeContext(pixels), makeContext(pixels)]
     draw(layers[0])
     var buffers = layers.map {
@@ -152,7 +114,7 @@ func bloom(_ context: CGContext, pixels: Int, sigma: CGFloat, alpha: CGFloat, dr
         let error = vImageBoxConvolve_ARGB8888(&buffers[current], &buffers[1 - current], nil, 0, 0,
                                                UInt32(width), UInt32(width), nil, vImage_Flags(kvImageEdgeExtend))
         guard error == kvImageNoError else {
-            fputs("failed to blur the icon glow (\(error))\n", stderr)
+            fputs("failed to blur the icon (\(error))\n", stderr)
             exit(1)
         }
         current = 1 - current
@@ -170,6 +132,7 @@ func render(size: CGFloat) -> Data? {
     let k = canvas.scale
     let compact = size <= 32
     let body = canvas.body
+    let accent = gradient([color(0xFFB35C), color(0xFF5E8A), color(0x9B6BFF)])
 
     if size >= 64 {
         context.saveGState()
@@ -184,75 +147,67 @@ func render(size: CGFloat) -> Data? {
     context.addPath(body)
     context.clip()
 
-    // Dusk: night at the notch, warm light at the far edge, like the panel's own gradient.
-    context.drawLinearGradient(
-        gradient([color(0x07060F), color(0x1C1646), color(0x5B2A86), color(0xD9467F), color(0xFF8A5B), color(0xFFD08A)],
-                 [0, 0.30, 0.55, 0.76, 0.90, 1]),
-        start: canvas.point(0, 924), end: canvas.point(0, 100), options: []
-    )
-    radialGlow(context, canvas, x: 250, y: 300, radius: 380, tint: color(0x48C8FF, 0.30))
-    radialGlow(context, canvas, x: 820, y: 360, radius: 340, tint: color(0xFF4FA3, 0.28))
-    radialGlow(context, canvas, x: 512, y: 110, radius: 420, tint: color(0xFFE0A0, 0.45))
-    context.drawLinearGradient(
-        gradient([color(0x000000, 0.90), color(0x000000, 0.45), color(0x000000, 0)], [0, 0.5, 1]),
-        start: canvas.point(0, 924), end: canvas.point(0, 380), options: []
-    )
-    if size >= 128 {
-        let stars: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
-            (214, 846, 4.5, 0.85), (300, 742, 3, 0.55), (760, 860, 3.5, 0.7), (842, 728, 5, 0.8),
-            (688, 700, 2.5, 0.45), (176, 700, 2.5, 0.5), (420, 680, 2.2, 0.4)
-        ]
-        for (x, y, radius, alpha) in stars {
-            context.setFillColor(color(0xFFFFFF, alpha))
-            context.fillEllipse(in: CGRect(origin: canvas.point(x - radius, y - radius),
-                                           size: CGSize(width: 2 * radius * k, height: 2 * radius * k)))
+    // Background: a diagonal blue-to-magenta field lit from the upper left.
+    context.drawLinearGradient(gradient([color(0x2F6BFF), color(0x6A4BFF), color(0xC04BE8)], [0, 0.55, 1]),
+                               start: canvas.point(140, 940), end: canvas.point(900, 90), options: [])
+    for (x, y, radius, tint) in [(300.0, 860.0, 620.0, color(0xFFFFFF, 0.28)), (860, 160, 520, color(0xFF7AC8, 0.35))]
+        as [(CGFloat, CGFloat, CGFloat, CGColor)] {
+        let center = canvas.point(x, y)
+        context.drawRadialGradient(gradient([tint, tint.copy(alpha: 0)!]), startCenter: center, startRadius: 0,
+                                   endCenter: center, endRadius: radius * k, options: [])
+    }
+
+    // The island, as the notch shows it while music plays: artwork on the left, sound on the right.
+    let island = compact
+        ? canvas.roundedRect(132, 382, 760, 260, radius: 130)
+        : canvas.roundedRect(152, 397, 720, 230, radius: 115)
+    if size >= 64 {
+        blurred(context, pixels: pixels, sigma: 32 * k, alpha: 0.45) {
+            $0.translateBy(x: 0, y: -24 * k)
+            $0.addPath(island)
+            $0.setFillColor(color(0x000000))
+            $0.fillPath()
         }
     }
+    paint(context, island, gradient([color(0x22222A), color(0x050507), color(0x000000)], [0, 0.5, 1]),
+          from: canvas.point(0, 627), to: canvas.point(0, 397))
 
-    // The notch, with a faint rim where the light below reaches its edge.
-    let notch = compact
-        ? canvas.notch(from: 352, to: 672, bottom: 790, ear: 34, corner: 60)
-        : canvas.notch(from: 372, to: 652, bottom: 808, ear: 30, corner: 56)
-    context.addPath(notch)
-    context.setFillColor(color(0x000000))
-    context.fillPath()
-    if !compact {
-        context.saveGState()
-        context.addPath(notch)
-        context.setLineWidth(6 * k)
-        context.replacePathWithStrokedPath()
-        context.clip()
-        context.drawLinearGradient(gradient([color(0xFFFFFF, 0), color(0xFFFFFF, 0.28)]),
-                                   start: canvas.point(0, 900), end: canvas.point(0, 805), options: [])
-        context.restoreGState()
-    }
-
-    // The sound line: a soft echo, a blurred bloom, the colored line and a bright core.
-    let left = 190 * k, right = 834 * k
-    let line = canvas.wave(from: 190, to: 834, center: 500, amplitude: compact ? 120 : 130, phase: -0.6)
     if compact {
-        strokeHorizontally(context, line, width: 2.2, colors: lineColors, from: left, to: right)
-        strokeHorizontally(context, line, width: 1, colors: [color(0xFFFFFF)], from: left, to: right, alpha: 0.9)
+        // Fewer, thicker marks stay legible at 16 and 32 pixels.
+        paint(context, canvas.roundedRect(222, 437, 150, 150, radius: 40), accent,
+              from: canvas.point(222, 587), to: canvas.point(372, 437))
+        for (index, height) in [CGFloat(90), 170, 110].enumerated() {
+            paint(context, canvas.roundedRect(560 + CGFloat(index) * 100, 512 - height / 2, 60, height, radius: 30), accent,
+                  from: canvas.point(560, 0), to: canvas.point(820, 0))
+        }
     } else {
-        let echo = canvas.wave(from: 230, to: 794, center: 500, amplitude: 80, phase: 0.5)
-        strokeHorizontally(context, echo, width: 14 * k, colors: lineColors, from: left, to: right, alpha: 0.35)
-        bloom(context, pixels: pixels, sigma: 46 * k, alpha: 0.9) {
-            strokeHorizontally($0, line, width: 60 * k, colors: lineColors, from: left, to: right)
+        // Glass: a soft sheen over the upper half and a bright upper rim.
+        paint(context, island, gradient([color(0xFFFFFF, 0.14), color(0xFFFFFF, 0)]),
+              from: canvas.point(0, 627), to: canvas.point(0, 512))
+        paint(context, island, gradient([color(0xFFFFFF, 0.42), color(0xFFFFFF, 0.06), color(0xFFFFFF, 0.16)]),
+              from: canvas.point(0, 627), to: canvas.point(0, 397), lineWidth: 5 * k)
+
+        let artwork = canvas.roundedRect(212, 447, 130, 130, radius: 36)
+        let artworkStart = canvas.point(212, 577), artworkEnd = canvas.point(342, 447)
+        blurred(context, pixels: pixels, sigma: 18 * k, alpha: 0.55) {
+            paint($0, artwork, accent, from: artworkStart, to: artworkEnd)
         }
-        bloom(context, pixels: pixels, sigma: 16 * k, alpha: 0.8) {
-            strokeHorizontally($0, line, width: 40 * k, colors: lineColors, from: left, to: right)
+        paint(context, artwork, accent, from: artworkStart, to: artworkEnd)
+        paint(context, artwork, gradient([color(0xFFFFFF, 0.35), color(0xFFFFFF, 0)]),
+              from: canvas.point(0, 577), to: canvas.point(0, 512))
+        for (index, height) in [CGFloat(64), 118, 168, 104, 56].enumerated() {
+            paint(context, canvas.roundedRect(556 + CGFloat(index) * 48, 512 - height / 2, 28, height, radius: 14), accent,
+                  from: canvas.point(556, 0), to: canvas.point(776, 0))
         }
-        strokeHorizontally(context, line, width: 34 * k, colors: lineColors, from: left, to: right)
-        strokeHorizontally(context, line, width: 11 * k, colors: [color(0xFFFFFF)], from: left, to: right, alpha: 0.85)
     }
 
     // Glass sheen across the top and a hairline edge.
-    context.drawLinearGradient(gradient([color(0xFFFFFF, 0.10), color(0xFFFFFF, 0)]),
-                               start: canvas.point(0, 924), end: canvas.point(0, 640), options: [])
+    context.drawLinearGradient(gradient([color(0xFFFFFF, 0.12), color(0xFFFFFF, 0)]),
+                               start: canvas.point(0, 924), end: canvas.point(0, 700), options: [])
     context.restoreGState()
     context.addPath(body)
     context.setLineWidth(max(0.5, 2 * k))
-    context.setStrokeColor(color(0xFFFFFF, 0.14))
+    context.setStrokeColor(color(0xFFFFFF, 0.16))
     context.strokePath()
     return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])
 }
