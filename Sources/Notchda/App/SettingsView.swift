@@ -226,13 +226,8 @@ private struct SettingsView: View {
                 .frame(width: 56, height: 56)
                 .padding(.leading, -5)  // the icon art carries its own transparent margin
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Notchda")
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                Text("Dynamic Island for Mac")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+            Text("Notchda")
+                .font(.system(size: 18, weight: .bold, design: .rounded))
         }
     }
 
