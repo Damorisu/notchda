@@ -132,7 +132,7 @@ func render(size: CGFloat) -> Data? {
     let k = canvas.scale
     let compact = size <= 32
     let body = canvas.body
-    let accent = gradient([color(0xFFB35C), color(0xFF5E8A), color(0x9B6BFF)])
+    let accent = gradient([color(0xFFFFFF), color(0xE4E7FF)])
 
     if size >= 64 {
         context.saveGState()
@@ -147,15 +147,12 @@ func render(size: CGFloat) -> Data? {
     context.addPath(body)
     context.clip()
 
-    // Background: a diagonal blue-to-magenta field lit from the upper left.
-    context.drawLinearGradient(gradient([color(0x2F6BFF), color(0x6A4BFF), color(0xC04BE8)], [0, 0.55, 1]),
+    // Background: one calm indigo, lit from the upper left.
+    context.drawLinearGradient(gradient([color(0x5B6CF0), color(0x4C55E0), color(0x3F3FC8)], [0, 0.55, 1]),
                                start: canvas.point(140, 940), end: canvas.point(900, 90), options: [])
-    for (x, y, radius, tint) in [(300.0, 860.0, 620.0, color(0xFFFFFF, 0.28)), (860, 160, 520, color(0xFF7AC8, 0.35))]
-        as [(CGFloat, CGFloat, CGFloat, CGColor)] {
-        let center = canvas.point(x, y)
-        context.drawRadialGradient(gradient([tint, tint.copy(alpha: 0)!]), startCenter: center, startRadius: 0,
-                                   endCenter: center, endRadius: radius * k, options: [])
-    }
+    let light = canvas.point(300, 860)
+    context.drawRadialGradient(gradient([color(0xFFFFFF, 0.22), color(0xFFFFFF, 0)]), startCenter: light, startRadius: 0,
+                               endCenter: light, endRadius: 620 * k, options: [])
 
     // The island, as the notch shows it while music plays: artwork on the left, sound on the right.
     let island = compact
