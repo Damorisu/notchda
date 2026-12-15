@@ -47,12 +47,29 @@ final class AppState {
     var isReadmeDemo = false
     var presentation: IslandPresentation = .collapsed
     var geometry: NotchGeometry = .fallback
-    var activeTab: IslandExpandedTab = .home
+    var activeTab: IslandExpandedTab = .home {
+        didSet {
+            if activeTab != oldValue { preparation.selectionChanged(to: .tab(activeTab)) }
+        }
+    }
+    let preparation = IslandPreparation()
     @ObservationIgnored var contentPreparationAvailable = false
     @ObservationIgnored private var expansionPending = false
     @ObservationIgnored private var presentationRevision = 0
     var presentedTab: IslandExpandedTab = .home
-    var shelfSubMode: ShelfSubMode = .files
+    private var hoverTab: IslandExpandedTab?
+    private enum HoverLayout: Equatable {
+        case mounting
+        case ready(IslandExpandedTab)
+    }
+    @ObservationIgnored private var hoverLayout: HoverLayout?
+    var contentTab: IslandExpandedTab { hoverTab ?? activeTab }
+    static let hoverDelay: Duration = .milliseconds(150)
+    var shelfSubMode: ShelfSubMode = .files {
+        didSet {
+            if shelfSubMode != oldValue { preparation.selectionChanged(to: .shelf(shelfSubMode)) }
+        }
+    }
     private(set) var collapsedActivity: CollapsedNotchActivity = .none
     private(set) var isDesktopActive = false
 
@@ -104,6 +121,9 @@ final class AppState {
         self.hardware = hardware ?? HardwareControlService()
         self.clipboard = clipboard ?? ClipboardService(settings: settings)
         self.desktopContextProvider = desktopContextProvider
+        self.hardware.onDeviceListVisibilityChange = { [weak preparation] visible in
+            preparation?.selectionChanged(to: .devices(visible))
+        }
 
         let initialPlaying = nowPlaying.isPlaying
             || (nowPlaying.track?.isPlaying == true || (nowPlaying.track?.playbackRate ?? 0) > 0)
@@ -229,9 +249,19 @@ final class AppState {
     func hoverChanged(_ hovering: Bool) {
         guard acceptsPointerHover else { return }
         hoverEntryTask?.cancel()
+        if !hovering { hoverTab = nil }
         guard hovering != isHovering else { return }
         if hovering, presentation == .collapsed {
-            hoverEntryTask = runAfter(0.15) { [weak self] in self?.applyHoverChange(true) }
+            // Anchor the deadline to entry, before SwiftUI can begin layout.
+            let deadline = ContinuousClock.now + Self.hoverDelay
+            hoverEntryTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(until: deadline, tolerance: .zero) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.applyHoverChange(true)
+            }
+            if contentPreparationAvailable, !expansionPending, !preparation.isMoving {
+                hoverTab = defaultTabOnExpand
+            }
         } else {
             applyHoverChange(hovering)
         }
@@ -239,6 +269,7 @@ final class AppState {
 
     func resetTransientInteractions() {
         hoverEntryTask?.cancel()
+        hoverTab = nil
         collapseTask?.cancel()
         isHovering = false
         isButtonInteractionActive = false
@@ -279,21 +310,18 @@ final class AppState {
         }
     }
 
-    private func updateDefaultTabOnExpand() {
-        if timer.isActive {
-            activeTab = .home
-            return
-        }
+    private var defaultTabOnExpand: IslandExpandedTab {
+        if timer.isActive { return .home }
 
         let isPlaying = nowPlaying.isPlaying
             || (nowPlaying.track?.isPlaying == true || (nowPlaying.track?.playbackRate ?? 0) > 0)
             || (nowPlaying.compactTrack?.isPlaying == true || (nowPlaying.compactTrack?.playbackRate ?? 0) > 0)
 
-        if isPlaying {
-            activeTab = .media
-        } else {
-            activeTab = .home
-        }
+        return isPlaying ? .media : .home
+    }
+
+    private func updateDefaultTabOnExpand() {
+        activeTab = defaultTabOnExpand
     }
 
     func openMedia() {
@@ -446,7 +474,22 @@ final class AppState {
         }
     }
 
+    func collapsedContentWillChange() {
+        // Once the old tree is replaced, even a return to presentedTab must
+        // wait for layout. A hover cancelled before mounting needs no fence.
+        if hoverTab != nil || hoverLayout != nil { hoverLayout = .mounting }
+    }
+
     func contentPrepared(for tab: IslandExpandedTab) {
+        // A hidden layout probe can return after the pointer has already left.
+        guard presentation != .collapsed || tab == contentTab else { return }
+        // Keep the header and its spring at the last presented tab during dwell.
+        // On exit, the restored tree's layout supersedes this hidden result.
+        if presentation == .collapsed, hoverTab == tab {
+            hoverLayout = .ready(tab)
+            return
+        }
+        hoverLayout = nil
         presentedTab = tab
         if expansionPending, tab == activeTab {
             let revision = presentationRevision
@@ -460,22 +503,28 @@ final class AppState {
 
     private func animatePresentation(_ next: IslandPresentation) {
         guard !isReadmeDemo || next == .expanded || presentation != .expanded else { return }
+        hoverTab = nil
         presentationRevision += 1
         let revision = presentationRevision
         if next == .expanded { collapseTask?.cancel() }
-        if contentPreparationAvailable, next == .expanded, presentation == .collapsed, presentedTab != activeTab {
+        if contentPreparationAvailable, next == .expanded, presentation == .collapsed,
+           presentedTab != activeTab || hoverLayout != nil {
             expansionPending = true
+            if hoverLayout == .ready(activeTab) { contentPrepared(for: activeTab) }
             return
         }
+        hoverLayout = nil
         expansionPending = false
         // A no-op must not install a delayed collapse completion.
         guard presentation != next else { return }
         let animation = settings.reduceMotion ? IslandDesignTokens.reduceMotionAnimation
             : next == .expanded ? IslandDesignTokens.shellExpandSpring : IslandDesignTokens.shellCollapseSpring
+        preparation.beginMotion()
         PreparedMotionSignal.animationWillStart?()
         withAnimation(animation, completionCriteria: .removed) {
             presentation = next
         } completion: { [weak self] in
+            self?.preparation.endMotion()
             guard let self, self.presentationRevision == revision,
                   next == .collapsed, self.presentation == .collapsed else { return }
             var transaction = Transaction(animation: nil)

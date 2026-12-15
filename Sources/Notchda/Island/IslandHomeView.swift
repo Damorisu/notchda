@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CalendarSpotlightView: View {
     let calendar: CalendarService
+    let remaining: Int
     let onOpen: () -> Void
 
     private static let eventRowHeight: CGFloat = 28
@@ -12,12 +13,14 @@ struct CalendarSpotlightView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            weekStrip
-            events
-                .frame(
-                    height: Self.eventRowHeight * Self.visibleEventRows + 4,
-                    alignment: .top
-                )
+            if remaining < 2 { weekStrip }
+            if remaining == 0 {
+                events
+                    .frame(
+                        height: Self.eventRowHeight * Self.visibleEventRows + 4,
+                        alignment: .top
+                    )
+            }
         }
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -205,6 +208,7 @@ struct CalendarSpotlightView: View {
 
 struct HomeTabCardView: View {
     let model: AppState
+    let remaining: Int
 
     private static let timerRowHeight: CGFloat = 80
     private static let quickSettingsWidth: CGFloat = 128
@@ -214,11 +218,14 @@ struct HomeTabCardView: View {
             VStack(spacing: IslandDesignTokens.spacing) {
                 CalendarSpotlightView(
                     calendar: model.calendar,
+                    remaining: remaining,
                     onOpen: model.openCalendarApp
                 )
 
-                HomeTimerBarView(timer: model.timer)
-                    .frame(height: Self.timerRowHeight)
+                if remaining < 3 {
+                    HomeTimerBarView(timer: model.timer)
+                        .frame(height: Self.timerRowHeight)
+                }
             }
             .frame(maxWidth: .infinity)
 

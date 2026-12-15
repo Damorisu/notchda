@@ -36,7 +36,7 @@ struct IslandHeaderView: View {
                 }
             case .media:
                 if model.timer.isActive {
-                    TimerEarStatus(timer: model.timer) {
+                    TimerEarStatus(timer: model.timer, preparation: model.preparation) {
                         withAnimation(IslandDesignTokens.spring) { model.activeTab = .home }
                     }
                 }
@@ -107,7 +107,7 @@ struct IslandTabCapsule: View {
                         )
                         .contentShape(Capsule())
                 }
-                .buttonStyle(IslandInteractionButtonStyle())
+                .buttonStyle(IslandPressStyle(base: IslandInteractionButtonStyle(), preparation: model.preparation, destination: .tab(tab)))
                 .qaControl("tab-" + (tab == .home ? "home" : tab == .media ? "media" : "shelf"))
                 .help(tab.rawValue)
                 .accessibilityLabel(tab.rawValue)
@@ -187,6 +187,7 @@ private struct WeatherEarStatus: View {
 
 private struct TimerEarStatus: View {
     let timer: TimerService
+    let preparation: IslandPreparation
     let onOpen: () -> Void
 
     var body: some View {
@@ -202,7 +203,7 @@ private struct TimerEarStatus: View {
             .frame(height: IslandDesignTokens.earControlHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandPressStyle(base: IslandInteractionButtonStyle(), preparation: preparation, destination: .tab(.home)))
         .help("타이머")
         .accessibilityLabel("타이머 \(timer.formattedRemaining)")
     }
@@ -250,7 +251,7 @@ private struct ShelfModeEarToggle: View {
             .frame(height: IslandDesignTokens.earControlHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
+        .buttonStyle(IslandPressStyle(base: IslandInteractionButtonStyle(), preparation: model.preparation, destination: .shelf(mode)))
         .accessibilityLabel(mode.rawValue)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

@@ -115,11 +115,12 @@ struct IslandRootView: View {
                 // surface never adopts a future intrinsic width or height.
                 IslandBodyBackdrop(headerHeight: model.geometry.headerHeight, expansion: expansion, continuous: model.presentedTab != .media)
 
-                if model.presentedTab == .media || model.activeTab == .media {
+                if model.presentedTab == .media || model.contentTab == .media || model.preparation.tab == .media {
                     MediaAmbientBackground(
                         incoming: model.nowPlaying.track,
                         playing: model.nowPlaying.isPlaying,
-                        enabled: !model.settings.reduceMotion,
+                        // Hidden track changes must also snap the shader's palette.
+                        enabled: model.presentedTab == .media && !model.settings.reduceMotion,
                         visible: model.presentation.usesExpandedLayout && model.presentedTab == .media,
                         headerHeight: model.geometry.headerHeight
                     )
@@ -445,13 +446,16 @@ struct ExpandedIslandView: View, Equatable {
         let _ = reportBodyChanges()
         VStack(spacing: 0) {
             IslandHeaderView(model: model)
-            PreparedIslandContent(selection: model.activeTab,
+            PreparedIslandContent(selection: model.contentTab,
+                preparation: model.preparation, pressed: model.preparation.tab,
+                steps: { $0 == .home ? 3 : 0 },
                 animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.tabHeightSpring,
                 rise: reduceMotion ? 0 : IslandDesignTokens.contentRise,
                 interactive: model.presentation.usesExpandedLayout,
                 animate: model.presentation.usesExpandedLayout,
-                didStart: { model.contentPrepared(for: $0) }) { tab in
-                StableTabContent(model: model, tab: tab)
+                collapsedContentWillChange: model.collapsedContentWillChange,
+                didStart: { model.contentPrepared(for: $0) }) { tab, remaining in
+                StableTabContent(model: model, tab: tab, remaining: remaining)
                     .equatable()
                     .frame(height: NotchGeometry.contentHeight(for: tab), alignment: .top)
             }
@@ -473,7 +477,10 @@ struct ExpandedIslandView: View, Equatable {
 private struct StableTabContent: View, Equatable {
     let model: AppState
     let tab: IslandExpandedTab
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.model === rhs.model && lhs.tab == rhs.tab }
+    let remaining: Int
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model === rhs.model && lhs.tab == rhs.tab && lhs.remaining == rhs.remaining
+    }
     var body: some View {
         let _ = reportChanges()
         content
@@ -483,7 +490,7 @@ private struct StableTabContent: View, Equatable {
     }
     @ViewBuilder private var content: some View {
         switch tab {
-        case .home: HomeTabCardView(model: model)
+        case .home: HomeTabCardView(model: model, remaining: remaining)
         case .media: MediaView(model: model)
         case .shelf: ShelfTabView(model: model, shelf: model.shelf, clipboard: model.clipboard,
             settings: model.settings, onDropURLs: model.handleDroppedURLs)

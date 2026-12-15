@@ -38,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let panelController = NotchPanelController(model: model)
         let settingsWindow = SettingsWindowController(model: model)
-        let statusItemController = StatusItemController(
+        let statusItemController = CommandLine.arguments.contains("--motion-audit") ? nil : StatusItemController(
             model: model,
             settingsWindow: settingsWindow
         )

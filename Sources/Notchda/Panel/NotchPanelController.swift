@@ -343,7 +343,7 @@ final class NotchPanelController: NSObject {
     func show() {
         refreshTargetScreen(animated: false)
         panel.orderFrontRegardless()
-        if pointerTimer == nil || pointerTimer?.isValid == false {
+        if !motionAudit, pointerTimer == nil || pointerTimer?.isValid == false {
             let timer = Timer(timeInterval: 1.0 / 120.0, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updatePointerRouting() }
             }
@@ -414,7 +414,11 @@ final class NotchPanelController: NSObject {
             .ignoresCycle
         ]
         panel.contentView?.layer?.contentsScale = NSScreen.main?.backingScaleFactor ?? 2
-        panel.registerForDraggedTypes([.fileURL])
+        if motionAudit {
+            panel.ignoresMouseEvents = true
+        } else {
+            panel.registerForDraggedTypes([.fileURL])
+        }
     }
 
     private var lastInputTab: IslandExpandedTab?
@@ -443,6 +447,10 @@ final class NotchPanelController: NSObject {
             }
             self.updateGlobalClickMonitor(presentation: presentation)
         })
+
+        // Keep the layout observer, but isolate the synthetic timeline from
+        // keyboard, pointer, Space changes, lock and wake events.
+        guard !motionAudit else { return }
 
         panelObservations.append(Notchda.observe({ [settings = model.settings] in settings.screenPolicy }, initial: false) { [weak self] _ in
             self?.refreshTargetScreen(animated: true)

@@ -30,9 +30,11 @@ struct ShelfTabView: View {
 
     var body: some View {
         PreparedIslandContent(selection: model.shelfSubMode,
+            preparation: model.preparation, pressed: model.preparation.shelf,
+            steps: { $0 == .clipboard ? 2 : 0 },
             animation: reduceMotion ? IslandDesignTokens.reduceMotionAnimation : IslandDesignTokens.spring,
             rise: reduceMotion ? 0 : IslandDesignTokens.contentRise,
-            animate: model.presentation.usesExpandedLayout) { mode in
+            animate: model.presentation.usesExpandedLayout) { mode, remaining in
             switch mode {
             case .files:
                 if shelf.items.isEmpty {
@@ -44,7 +46,8 @@ struct ShelfTabView: View {
                 ClipboardShelfView(
                     model: model,
                     clipboard: clipboard,
-                    settings: settings
+                    settings: settings,
+                    remaining: remaining
                 )
             }
         }
@@ -192,6 +195,7 @@ struct ClipboardShelfView: View {
     let model: AppState
     @Bindable var clipboard: ClipboardService
     let settings: AppSettings
+    let remaining: Int
 
     private static let searchHeight: CGFloat = 28
     private static let listWidth: CGFloat = 212
@@ -211,10 +215,12 @@ struct ClipboardShelfView: View {
                         symbol: clipboard.searchQuery.isEmpty ? "doc.on.clipboard" : "magnifyingglass",
                         text: clipboard.searchQuery.isEmpty ? "복사 기록 없음" : "일치하는 항목 없음"
                     )
-                } else {
+                } else if remaining < 2 {
                     HStack(alignment: .top, spacing: IslandDesignTokens.spacing) {
-                        historyList(items)
-                            .frame(width: Self.listWidth)
+                        if remaining == 0 {
+                            historyList(items)
+                                .frame(width: Self.listWidth)
+                        }
 
                         if let activeItem = clipboard.selectedItem ?? items.first {
                             preview(activeItem)

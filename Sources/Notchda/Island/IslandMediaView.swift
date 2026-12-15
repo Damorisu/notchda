@@ -360,13 +360,14 @@ struct MediaView: View {
 
         GeometryReader { proxy in
             PreparedIslandContent(selection: model.hardware.showsAudioDevices,
+                preparation: model.preparation, pressed: model.preparation.devices,
                 animation: settings.reduceMotion || systemReduceMotion ? .linear(duration: 0) : .spring(response: 0.24, dampingFraction: 0.86),
                 animate: model.presentation.usesExpandedLayout,
                 scale: { $0 ? 0.88 : 1 },
                 anchor: UnitPoint(x: 1 - 15 / max(1, proxy.size.width),
-                    y: (Self.artworkSize - 15) / max(1, proxy.size.height))) { devices in
+                    y: (Self.artworkSize - 15) / max(1, proxy.size.height))) { devices, _ in
                 if devices {
-                    AudioOutputDeviceList(hardware: model.hardware)
+                    AudioOutputDeviceList(hardware: model.hardware, preparation: model.preparation)
                         .frame(maxWidth: .infinity)
                 } else if let track = trackTransition.displayedTrack ?? media.track {
                     player(track)
@@ -483,7 +484,7 @@ struct MediaView: View {
                         )
                         Spacer(minLength: 0)
                         MediaControlButton(symbol: model.hardware.audioState.transportKind.symbol,
-                            label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30) {
+                            label: "출력 장치: \(model.hardware.audioState.deviceName)", size: 30, preparation: model.preparation) {
                             model.hardware.showsAudioDevices = true
                         }
                     }
@@ -814,9 +815,25 @@ struct MediaControlButton: View {
     let size: CGFloat
     var prominent = false
     var isEnabled = true
+    var preparation: IslandPreparation?
     let action: () -> Void
 
     var body: some View {
+        Group {
+            if let preparation {
+                button.buttonStyle(IslandPressStyle(base: IslandInteractionButtonStyle(),
+                    preparation: preparation, destination: .devices(true)))
+            } else {
+                button.buttonStyle(IslandInteractionButtonStyle())
+            }
+        }
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.38)
+        .qaControl(symbol == "forward.fill" ? "media-next" : (symbol == "play.fill" || symbol == "pause.fill") ? "media-play" : label.hasPrefix("출력 장치:") ? "media-devices" : "media-previous")
+        .accessibilityLabel(label)
+    }
+
+    private var button: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: prominent ? 15 : IslandDesignTokens.labelSize, weight: .semibold))
@@ -825,11 +842,6 @@ struct MediaControlButton: View {
                 .islandControlGlass(Circle(), fill: prominent ? IslandDesignTokens.primaryText : IslandDesignTokens.controlFill)
                 .contentShape(Circle())
         }
-        .buttonStyle(IslandInteractionButtonStyle())
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.38)
-        .qaControl(symbol == "forward.fill" ? "media-next" : (symbol == "play.fill" || symbol == "pause.fill") ? "media-play" : label.hasPrefix("출력 장치:") ? "media-devices" : "media-previous")
-        .accessibilityLabel(label)
     }
 }
 

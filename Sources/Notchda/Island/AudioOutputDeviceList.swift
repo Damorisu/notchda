@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AudioOutputDeviceList: View {
     let hardware: HardwareControlService
+    let preparation: IslandPreparation
 
     var body: some View {
         VStack(spacing: 6) {
@@ -21,7 +22,8 @@ struct AudioOutputDeviceList: View {
                         }
                 }
                     .font(.system(size: IslandDesignTokens.labelSize, weight: .semibold))
-                    .buttonStyle(AudioOutputDeviceButtonStyle(shape: Capsule()))
+                    .buttonStyle(IslandPressStyle(base: AudioOutputDeviceButtonStyle(shape: Capsule()),
+                        preparation: preparation, destination: .devices(false)))
             }
             ScrollView {
                 VStack(spacing: 4) {
@@ -47,7 +49,7 @@ struct AudioOutputDeviceList: View {
                             Text("AirPlay").font(.system(size: IslandDesignTokens.captionSize))
                                 .foregroundStyle(IslandTextStyle.secondary)
                             Spacer()
-                            AudioRoutePicker().frame(width: 28, height: 28)
+                            AudioRoutePicker(requested: hardware.showsAudioDevices).frame(width: 28, height: 28)
                         }
                     }
                 }
@@ -66,9 +68,20 @@ struct AudioOutputDeviceList: View {
     }
 }
 
-private struct AudioRoutePicker: NSViewRepresentable {
-    func makeNSView(context: Context) -> AVRoutePickerView { AVRoutePickerView() }
-    func updateNSView(_ view: AVRoutePickerView, context: Context) {}
+struct AudioRoutePicker: NSViewRepresentable {
+    @Environment(\.islandTabActive) private var tabActive
+    let requested: Bool
+    var makePicker: (NSRect) -> NSView = { AVRoutePickerView(frame: $0) }
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        // Retain the picker through the outgoing fade, but never discover
+        // routes for a press that is cancelled before the button action.
+        guard requested, tabActive, view.subviews.isEmpty else { return }
+        let picker = makePicker(view.bounds)
+        picker.autoresizingMask = [.width, .height]
+        view.addSubview(picker)
+    }
 }
 
 private struct AudioOutputDeviceButtonStyle<S: InsettableShape>: ButtonStyle {

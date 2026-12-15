@@ -12,10 +12,11 @@ enum WaveformMotion {
 
 private struct NativeAudioWaveformView: NSViewRepresentable {
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.islandTabActive) private var tabActive
     let source: AudioWaveformView
     func makeNSView(context: Context) -> WaveformLayerView { WaveformLayerView(frame: .zero) }
     func updateNSView(_ view: WaveformLayerView, context: Context) {
-        view.configure(playing: source.isPlaying, visible: source.isVisible, count: source.barCount,
+        view.configure(playing: source.isPlaying, visible: tabActive && source.isVisible, count: source.barCount,
                        color: NSColor(source.tint), glow: source.glowRadius,
                        reduceMotion: source.reduceMotion || systemReduceMotion,
                        style: source.style, seed: source.trackSeed, bundle: source.bundleID,
@@ -111,6 +112,8 @@ final class WaveformLayerView: NSView {
         windowObserver?.cancel()
         windowObserver = window.map { observeNotifications(NSWindow.didChangeOcclusionStateNotification, object: $0) { [weak self] in self?.updateMotion() } }
         updateMotion()
+        // A hidden waveform will revisit motion when activated.
+        guard visible, window != nil else { return }
         // Attachment can precede window visibility. Retry after AppKit commits it.
         DispatchQueue.main.async { [weak self] in self?.updateMotion() }
     }
@@ -174,16 +177,24 @@ final class WaveformLayerView: NSView {
         updateMotion(); render()
     }
     func stop() {
-        displayLink?.invalidate(); displayLink = nil; stopCapture()
-        MediaBassPulseBus.publish(seed: seed, bass: 0)
+        stopMotion()
         observers.forEach { $0.cancel() }; observers.removeAll()
         windowObserver?.cancel(); windowObserver = nil
+    }
+    private func stopMotion() {
+        stopCapture()
+        // A hidden mount must not silence another waveform with the same seed.
+        guard let displayLink else { return }
+        displayLink.invalidate()
+        self.displayLink = nil
+        MediaBassPulseBus.publish(seed: seed, bass: 0)
     }
     private func stopCapture() {
         if #available(macOS 14.2, *) { (capture as? ProcessAudioCapture)?.stopAsync() }
         capture = nil
     }
     private func updateMotion() {
+        guard visible else { stopMotion(); return }
         let attached = window?.isVisible == true && !isHiddenOrHasHiddenAncestor && window?.occlusionState.contains(.visible) == true
         let animate = WaveformMotion.shouldAnimate(playing: playing, visible: visible, attached: attached,
             reduceMotion: reduced, sleeping: sleeping, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
@@ -191,8 +202,7 @@ final class WaveformLayerView: NSView {
             && !ProcessInfo.processInfo.isLowPowerModeEnabled && presence.value > 0.004
         if !playing { stopCapture() }
         guard animate || settling else {
-            displayLink?.invalidate(); displayLink = nil; stopCapture()
-            MediaBassPulseBus.publish(seed: seed, bass: 0)
+            stopMotion()
             return
         }
         if displayLink == nil {

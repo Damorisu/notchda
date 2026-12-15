@@ -89,7 +89,12 @@ final class HardwareControlService {
     }
 
     private(set) var audioDevices: [AudioOutputDevice] = []
-    var showsAudioDevices = false
+    @ObservationIgnored var onDeviceListVisibilityChange: ((Bool) -> Void)?
+    var showsAudioDevices = false {
+        didSet {
+            if showsAudioDevices != oldValue { onDeviceListVisibilityChange?(showsAudioDevices) }
+        }
+    }
     private(set) var deviceSelectionError: String?
 
     func selectAudioDevice(_ id: UInt32) {

@@ -68,7 +68,8 @@ final class MotionAudit: NSObject {
         previous = now
     }
 
-    private func measure(_ name: String, action: () -> Void) async {
+    private func measure(_ name: String, subtractDelay: Double = 0, cancellation: Bool = false,
+                         action: () -> Void) async {
         guard let screen = NSScreen.main else { return }
         nominal = 1 / Double(max(1, screen.maximumFramesPerSecond))
         intervals = []
@@ -78,15 +79,19 @@ final class MotionAudit: NSObject {
         start = 0
         let requested = CACurrentMediaTime()
         var prepare = 0.0
-        PreparedMotionSignal.animationWillStart = { [weak self] in
+        let begin: () -> Void = { [weak self] in
             guard let self, self.start == 0 else { return }
             PreparedMotionSignal.animationWillStart = nil
             self.start = CACurrentMediaTime()
-            prepare = self.start - requested
+            prepare = cancellation ? 0 : self.start - requested - subtractDelay
             self.previous = self.start
             self.link?.add(to: .main, forMode: .common)
             self.startBusyMeasurement()
         }
+        // A cancelled press has no animation boundary. Include the entire
+        // mount and teardown in the current tab's display-link sample.
+        if cancellation { begin() }
+        else { PreparedMotionSignal.animationWillStart = begin }
         action()
         let deadline = requested + 2
         while start == 0, CACurrentMediaTime() < deadline {
@@ -114,6 +119,43 @@ final class MotionAudit: NSObject {
         print(String(format: "MOTION %@ prepare=%.2fms frames=%d late=%d(>1.5×interval) long=%d(>33ms) max=%.2fms first=%.2fms mainBusyMax=%.2fms mainBusySum=%.2fms mainBusyCycles=%d", name, prepare * 1000, intervals.count, late, long, maxMS, first * 1000, mainBusyMax * 1000, mainBusyTotal * 1000, mainBusyCycles))
         fflush(stdout)
         try? await Task.sleep(for: .milliseconds(150))
+    }
+
+    private func measurePress(_ name: String, _ target: IslandPreparation.Destination,
+                              select: () -> Void) async {
+        model.preparation.press(target, down: true)
+        try? await Task.sleep(for: .milliseconds(100))
+        await measure(name) {
+            withAnimation(IslandDesignTokens.spring) { select() }
+            model.preparation.press(target, down: false)
+        }
+    }
+
+    private func measureIntent(round: Int) async {
+        let prefix = "r\(round)-"
+        // The playing fixture defaults to Media. Start with Home fully mounted
+        // so each hover exercises the mismatched collapsed-content path.
+        model.activeTab = .home
+        try? await Task.sleep(for: .milliseconds(250))
+        await measure(prefix + "hover-expand", subtractDelay: 0.15) { model.hoverChanged(true) }
+        await measure(prefix + "press-cancel", cancellation: true) {
+            model.preparation.press(.tab(.home), down: true)
+            runAfter(0.1) { [model] in model.preparation.press(.tab(.home), down: false) }
+        }
+        if model.activeTab != .media || model.presentedTab != .media || model.presentation != .expanded {
+            print("MOTION \(prefix)press-cancel ERROR selection changed")
+        }
+        for tab: IslandExpandedTab in [.shelf, .home, .media] {
+            await measurePress(prefix + "press-\(tab)", .tab(tab)) { model.activeTab = tab }
+            if tab == .shelf {
+                await measurePress(prefix + "press-files-clips", .shelf(.clipboard)) { model.shelfSubMode = .clipboard }
+                await measurePress(prefix + "press-clips-files", .shelf(.files)) { model.shelfSubMode = .files }
+            }
+        }
+        await measurePress(prefix + "press-devices-open", .devices(true)) { model.hardware.showsAudioDevices = true }
+        await measurePress(prefix + "press-devices-close", .devices(false)) { model.hardware.showsAudioDevices = false }
+        model.setAnimationPreviewExpanded(false)
+        try? await Task.sleep(for: .milliseconds(950))
     }
 
     static func run(model: AppState) {
@@ -150,9 +192,11 @@ final class MotionAudit: NSObject {
                 await audit.measure("r\(round)-devices-close") {
                     withAnimation(IslandDesignTokens.spring) { model.hardware.showsAudioDevices = false }
                 }
-                await audit.measure("r\(round)-collapse") { model.collapse() }
+                await audit.measure("r\(round)-collapse") { model.setAnimationPreviewExpanded(false) }
                 model.activeTab = .home
             }
+            model.acceptsPointerHover = true
+            for round in 1...3 { await audit.measureIntent(round: round) }
             print(String(format: "MOTION summary frames=%d late=%d long=%d max=%.2fms prepareMax=%.2fms", audit.totalFrames, audit.totalLate, audit.totalLong, audit.maximum, audit.prepareMaximum))
             fflush(stdout)
             NSApp.terminate(nil)
